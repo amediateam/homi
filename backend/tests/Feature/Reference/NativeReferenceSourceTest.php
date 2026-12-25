@@ -2,6 +2,11 @@
 
 use App\Models\ExchangeRate;
 use App\Models\ReferenceCity;
+use App\Services\Sources\Native\NativeReferenceSource;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Laravel\Pennant\Feature;
 
@@ -88,4 +93,57 @@ it('keeps the built directories until a load or a new rate drops them, but not t
 
     // The file's rate is of the same day as the stored one, so the stored one stays.
     $this->getJson('/api/v1/reference')->assertJsonPath('data.rates.usd_uzs', 13000);
+});
+
+it('keeps one answer per language, and a new rate drops them all', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-12-26 10:00', 'Asia/Tashkent'));
+    $this->artisan('reference:load')->assertSuccessful();
+    referenceDriver('native');
+    $read = fn (string $locale) => $this->getJson('/api/v1/reference', ['Accept-Language' => $locale])->assertOk();
+
+    expect(array_map(fn (string $locale) => $read($locale)->json('data.cities.0.name'), ['ru', 'uz', 'en']))
+        ->toBe(['Ташкент', 'Toshkent', 'Tashkent']);
+
+    Http::fake(['https://cbu.uz/*' => Http::response([['Ccy' => 'USD', 'Nominal' => '1', 'Rate' => '12150.50', 'Date' => '26.12.2026']])]);
+    $this->artisan('reference:refresh-rate')->assertSuccessful();
+
+    expect(array_map(fn (string $locale) => $read($locale)->json('data.rates.usd_uzs'), ['ru', 'uz', 'en']))
+        ->toBe([12150.5, 12150.5, 12150.5]);
+});
+
+it('does not serve an answer whose build began before the drop', function (): void {
+    $this->artisan('reference:load')->assertSuccessful();
+    referenceDriver('native');
+    $dropped = false;
+
+    // A new rate lands right after the build has read the old one, before its answer is stored.
+    DB::listen(function (QueryExecuted $query) use (&$dropped): void {
+        if (! $dropped && str_contains($query->sql, 'exchange_rates')) {
+            $dropped = true;
+            ExchangeRate::query()->update(['rate' => 13000]);
+            NativeReferenceSource::forget(Cache::store());
+        }
+    });
+
+    $this->getJson('/api/v1/reference')->assertJsonPath('data.rates.usd_uzs', 12106.23);
+    $this->getJson('/api/v1/reference')->assertJsonPath('data.rates.usd_uzs', 13000);
+});
+
+it('writes a city without price presets as an object, not a list', function (): void {
+    ReferenceCity::factory()->create(['price_presets' => []]);
+    referenceDriver('native');
+
+    $response = $this->getJson('/api/v1/cities')->assertOk();
+
+    expect((string) $response->getContent())->toContain('"price_presets":{}');
+});
+
+it('answers 503, not an error, when the data file cannot be read', function (): void {
+    $this->artisan('reference:load')->assertSuccessful();
+    referenceDriver('native');
+    $path = tempnam(sys_get_temp_dir(), 'reference');
+    file_put_contents($path, '{}');
+    config(['reference.path' => $path]);
+
+    $this->getJson('/api/v1/reference')->assertStatus(503)->assertJsonPath('code', 'source_unavailable');
 });

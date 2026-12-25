@@ -15,19 +15,24 @@ use App\Services\Sources\SourceContext;
 use App\Support\MapTiles;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /**
  * The `native` driver of the reference capability (WP-96, DEC-154): `GET /reference` and `GET /cities` from HOMI's own
- * database and data file. Without a loaded city or a stored rate both answer `503 source_unavailable`: an empty
- * directory would leave the Mini App without a city to pick.
+ * database and data file. Without a loaded city both answer `503 source_unavailable`, since an empty directory would
+ * leave the Mini App without a city to pick; without a stored rate `GET /reference` does, and so does a data file it
+ * cannot read.
  *
  * HOMI has no listings of its own to count yet, so every count is zero, no city has a typical price and `has_median` is
- * false. The reference answer is kept per language (`reference.cache_seconds`); `forget()` drops it after a load or a
- * new rate.
+ * false. The reference answer is kept per language (`reference.cache_seconds`) under a version that `forget()` renews
+ * after a load or a new rate: an answer whose build began before that lands under the old version and is never read.
  */
 final class NativeReferenceSource implements ReferenceSource
 {
     private const string KEY = 'reference:native:v1:';
+
+    private const string VERSION = 'reference:native:version';
 
     public function __construct(
         private readonly Repository $cache,
@@ -36,15 +41,14 @@ final class NativeReferenceSource implements ReferenceSource
 
     public static function forget(Repository $cache): void
     {
-        foreach (SourceContext::LOCALES as $locale) {
-            $cache->forget(self::KEY.$locale);
-        }
+        $cache->forever(self::VERSION, (string) Str::ulid());
     }
 
     public function reference(SourceContext $context): ReferenceData
     {
+        $version = $this->cache->get(self::VERSION);
         $data = $this->cache->remember(
-            self::KEY.$context->locale,
+            self::KEY.(is_string($version) ? $version : 'first').":{$context->locale}",
             Config::integer('reference.cache_seconds'),
             fn (): array => $this->build($context->locale),
         );
@@ -96,8 +100,22 @@ final class NativeReferenceSource implements ReferenceSource
                 'districts' => $areas($city, ReferenceArea::DISTRICT),
                 'zones' => $areas($city, ReferenceArea::ZONE),
             ], $cities),
-            ...$this->file->directories($locale),
+            ...$this->directories($locale),
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     *
+     * @throws SourceUnavailable
+     */
+    private function directories(string $locale): array
+    {
+        try {
+            return $this->file->directories($locale);
+        } catch (InvalidArgumentException $invalid) {
+            throw new SourceUnavailable('The reference data file cannot be read.', $invalid);
+        }
     }
 
     /**

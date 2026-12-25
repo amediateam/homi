@@ -60,26 +60,32 @@ it('keeps a stored rate of the same or a later day, and replaces an older one', 
     'an older day' => ['2026-12-24', 12106.23],
 ]);
 
-it('loads nothing from a file with a fault', function (Closure $change): void {
+it('loads nothing from a file with a fault', function (Closure $change, string $fault): void {
     referenceFileWith($change);
 
-    $this->artisan('reference:load')->expectsOutputToContain('Nothing loaded')->assertFailed();
+    $this->artisan('reference:load')->expectsOutputToContain("Nothing loaded: {$fault}")->assertFailed();
 
     expect(ReferenceCity::query()->count())->toBe(0)->and(ExchangeRate::query()->count())->toBe(0);
 })->with([
-    'no city' => [fn (): Closure => fn (array $data): array => [...$data, 'cities' => []]],
-    'a city twice' => [fn (): Closure => fn (array $data): array => [...$data, 'cities' => [$data['cities'][0], $data['cities'][0]]]],
-    'a district without its Uzbek name' => [fn (): Closure => function (array $data): array {
+    'no city' => [fn (array $data): array => [...$data, 'cities' => []], 'The reference data has no city.'],
+    'a city twice' => [fn (array $data): array => [...$data, 'cities' => [$data['cities'][0], $data['cities'][0]]], 'Repeated codes in "cities": tashkent.'],
+    'a district without its Uzbek name' => [function (array $data): array {
         unset($data['cities'][0]['districts'][0]['name']['uz']);
 
         return $data;
-    }],
-    'an appliance without a code' => [fn (): Closure => function (array $data): array {
+    }, 'The field "uz" must be a string.'],
+    'an appliance without a code' => [function (array $data): array {
         unset($data['appliances'][0]['code']);
 
         return $data;
-    }],
-    'a rate of zero' => [fn (): Closure => fn (array $data): array => [...$data, 'rate' => ['usd_uzs' => 0, 'date' => '2026-12-25']]],
+    }, 'The field "code" must be a string.'],
+    'a language without its name' => [function (array $data): array {
+        unset($data['locales'][0]['name']);
+
+        return $data;
+    }, 'The field "name" must be a string.'],
+    'a rate of zero' => [fn (array $data): array => [...$data, 'rate' => ['usd_uzs' => 0, 'date' => '2026-12-25']], 'The field "rate" must be a positive number'],
+    'a rate of a day far ahead' => [fn (array $data): array => [...$data, 'rate' => ['usd_uzs' => 12106.23, 'date' => '2099-01-01']], "The rate's date 2099-01-01 is too far ahead."],
 ]);
 
 it('is what the development seeder runs', function (): void {

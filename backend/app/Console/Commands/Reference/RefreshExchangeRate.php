@@ -3,26 +3,35 @@
 namespace App\Console\Commands\Reference;
 
 use App\Models\ExchangeRate;
+use App\Services\Reference\ReferenceFile;
 use App\Services\Sources\Native\NativeReferenceSource;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
+use Throwable;
 
 /**
- * Reads the Central Bank's daily dollar rate and stores it (WP-96), scheduled once a day. Whatever goes wrong, the
- * stored rate stays: no answer, another status, no usable dollar in it, an older day, or a rate further than
- * `reference.rate.max_change` from the stored one. `--force` accepts the last two after a look at the bank's page.
+ * Reads the Central Bank's dollar rate and stores it (WP-96), scheduled each morning. Whatever goes wrong, the stored
+ * rate stays: no answer, another status, an answer over `MAX_BYTES`, no usable dollar in it, a day too far ahead, an
+ * older day, or a rate further than `reference.rate.max_change` from the stored one. `--force` accepts the last two
+ * after a look at the bank's page. A changed rate is followed by `owner:reprice`, so the stored `price_usd` of the
+ * owner listings does not lag a day behind the rate `GET /reference` gives.
  */
 #[Signature('reference:refresh-rate {--force : Accept an older day or a large change of the rate}')]
 #[Description('Store the Central Bank\'s dollar rate of the day.')]
 final class RefreshExchangeRate extends Command
 {
+    /** The bank's whole list is about 20 KB; the answer is read no further than this, decompressed. */
+    private const int MAX_BYTES = 1_048_576;
+
     public function handle(Repository $cache): int
     {
         try {
@@ -30,6 +39,7 @@ final class RefreshExchangeRate extends Command
                 ->connectTimeout(5)
                 ->withoutRedirecting()
                 ->acceptJson()
+                ->withOptions(['stream' => true, 'read_timeout' => Config::integer('reference.rate.timeout')])
                 ->get(Config::string('reference.rate.url'));
         } catch (ConnectionException) {
             return $this->keep('the bank did not answer');
@@ -39,13 +49,25 @@ final class RefreshExchangeRate extends Command
             return $this->keep("the bank answered {$response->status()}");
         }
 
-        $found = self::dollar($response->json());
+        $body = self::body($response);
+
+        if ($body === null) {
+            return $this->keep('the answer is too long or broke off');
+        }
+
+        $found = self::dollar(json_decode($body, true, 16));
 
         if ($found === null) {
             return $this->keep('the answer holds no usable dollar rate');
         }
 
         [$rate, $day] = $found;
+
+        // Not even `--force` takes such a day: once stored, every honest answer would be older than it.
+        if ($day > ReferenceFile::latestRateDay()) {
+            return $this->keep("the answer is of {$day}, too far ahead");
+        }
+
         $stored = ExchangeRate::query()->where('currency', ExchangeRate::USD)->first();
 
         if ($stored !== null && $this->option('force') !== true) {
@@ -62,7 +84,52 @@ final class RefreshExchangeRate extends Command
         NativeReferenceSource::forget($cache);
         $this->info("1 USD = {$rate} UZS ({$day}).");
 
+        if ($stored?->rate !== $rate) {
+            $this->reprice();
+        }
+
         return self::SUCCESS;
+    }
+
+    /** The rate is stored by now, so a failure here is reported as its own; the daily `owner:reprice` tries again. */
+    private function reprice(): void
+    {
+        try {
+            $this->call('owner:reprice');
+        } catch (Throwable $failure) {
+            report($failure);
+            $this->error('The rate is stored, but the owner listings were not repriced.');
+        }
+    }
+
+    /** The answer's body, or null when it is longer than `MAX_BYTES`, takes too long or breaks off. */
+    private static function body(Response $response): ?string
+    {
+        $stream = $response->toPsrResponse()->getBody();
+        $until = hrtime(true) + Config::integer('reference.rate.timeout') * 1_000_000_000;
+        $bytes = '';
+
+        try {
+            while (! $stream->eof()) {
+                if (strlen($bytes) > self::MAX_BYTES || hrtime(true) > $until) {
+                    return null;
+                }
+
+                $chunk = $stream->read(8192);
+
+                if ($chunk === '') {
+                    break;
+                }
+
+                $bytes .= $chunk;
+            }
+        } catch (RuntimeException) {
+            return null;
+        } finally {
+            $stream->close();
+        }
+
+        return strlen($bytes) > self::MAX_BYTES ? null : $bytes;
     }
 
     /**

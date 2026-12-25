@@ -15,7 +15,8 @@ use Illuminate\Console\Command;
  * the day (WP-84 part B, "Form"), with `OwnerListingService::priceUsd()`, the rule of a save. Only `price_usd` is
  * written, row by row and only while the row still has the price and currency it was computed from: no `updated_at`,
  * no model event, no lock or plausibility check of a save, so an untouched draft stays untouched. A reference that
- * cannot be read fails the command before its first write. Scheduled daily at 05:00 Asia/Tashkent on one server.
+ * cannot be read fails the command before its first write. Scheduled daily at 05:00 Asia/Tashkent on one server, and
+ * run by `reference:refresh-rate` when the rate changes (WP-96).
  */
 #[Signature('owner:reprice')]
 #[Description('Recompute price_usd of the owner listings priced in UZS from the reference rate (WP-84).')]

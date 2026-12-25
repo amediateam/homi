@@ -3,8 +3,10 @@
 namespace App\Services\Reference;
 
 use App\Services\Sources\Data\Fields;
+use App\Services\Sources\Data\NamedCode;
 use App\Services\Sources\SourceContext;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Date;
 use InvalidArgumentException;
 use JsonException;
 
@@ -51,6 +53,12 @@ final class ReferenceFile
         return $cities;
     }
 
+    /** The latest day (`Y-m-d`) a dollar rate may be of: the bank may name the next working day, not a later year. */
+    public static function latestRateDay(): string
+    {
+        return Date::now('Asia/Tashkent')->addDays(Config::integer('reference.rate.max_days_ahead'))->toDateString();
+    }
+
     /** @return array{usd_uzs: float, date: string} the first rate, of the day `date` (`Y-m-d`) */
     public function rate(): array
     {
@@ -62,13 +70,17 @@ final class ReferenceFile
             throw new InvalidArgumentException('The field "rate" must be a positive number with a date as Y-m-d.');
         }
 
+        if ($date > self::latestRateDay()) {
+            throw new InvalidArgumentException("The rate's date {$date} is too far ahead.");
+        }
+
         return ['usd_uzs' => $value, 'date' => $date];
     }
 
     /**
      * The directories that are not rows of the database, in one language and in the shape of `GET /reference`.
      *
-     * @return array{features: list<string>, locales: list<array<array-key, mixed>>, renovations: array<string, list<array{code: string, name: string}>>, appliances: list<array{code: string, name: string}>, price_presets: array<string, list<int>>}
+     * @return array{features: list<string>, locales: list<array{code: string, name: string}>, renovations: array<string, list<array{code: string, name: string}>>, appliances: list<array{code: string, name: string}>, price_presets: array<string, list<int>>}
      */
     public function directories(string $locale): array
     {
@@ -77,7 +89,10 @@ final class ReferenceFile
 
         return [
             'features' => Fields::strings($data, 'features'),
-            'locales' => Fields::objects($data, 'locales'),
+            'locales' => array_map(
+                fn (NamedCode $language): array => ['code' => $language->code, 'name' => $language->name],
+                NamedCode::listFrom($data, 'locales'),
+            ),
             'renovations' => Fields::byDeal($data, 'renovations', fn (array $object, string $deal): array => self::named(self::items($renovations, $deal), $locale), complete: true),
             'appliances' => self::named(self::items($data, 'appliances'), $locale),
             'price_presets' => Fields::byDeal($data, 'price_presets', Fields::ints(...), complete: true),
