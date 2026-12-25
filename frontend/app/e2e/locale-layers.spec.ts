@@ -133,6 +133,32 @@ test.describe("the saved language on the address of a layer", () => {
     expect(loaded).toHaveLength(1);
   });
 
+  // Header mode in both projects: a new document would lose its token. In cookie mode Next loads the document by itself on
+  // this way back, and the stub profile then forgets the picked language.
+  test("Back onto the sheet the document was opened at, after a language change, does not load it anew", async ({ page }) => {
+    const loaded = documents(page);
+    await stubMedia(page);
+    await launchApp(page, { path: "/ru/filters", locale: "ru", mode: "header" });
+    await expect(page.locator("html")).toHaveAttribute("data-session", "ready", { timeout: SHOWS_TIMEOUT_MS });
+    await expect(visible(page, '[data-route="filters"]')).toHaveCount(1, { timeout: SHOWS_TIMEOUT_MS });
+
+    const emit = (type: string) => page.evaluate((name) => (window as unknown as FakeWindow).__homiFakeTelegram.emit(name), type);
+    await emit("settingsButtonClicked");
+    await visible(page, '[data-route="settings"] [data-settings-row="language"]').click();
+    await page.getByRole("radio", { name: "English" }).filter({ visible: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en", { timeout: SHOWS_TIMEOUT_MS });
+    await emit("backButtonClicked");
+    await expect(page).toHaveURL(/\/en\/settings$/);
+    await emit("backButtonClicked");
+
+    await expect(page).toHaveURL(/\/ru\/filters$/);
+    await expect(visible(page, '[data-route="filters"]')).toHaveCount(1);
+    await emit("backButtonClicked");
+    await settledIn(page, "en", "");
+    await expect(visible(page, '[data-route="feed"]')).toHaveCount(1);
+    expect(loaded).toEqual(["/ru/filters"]);
+  });
+
   test("a listing link waits for the saved language: address, page and Back agree", async ({ page }) => {
     await stubMedia(page);
     await setScenario(page, "uz");

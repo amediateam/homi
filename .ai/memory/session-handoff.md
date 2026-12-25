@@ -21,7 +21,7 @@ Written for whoever continues the **development track**. The servers' state is i
   | 8 | `fix/locale-move-on-layers` | KI-92: a layer under another language than the saved one; this file rides in it |
 - **Merge word: not given for these eight.** The words of 2026-12-24 and 2026-12-25 covered #283 to #302 only. See `gh pr list` for the numbers and the checks.
 - `feat/wp-48-server-defaults` is written and **not to be merged** before the soak on production (WP-48 part B).
-- Next numbers: AM-140, KI-94, DEC-154, ADR-0024, WP-96.
+- Next numbers: AM-140, KI-95, DEC-154, ADR-0024, WP-96.
 - Verify: `gh pr list`; `cd backend && php artisan test --compact --parallel --processes=4`; `cd frontend && pnpm test`; `scripts/security/scan-secrets.sh tree`.
 
 ## Developer's standing instruction

@@ -83,6 +83,10 @@ Nothing automated can see these; tick each one on this client, or write why it d
       link.
 - [ ] The «Обновите Telegram» screen on an old device, if one exists.
 - [ ] Android only: lite mode turns on by itself on the low-end phone.
+- [ ] The saved language on a direct layer (KI-92), on a phone and in Telegram Web: with HOMI in Uzbek and Telegram in
+      Russian, open a listing from a bot link: page, address and Back are Uzbek. In Telegram Web also reload the frame
+      on a radar's sheet after switching the language on another device: the sheet opens in the new language, and never
+      the "outside Telegram" screen.
 - [ ] Telegram Web only: with cookies blocked for the app host, the app runs in header mode.
 
 ### Not reachable here
