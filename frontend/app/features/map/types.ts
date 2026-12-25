@@ -21,8 +21,12 @@ export type PinTone = (typeof PIN_TONES)[number];
 /** One pin (one item) or one stack (several items at the same rounded coordinates), cheapest first. */
 export type MapGroup = { key: string; lat: number; lon: number; items: MapPoint[] };
 
-/** The listings of the open card, in track order, and the index the track shows. */
-export type Selection = { numbers: number[]; at: number } | null;
+/**
+ * The listings of the open card, in track order, and the index the track shows. `taps` counts the taps on the markers
+ * of these listings since the card opened, so a tap on the pin the card already shows is told from no tap: the track
+ * may be on its way to another slot (KI-60).
+ */
+export type Selection = { numbers: number[]; at: number; taps?: number } | null;
 
 export type MapFailReason = "webgl" | "chunk" | "style";
 
