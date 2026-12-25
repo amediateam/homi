@@ -5,6 +5,7 @@ use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\ExchangeRate;
 use App\Models\OwnerListing;
 use Carbon\CarbonImmutable;
+use GuzzleHttp\Psr7\PumpStream;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Client\ConnectionException;
@@ -90,6 +91,21 @@ it('keeps the stored rate when the answer is of no use', function (Closure $answ
     'a jump' => [fn () => Http::response(bankRates(['Rate' => '14600.00'])), '14600 is too far from the stored 12106.23'],
     'a fall' => [fn () => Http::response(bankRates(['Rate' => '9600.00'])), '9600 is too far from the stored 12106.23'],
 ]);
+
+it('reads an answer that never ends no further than the limit', function (): void {
+    storedRate();
+    $read = 0;
+    $endless = new PumpStream(function (int $length) use (&$read): string|false {
+        $read += $length;
+
+        return $read > 4_194_304 ? false : str_repeat(' ', $length);
+    });
+    Http::fake(['https://cbu.uz/*' => Http::response($endless)]);
+
+    $this->artisan('reference:refresh-rate')->expectsOutputToContain('too long or broke off')->assertFailed();
+
+    expect($read)->toBeLessThan(2_097_152)->and(rateNow())->toBe([12106.23, '2026-12-25']);
+});
 
 it('takes no day more than a week ahead, not on an empty table and not by force', function (array $options): void {
     Http::fake(['https://cbu.uz/*' => Http::response(bankRates(['Date' => '03.01.2027']))]);

@@ -23,15 +23,18 @@ Depends on: nothing. Decisions: DEC-154, DEC-155.
 
 - A city with no listings: the Mini App's city list shows its counts as zeros (`CityList`), and the radar wizard of the
   bot names no typical price. Neither hides the city.
-- Before the first successful fetch the rate is the one of the data file, written by `reference:load`. With no stored
-  rate or no city, both methods answer `503 source_unavailable`.
+- Before the first successful fetch the rate is the one of the data file, written by `reference:load`. With no city
+  both methods answer `503 source_unavailable`; with no stored rate only `GET /reference` does.
 
 ## As built
 
 - Data: `backend/resources/reference/reference.json`; tables `reference_cities`, `reference_areas`, `exchange_rates`.
   Renovations, appliances, features, languages and the price presets are read from the file.
-- `reference:load` (the deploy and the development seeder run it) and `reference:refresh-rate` (daily 09:05,
-  Asia/Tashkent; `--force` accepts an older day or a change over 20 %).
+- `reference:load` (the deploy and the development seeder run it) and `reference:refresh-rate` (09:05, 10:05 and 11:05,
+  Asia/Tashkent; `--force` accepts an older day or a change over 20 %). A day more than 7 days ahead is always refused,
+  and so is an answer over 1 MB. A changed rate runs `owner:reprice`. When the bank switches its answer to the next
+  day's rate was not checked, so the reads stay in the morning.
+- The built answer of `GET /reference` is cached per language under a version that a load and a new rate renew.
 - `typical_price` and `price_presets` without a deal are now `{}` for every driver; they were written as `[]`.
 - The server's copy of `homi-deploy` has to be installed again to run `reference:load` (production track).
 - Nothing watches for a rate that stopped updating, beyond the warning in the log.
