@@ -311,6 +311,7 @@ of the owner cabinet, and DEC-136 … DEC-152 the same day, asked before the lau
 | DEC-152 | The launch date (2026-12-24) | None: the launch is declared when the checklist is green, and the day of the old bot's post is agreed then. «По готовности (Рекомендую)» | — | WP-71 |
 | DEC-153 | What the privacy texts say of the fingerprint of an owner's number after his erasure (2026-12-25) | One paragraph in both texts: it stays with other users' realtor marks and blocks while their accounts exist, and with the mark itself up to three years, not linked to his account. A report for another reason stores no fingerprint. «1» | — | WP-44, WP-56, WP-61, WP-84 |
 | DEC-154 | What is still taken from the old product, and where listings come from (2026-12-25) | Nothing more is taken; `telegram.uz` pushes listings, maintained by a colleague. [Record](decisions/2026-12-25-own-data.md) | — | WP-48, WP-87 |
+| DEC-155 | With which cities HOMI launches (2026-12-25) | Every region of Uzbekistan. [Record](decisions/2026-12-25-all-regions.md) | — | WP-96, WP-97, WP-98 |
 
 The 2026-12-16 intake pins `index-Bu4n8zm5.js`. WP-91 follows the intake after WP-65 and records
 L1–L8 under “Decided by the lead”. The developer decision register stays at DEC-134. The API contract and landing pin are unchanged ([baseline](wave-1/baseline.md)).

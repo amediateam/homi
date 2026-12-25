@@ -7,11 +7,11 @@ source-of-truth: this session; overwritten every session — owned by the develo
 Written for whoever continues the **development track**. The servers' state is in `docs/ai/reports/production-notes.md` §18; since 2026-12-24 the same session does the server work too, production included (the developer's word, the first developer agreed).
 
 ## State at handoff, 2026-12-25
-- **Merged:** #283 to #310 (`main` `3d054c87`; #303 to #310 on the developer's word of 2026-12-25). The pin of the legacy release is `index-cC-e-lty` and stays.
+- **Merged:** #283 to #310 (`main` `17ac9190` after #312; #303 to #310 on the developer's word of 2026-12-25). The pin of the legacy release is `index-cC-e-lty` and stays.
 - **DEC-154 (2026-12-25):** nothing more is taken from the old product; `telegram.uz` pushes the listings and a colleague maintains it. Record: `docs/migration/decisions/2026-12-25-own-data.md`; what the collector has to send: `docs/api/intake-telegram-uz-request.md`.
 - #311 (WP-48 part B) is closed without a merge, its branch kept. #5 (dependabot, TypeScript 7) is open: a conflict and a failed check.
 - `integration/2026-12-24` exists only locally and is not merged: it conflicts with `main`, and its lines were not compared one by one. Do not push it blindly: the repository is public.
-- Next numbers: AM-140, KI-95, DEC-155, ADR-0024, WP-96.
+- Next numbers: AM-140, KI-95, DEC-156, ADR-0024, WP-99.
 - Verify: `gh pr list`; `cd backend && php artisan test --compact --parallel --processes=4`; `cd frontend && pnpm test`; `scripts/security/scan-secrets.sh tree`.
 
 ## Developer's standing instruction
@@ -24,7 +24,7 @@ Written for whoever continues the **development track**. The servers' state is i
 - All decisions of 2026-12-24 and 2026-12-25: DEC-136 to DEC-153, `docs/migration/decisions/2026-12-24-developer-answers.md`.
 
 ## Waiting for the developer (do NOT start on your own)
-1. The merge word for the pull request that records DEC-154.
+1. Nothing to merge is waiting for a word given before.
 2. The reload of the PHP 8.6 service that HOMI shares with other projects (step A3; it cuts their running requests), then nginx (B1). Asked on 2026-12-25, not answered.
 3. The bot tokens in the servers' `backend/.env`; the deploy (B6) waits for them. Better new ones, by `/revoke`.
 4. A copy of both servers' `backend/.env` in the password manager: the keys made on 2026-12-24 exist nowhere else.
@@ -34,8 +34,7 @@ Written for whoever continues the **development track**. The servers' state is i
 8. `docs/security/incident.md` §6: whether and how soon the law wants users and authorities told after a leak.
 
 ## What to build next
-In this order, told to the developer on 2026-12-25; each is its own package and pull request, none is specified yet:
-1. HOMI's own reference data (cities, districts, the exchange rate). Ask first where the lists and the rate come from.
+1. WP-96, WP-97, WP-98: HOMI's own reference data for every region (DEC-155).
 2. A `native` listing driver, so that owner listings show in the feed without the `legacy` driver.
 3. The intake of `docs/api/intake-telegram-uz-request.md`.
 4. Photo copies, districts, deduplication, own medians, the owner or realtor tag.

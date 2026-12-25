@@ -34,4 +34,4 @@ may still change. Background and the data model audit: [`intake-sources.md`](int
 
 ## To agree on
 
-The list of channels and the cities they cover; the dates for the first test push and for production.
+The list of channels and the cities they cover (HOMI launches with every region of Uzbekistan, DEC-155, so channels are needed country-wide); the dates for the first test push and for production.
