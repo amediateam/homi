@@ -187,18 +187,18 @@ of the owner cabinet, and DEC-136 … DEC-152 the same day, asked before the lau
 
 | ID | Decision | Answer | Still needs | Shapes |
 | -- | -------- | ------ | ----------- | ------ |
-| DEC-31 | Order of the migration | Three waves as in section 2 | First developer: ADR review | everything |
+| DEC-31 | Order of the migration | *Superseded in part by DEC-154.* Three waves as in section 2 | First developer: ADR review | everything |
 | DEC-32 | How the Mini App is moved | Rebuilt from the audit; the recovered legacy code is read as a reference, never copied | — | 25 §3 |
 | DEC-33 | Access of people and tools to legacy production | None. Development, tests, CI and agents use stubs; only HOMI servers call legacy with the service key | — | 25 §4 |
 | DEC-34 | A launch path on the legacy bot | Not needed: the product has its own bot | — | — |
 | DEC-35 | Where the per-method switch lives | In Laravel: a source driver per method, selected by a Pennant feature | First developer: ADR review | section 3 |
 | DEC-36 | Legacy client defects | Every `LB` item that is a plain fix is made; every behaviour change — each `DEV` row, including the `LB` items that `09` §4.2 turns into `DEV` rows — is written behind a flag that is off. Amended on 2026-11-19 (DEC-58): the flag of a behaviour that the pinned legacy release itself has is on by default | — | all work packages |
-| DEC-37 | Legacy releases during the work | Followed until HOMI no longer depends on legacy: each release is read from its sync report and becomes a queue item | — | 25 §8 |
+| DEC-37 | Legacy releases during the work | *Superseded by DEC-154.* Followed until HOMI no longer depends on legacy: each release is read from its sync report and becomes a queue item | — | 25 §8 |
 | DEC-38 | Landing and SEO | Full landing on `homi.uz` in Wave 1; SEO pages in Wave 3 | — | 25 §7 |
 | DEC-39 | Data from legacy and listings after legacy | The operator gives a dump and a schema; listings after legacy come from `telegram.uz` | Collector's owner and first developer (DEC-02) | section 5 |
 | DEC-40 | Bot, brand and users | A new permanent product under HOMI's bot and brand; the old bot stays on legacy; no user data is moved | Product owner: informed | section 2 |
 | DEC-41 | Contract | `/api/v1` from the first day; fixed as Laravel stub routes → OpenAPI → generated types | — | 25 §4 |
-| DEC-42 | What legacy supplies | Shared listing data only, live, through a service key the operator adds | Operator (Q-SYS-009) | section 3 |
+| DEC-42 | What legacy supplies | *Superseded by DEC-154.* Shared listing data only, live, through a service key the operator adds | Operator (Q-SYS-009) | section 3 |
 | DEC-43 | Scope of Wave 1 | Radars with delivery and the bot at full parity are in; the admin panel is out; access is open to everyone | — | 25 §2 |
 | DEC-44 | Frontend architecture | App Router with a route per screen; server rendering through a session cookie with a header fallback for Telegram Web; next-intl with the locale in the address; Tailwind 4 with tokens; shadcn/ui and Radix; both map engines; the Next.js default browser floor with an update screen | First developer: ADR review (amends ADR-0013) | 25 §3 |
 | DEC-45 | Process | One queue worked in relay by two full-stack developers with agents; order: stubs → frontend → API → bot → landing; one PR per work package, reviewed before merge; every merge deployed to staging and production; checks inside Telegram on those environments; no deadline; KV-BE-002 first | First developer: agrees to the PR size rule and the deploy cadence | `wave-1/README.md` |
@@ -310,6 +310,7 @@ of the owner cabinet, and DEC-136 … DEC-152 the same day, asked before the lau
 | DEC-151 | Opening a real author's number on production to prove the contact (2026-12-24) | Allowed at any time; the number is written nowhere and nobody is called. «всегда можно» | — | WP-48, WP-71 |
 | DEC-152 | The launch date (2026-12-24) | None: the launch is declared when the checklist is green, and the day of the old bot's post is agreed then. «По готовности (Рекомендую)» | — | WP-71 |
 | DEC-153 | What the privacy texts say of the fingerprint of an owner's number after his erasure (2026-12-25) | One paragraph in both texts: it stays with other users' realtor marks and blocks while their accounts exist, and with the mark itself up to three years, not linked to his account. A report for another reason stores no fingerprint. «1» | — | WP-44, WP-56, WP-61, WP-84 |
+| DEC-154 | What is still taken from the old product, and where listings come from (2026-12-25) | Nothing more is taken; `telegram.uz` pushes listings, maintained by a colleague. [Record](decisions/2026-12-25-own-data.md) | — | WP-48, WP-87 |
 
 The 2026-12-16 intake pins `index-Bu4n8zm5.js`. WP-91 follows the intake after WP-65 and records
 L1–L8 under “Decided by the lead”. The developer decision register stays at DEC-134. The API contract and landing pin are unchanged ([baseline](wave-1/baseline.md)).
