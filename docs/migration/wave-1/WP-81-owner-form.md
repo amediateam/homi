@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B |
-| Status | REVIEW (#107) |
+| Status | WAITING (merged in #107 on 2026-11-21; what remains is in the queue) |
 | Depends on | WP-80, WP-28, WP-36, WP-39 (`RollNumber`, the save phase and the leave helper, *added by the intake of `index-YX9bFVws.js`*) |
 | Size | about 3 350 changed lines with tests, L (about 350 of them for legacy release `index-YX9bFVws.js`: the upload ring and its transport, the limit ring, the save phase; if the PR passes 3 000 lines, the upload progress goes into a PR of its own after it) |
 | Behaviour reference | `03` SCR-050 … SCR-056, §1.9 (lazy chunks), §3.3 (`owner_place_set`, `owner_place_autofill`, `owner_mascot_tap`), BR-APP-075 … BR-APP-087, BR-APP-113, BR-APP-114, BR-APP-119, BR-APP-120 (since `index-YX9bFVws.js`, with Q-APP-031), BR-APP-093, BR-APP-096, BR-APP-097, LB-APP-054 … LB-APP-058, LB-APP-060 … LB-APP-065, LB-APP-067, LB-APP-068, LB-APP-071; `05` TMA-034, TMA-035, TMA-046, TMA-047; `09` DEV-054 … DEV-058, DEV-061, DEV-062 |
@@ -527,7 +527,7 @@ Changed:
   такую ищут несколько человек с радаром» when `few` is `true`; none when `count` is 0.
 - «≈ обычная цена: {range} — {what}, {place}» when both `usual_low_usd` and `usual_high_usd` are set and a rooms
   choice exists; in a UZS form the range is in millions through `reference.rates.usd_uzs` (`money.mln`), else
-  «$low–high». Without a harvested median the line is absent.
+  «$low–high». There is no such line without a harvested median, nor for a room (medians are of whole flats).
 
 ### Phone (SCR-053, BR-APP-084, TMA-034, LB-APP-060)
 
@@ -540,8 +540,8 @@ Changed:
   new tap starts a new attempt. Above it one line, `own.phoneKept` «Номер хранится в HOMI и виден только тем, кому вы
   его дадите.» with «Политика конфиденциальности» linked to `brand.links.privacy` of the locale (the link hidden while
   it is `null`; default (g)). A change of this line raises `owner.consent_version` in the same PR (WP-84,
-  "Configuration"). The line is part of the consent text of DEC-87: marked "pending legal review" until the lawyer
-  approves it, and the production switch-on waits for the approved text (`25` §5 gate 1).
+  "Configuration"). The line is part of the consent text of DEC-87; it is accepted, no lawyer is asked, and it carries no
+  mark (DEC-141, DEC-149).
 - A tap: medium haptic, `requestOwnerPhone({ id })` (opens the window of default 6), then `tg.requestContact()`.
   `null` (below 6.9) → the old-client text, and polling starts anyway; `false` → the denied text; `true` → polling.
 - Polling (`usePhonePoll`): `GET /owner/listings/{id}` at once, then every 1.5 s without overlap, for up to 90 s, and
@@ -610,6 +610,10 @@ Changed:
   `own.reviewTitle`, `own.reviewText`, with a code `own.reviewCode`, the success haptic without confetti, and «Открыть
   бот» in place of «Готово». HOMI's server never answers it (DEC-73), and the held form above stays as it is, with its own
   texts `own.review.*` (*added by the intake of `index-BQ21TiYL.js`*; row 81, [WP-94](WP-94-catch-up-owner-labels.md)).
+- Since legacy release `index-cC-e-lty.js` a review without a code adds `own.reviewGot`, and a fifth form, the refusal,
+  stands between the review and the held one: `own.status.refused`, `own.refused`, the error haptic and «Мои объявления»
+  alone. HOMI's server never answers it (*added by the intake of `index-cC-e-lty.js`*; rows 84 and 85,
+  [WP-95](WP-95-catch-up-owner-refusal.md)).
 - Footer «Мои объявления» and «Готово»; «Готово», Back and the swipe close the form.
 
 ### Defects fixed here
@@ -793,4 +797,4 @@ WP-89 switches the cabinet on there with staff accounts (DEC-88).
   both engines.
 - Product owner: the new `homi` texts (`own.doneTextNoRadar`, `own.photoDeleted`, `own.cityChanged`, `own.disabled`,
   `own.photoUnreadable`, `own.support`, `own.edit.done`, `own.review.*`, `own.landmarkHint`, `own.demandFew`);
-  `own.phoneKept` also with the lawyer (DEC-87, marked `data-legal-review="pending"`).
+  all accepted in Russian, `own.phoneKept` included; the Uzbek ones are read before the launch (DEC-149).

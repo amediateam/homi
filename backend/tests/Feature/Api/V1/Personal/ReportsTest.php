@@ -19,6 +19,7 @@ use Laravel\Pennant\Feature;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\LegacyFixtures;
 use Tests\Support\LegacyListingsHttp;
+use Tests\Support\NativeListings;
 
 /*
  * WP-44, step 8: reports in HOMI's table (task `KV-BE-043`, BR-API-101 … BR-API-106; the shapes of WP-13). Every reason
@@ -153,7 +154,7 @@ it('files the author of an agent vote from the card on the legacy driver, and ba
     $key = AuthorKey::fromCard(['phone' => '+998001234567'])?->key;
     expect($key)->not->toBeNull()
         ->and(ListingVote::query()->orderBy('id')->get()->map(fn (ListingVote $vote): array => [$vote->listing_number, $vote->author_key, $vote->source_channel, $vote->source_post_id])->all())
-        ->toBe([[100001, $key, 'stub_channel_a', 4001], [100001, $key, 'stub_channel_a', 4001]])
+        ->toBe([[100001, $key, 'stub_channel_a', 4001], [100001, null, 'stub_channel_a', 4001]])
         ->and([HiddenListing::query()->sole()->source_channel, HiddenListing::query()->sole()->source_post_id])->toBe(['stub_channel_a', 4001]);
 });
 
@@ -362,6 +363,30 @@ it('withdraws a report only from a listing that exists', function (string $numbe
     'number 0' => ['0', 404, 'not_found'],
     'unavailable source' => ['999503', 503, 'source_unavailable'],
 ]);
+
+it('lets the reporter alone take his rented report back from a native listing on hold', function (): void {
+    NativeListings::onLegacy();
+    $listing = NativeListings::publish(['number' => 10000801]);
+    $path = '/api/v1/listings/10000801/reports';
+    $this->postJson($path, ['reason' => 'rented'])->assertOk();
+    $fraud = actAsReporter();
+    $this->postJson($path, ['reason' => 'fraud'])->assertOk();
+    $listing->forceFill(['held_at' => now(), 'hold_reason' => 'votes_rented'])->save();
+
+    // Neither another reason nor another user's report tells the listing from an unknown number.
+    actAsReporter($fraud);
+    $this->deleteJson($path)->assertNotFound()->assertJsonPath('code', 'not_found');
+    actAsReporter();
+    $this->deleteJson($path)->assertNotFound()->assertJsonPath('code', 'not_found');
+
+    actAsReporter($this->user);
+    $this->deleteJson($path)->assertNoContent();
+    $this->deleteJson($path)->assertNoContent();
+
+    expect(ListingVote::query()->orderBy('id')->get()->map(fn (ListingVote $vote): array => [$vote->user_id, $vote->reason->value, $vote->withdrawn_at !== null])->all())
+        ->toBe([[$this->user->id, 'rented', true], [$fraud->id, 'fraud', false]])
+        ->and(HiddenListing::query()->where('user_id', $this->user->id)->count())->toBe(0);
+});
 
 it('answers the 31st report of a day with 429, counted per user', function (): void {
     $this->freezeTime();

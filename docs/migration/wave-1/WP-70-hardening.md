@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | F |
-| Status | REVIEW (the code is #277, #278 and #279, the tests #280, the fixes of the owner cabinet's review `fix/owner-cabinet-review`). The checks on the servers, the legal texts and four decisions of that review are open, see "Handoff" |
+| Status | WAITING (merged: the code #277, #278 and #279, the tests #280, the fixes of the owner cabinet's review #281, what was owed in the repository #286, #287, #290, #291 and #298; not deployed, both servers run the release of November. The checks on the servers and the publication of the legal texts are open) |
 | Depends on | WP-48, WP-58, WP-61, WP-63 |
 | Size | about 2 000 changed lines, M: tests, scans, three small commands, one endpoint, documents |
 | Behaviour reference | `16` §3 (findings), §4 (SEC-REQ-001 … SEC-REQ-050; SEC-036 … SEC-040 and SEC-REQ-051 … SEC-REQ-053 of the owner cabinet, *added by the owner-cabinet plan*), §5 (test plan), §6.1; `25` §2 rule 7, §3.9, §3.10, §9, §14 item 7; `24` §8.2 (Q-SEC-021), §8.3 (RK-25, RK-27); `17` §12 (signals); task files KV-QA-015, KV-QA-016, KV-QA-017, KV-QA-020, KV-QA-022, KV-INF-004, KV-INF-011, KV-INF-012, KV-INF-013, KV-INF-025, KV-INF-026 |
@@ -51,7 +51,7 @@ Out:
 | 2 | DEC-40 — a new product with its own users | Requirements written for taking over the legacy bot, its token, its routes and its data are marked "not applicable" or "changed" with the reason; nothing is silently dropped |
 | 3 | DEC-33, DEC-42 | The legacy service key is a secret of the servers only; the scans cover it |
 | 4 | DEC-44, `25` §3.4, §3.10 | The Mini App session is a partitioned cookie or an in-memory token; its CSP is nonce-based in `proxy.ts`; the landing's policy has no nonce (WP-61) |
-| 5 | DEC-13, Q-SEC-021 (open) | The legal basis, the operator's name and the hosting statement come from the product owner with a lawyer. Without them the texts stay marked "pending legal review" and WP-71 cannot declare the launch |
+| 5 | DEC-13, Q-SEC-021 (answered by DEC-140 and DEC-141) | The operator of HOMI is OOO HOMITECH, Uzbekistan, Tashkent; the servers stand outside Uzbekistan, and the texts say so. The head of HOMITECH approves the texts, no lawyer. The approved texts carry no "pending legal review" mark since #287; until they are published, WP-71 cannot declare the launch |
 | 6 | DEC-47 | PostHog checks run against HOMI's own projects |
 | 7 | DEC-49, `docs/handoff/parallel-work.md` §4 | No new dependency: scans are scripts in the repository; a dedicated scanner or a load-test tool is proposed, not installed |
 | 8 | DEC-45 | Checks that need a server are run on staging first, then repeated on production read-only |
@@ -332,25 +332,25 @@ no new gate; it extends `DashboardAccessTest` with the `/pulse` case and checks 
 
 ### Legal texts
 
-One source for the facts, `docs/legal/privacy-facts.md`, signed by the product owner; the bot text (`bot.privacy.*`
+One source for the facts, `docs/legal/privacy-facts.md`, approved by the head of HOMITECH (DEC-141); the bot text (`bot.privacy.*`
 of WP-51, WP-56) and the landing page (WP-61) are written from it in ru, uz and en and changed together.
 
 | Fact the text must state | Source of truth |
 | ------------------------ | --------------- |
-| Who operates HOMI, the contact, where the servers are | product owner (DEC-13) |
-| The legal basis for processing and for showing phones and photos taken from another service | lawyer's note (Q-SEC-021) |
+| Who operates HOMI, the contact, where the servers are | DEC-140: OOO HOMITECH, Uzbekistan, Tashkent, servers outside Uzbekistan; DEC-142: @homisupport |
+| The legal basis for processing and for showing phones and photos taken from another service | the head of HOMITECH, without a lawyer's note (Q-SEC-021, DEC-141) |
 | Data stored per user: Telegram id, three profile flags, language and settings, radars, favourites, marks, opened listings, received cards, arrival source, the action log; the phone hash when an owner verifies | WP-40, WP-44, WP-45, WP-47, WP-52, WP-53, WP-56 |
 | Not stored: name, username, phone number, message texts, voice, location — except what the next row lists | WP-40, WP-50, WP-55 |
-| The owner cabinet: an owner's number in plain text with his listing and why (DEC-72), the listing's photos while it is shown or paused and its true location, the form until the owner deletes it or 180 days after a draft was last changed, number, texts and photos erased 90 days after the listing left the feed; «Отклики» with the seeker's answers and his Telegram first name (DEC-76), those texts erased 90 days after the request closed; a request on another service's listing passed to that service with the first name and the answers only (DEC-71); erased cabinet data leaves the backups after up to 21 days, deleted photos the media storage after up to 30 days and the edge cache after up to an hour; sent bot messages are edited, not deleted; the consent line of the phone step (`own.phoneKept`) is part of it and is approved by the lawyer before the production switch-on (DEC-87) | WP-81, WP-84, WP-85, WP-87, WP-89 (*added by the owner-cabinet plan*) |
+| The owner cabinet: an owner's number in plain text with his listing and why (DEC-72), the listing's photos while it is shown or paused and its true location, the form until the owner deletes it or 180 days after a draft was last changed, number, texts and photos erased 90 days after the listing left the feed; «Отклики» with the seeker's answers and his Telegram first name (DEC-76), those texts erased 90 days after the request closed; a request on another service's listing passed to that service with the first name and the answers only (DEC-71); erased cabinet data leaves the backups after up to 21 days, deleted photos the media storage after up to 30 days and the edge cache after up to an hour; sent bot messages are edited, not deleted; the consent line of the phone step (`own.phoneKept`) is part of it and is approved by the head of HOMITECH before the production switch-on (DEC-87, DEC-141) | WP-81, WP-84, WP-85, WP-87, WP-89 (*added by the owner-cabinet plan*) |
 | Processors: HOMI's PostHog project and its region; the language-model provider configured at the time, with masking — the team may change it (DEC-55), and the text is changed in the same step (`BRAND_LLM_VENDOR`, WP-56); the listing service that supplies listings, phones and photos | DEC-47, WP-55, DEC-42 |
 | Retention: action log 180 days, raw updates 14 days, backups 14 days; owner listings 90 days after they left the feed (*added by the owner-cabinet plan*) | WP-47, WP-50, WP-84, production track |
 | Deletion: «Удалить мои данные» in the bot, immediate in the database; what an author of a listing can ask for; that a person blocked in the support bot keeps only the Telegram id with the block mark (legacy's text since landing release `d9bbbc696337`; *added by the landing intake*) | WP-56, WP-57, WP-59 |
 | The site: no cookies, a visit number that travels into the bot | WP-61 |
 | Meta ads, while `META_ADS_ENABLED` is on: the ad link `/go/…`, the click's `fbclid`, IP address and browser kept 7 days, the two events sent to Meta's Conversions API with only those three, erasure by `/privacy`; no ad counter on the site's pages (*added by the landing intake of 2026-12-03*) | WP-63 |
-| The landing's block «Хозяевам» shows legacy's figures «×11» and «40%» (DEC-124): they are another product's measurements stated as facts on HOMI's page; the lawyer says whether they may stand as they are (*added by the landing intake of 2026-12-03*) | WP-61, product owner |
+| The landing's block «Хозяевам» shows legacy's figures «×11» and «40%» (DEC-124): they are another product's measurements stated as facts on HOMI's page; they stay as they are: the Russian texts are accepted (DEC-149) (*added by the landing intake of 2026-12-03*) | WP-61, product owner |
 
 The step is done when the three languages are approved, the "pending legal review" marks are removed from the
-translation status file, and `PrivacyPromisesTest` of WP-56 has no `todo` left. If the lawyer's answer is missing,
+translation status file, and `PrivacyPromisesTest` of WP-56 has no `todo` left. If the approval is missing,
 the package records it under "Handoff" as the open item that blocks WP-71.
 
 ### Dependency audit
@@ -467,13 +467,13 @@ Rule 6: where the code disagreed with this specification, the code won.
 | Subject | Written above | As built or found |
 | ------- | ------------- | ----------------- |
 | Where the redaction sits | a processor on every channel | a processor and a wrapper of each formatter (`RedactingFormatter`): the message and trace of an exception become text only there. The `emergency` channel takes no `tap`, and Telescope's log watcher reads the event before the processors |
-| Rotation of the bot token | "every session ends" | sessions are Sanctum tokens of 24 hours; they go on, and no command ends them all (`docs/security/incident.md`) |
-| `sources:reset` in an incident | moves a method back | the default driver of every feature is `stub`, so a reset answers `503`, or demo listings where stubs are allowed; `sources:set` is the switch |
+| Rotation of the bot token | "every session ends" | sessions are Sanctum tokens of 24 hours; they go on after a rotation (`docs/security/incident.md`). `php artisan security:end-sessions --reason=<text>` (#290) ends them after a leak |
+| `sources:reset` in an incident | moves a method back | the default driver of every feature is `stub`, so after a reset the method would answer `503` (refused since 2026-12-25 without `--force`), or demo listings where stubs are allowed; `sources:set` is the switch. This ends with `feat/wp-48-server-defaults`, which waits for the soak on production |
 | Landing limiter | 120 a minute | 60, one bucket with `/reference` and `/cities` |
 | Telegram pacing | per chat | per bot and user |
-| LLM spend alert | at 80 % of the cap | the code logs at 50 % and 100 % |
-| Webhook acknowledgement, delivery lag, digest fan-out | measured from metrics | no timing metric exists, `delivery_lag_seconds` keeps the last value only, no run with 10 000 users was found (`docs/testing/performance.md`) |
-| Alert signals | read from the metrics endpoint | failed jobs, listing source and breaker, LLM spend, API `5xx`, due outbox rows, the relay and publish errors have no metric: nothing writes one |
+| LLM spend alert | at 80 % of the cap | the code logs at 50 %, 80 % and 100 % (80 % since #290) |
+| Webhook acknowledgement, delivery lag, digest fan-out | measured from metrics | no timing metric existed, `delivery_lag_seconds` keeps the last value only, no run with 10 000 users was found (`docs/testing/performance.md`). #290 added the histograms `webhook_ack_seconds` and `delivery_match_to_push_seconds`; nothing is measured with them yet, and the run with 10 000 is still owed |
+| Alert signals | read from the metrics endpoint | failed jobs, listing source and breaker, LLM spend, API `5xx`, due outbox rows, the relay and publish errors had no metric. #290 added them but for failed jobs (Horizon's own count is exported by `homi-metrics`) and the relay, which is not built; a `401` is counted with the other `4xx` |
 | `perf:burst` | 200 requests per method | the API's own limits are lower (`/me` 30 a minute, public methods 60, reads 300), so a full burst also shows `429`; measure with fewer `--requests`, or with raised limits on staging |
 | `SearchFiltersBoundaryTest` | only the normaliser constructs `SearchFilters` | radar, bot and legacy code read stored values through `fromNormalised()`; the rule has to allow it |
 | The relay's callback secret in `security:check` | checked when set | no such setting exists: WP-87 is not built |
@@ -489,32 +489,44 @@ Rule 6: where the code disagreed with this specification, the code won.
 
 - **State on 2026-12-24:** the code and the documents were built first, without tests, on the developer's word of that day
   (#277, #278); the tests, those of WP-63 and the security review of both packages followed the same day on his next word
-  (`feat/wp-70-tests`). What is left is outside the repository or needs a decision, so WP-71 stays blocked.
+  (#280). What is left is outside the repository or needs a decision, so WP-71 stays blocked.
 - **Built:** `App\Logging\{RedactSecrets,RedactingFormatter,AddRedaction}`; `security:check`; `perf:burst`; `GET
   /api/internal/metrics` with `MetricCatalogue` and `config/metrics.php`; the scheduler heartbeat; the scripts of
   `scripts/security` and `scripts/perf` with their CI steps; the ESLint rule; `docs/security/*`,
-  `docs/testing/performance.md`, `docs/legal/privacy-facts.md` (a draft, not signed).
+  `docs/testing/performance.md`, `docs/legal/privacy-facts.md` (its signature table is filled for the Russian texts:
+  DEC-141, DEC-153).
 - **Tests:** every one of "Tests" and the eight of WP-63 exist; the list, the findings of the security review and what was
   done about each are in `docs/security/checklist.md`.
 - **The review of the owner cabinet** (rows 45, 51 – 53) followed on 2026-12-24: one high finding in two parts, one medium,
-  five low; `docs/security/checklist.md` ("Security review of the owner cabinet"). Fixed in `fix/owner-cabinet-review`: a
+  five low; `docs/security/checklist.md` ("Security review of the owner cabinet"). Fixed in #281: a
   release settles the votes on the listing, failed photo deletions are tried again and swept, a listing never published
-  answers `404` to a contact request, `access:block` names the public listings of the user. Open: the realtor mark after
-  a release (KI-84, the developer) and three low findings for the product owner (C4 – C6).
-- **Owed, on the servers (production track):** everything under "Requests to the production track": the scrape and the
+  answers `404` to a contact request, `access:block` names the public listings of the user. The
+  realtor mark goes with a release too (DEC-135, #284). C3 – C6 are closed by #285, with their tests.
+- **Merged on 2026-12-25, not deployed:** #290 (the end of the sessions, the metrics, `horizon:snapshot`, more of
+  `security:check`), #287 (the corrected texts and `privacy-facts.md`), #298 (PHP 8.6 pools, scheduler, headers, access logs,
+  rotation, alert rules, the runbook), #291 (`TELESCOPE_ENABLED` in `.env.example`), #286 (an ad click is linked for 1 day).
+  On both servers, by hand on 2026-12-24: the log rotation; the scheduler's units are installed and not enabled.
+- **Owed, on the servers (the development track until the launch, DEC-146):** everything under "Requests to the production track": the scrape and the
   alerts, the header and log checks, `security:check` on both environments, the measurements, the restore drill.
-- **Owed by the product owner and the lawyer:** `docs/legal/privacy-facts.md` lists 19 differences between the texts, the
-  code and this specification, and the open questions. The privacy texts were not changed.
-- **Findings, each for its owner:**
-  1. No Laravel scheduler runs on the servers (`docs/infrastructure/deployment.md`, `docs/infrastructure/monitoring.md`), so no
+- **The legal texts:** no lawyer is asked (DEC-141). The head of HOMITECH approved the Russian texts of the bot and the landing
+  on 2026-12-24 (merged in #287), with an answer to a person within 10 days, and one more paragraph on 2026-12-25 (DEC-153).
+  Owed: the reading of the Uzbek text, and the publication, which waits for the deploy and for the reading of the media
+  host's own log rotation (14 days at most); the web host's rotation is installed since 2026-12-24.
+- **Findings, each for its owner** (1 closes when the timers are enabled, step B7; 2, 3 and the header part of 6 when the
+  vhosts of #298 are installed, step B1; 4 and 5 are closed):
+  1. No Laravel scheduler runs on the servers, its units are installed and not enabled
+     (`docs/infrastructure/deployment.md`, `docs/infrastructure/monitoring.md`), so no
      retention rule runs there, the 7 days of the ad clicks included. Before real users.
-  2. No nginx file in `infra/` leaves the path of `/call/` or the query of `/go/` out of the access log.
-  3. nginx sends `X-Frame-Options: SAMEORIGIN` for `app.*`, which the app leaves out for Telegram Web. The effect in a
+  2. The nginx files on the servers do not leave the path of `/call/` or the query of `/go/` out of the access log; those of
+     `infra/` do since #298.
+  3. nginx on the servers sends `X-Frame-Options: SAMEORIGIN` for `app.*` (not in `infra/` since #298), which the app
+     leaves out for Telegram Web. The effect in a
      browser was not tried.
   4. `ContactDisclosure::settle()` stores the day without the mark `e` of DEC-117, so a contact confirmed on such a day
-     opens the user's daily quota again. A small PR to WP-47's code; it matters only while the quota is on.
-  5. `TELESCOPE_ENABLED` is missing in `backend/.env.example`, and the default is on.
-  6. `scripts/security/check-headers.sh` holds the agreed target, so it is expected to fail on today's nginx files:
+     opens the user's daily quota again. Fixed in #283 (KI-83).
+  5. `TELESCOPE_ENABLED` was missing in `backend/.env.example`. Closed by #291; the default stays on.
+  6. `scripts/security/check-headers.sh` holds the agreed target, so it is expected to fail until the servers use the
+     nginx files of #298:
      finding 3, two values of `Referrer-Policy` on the landing, and the CSP rules wherever `CSP_REPORT_ONLY=1`.
 - **To close in CI:** a bundle baseline from a fresh build (`node scripts/perf/bundle-size.mjs --write-baseline`), then the size step blocks.
 - **Next step:** the staging checks with the production track; before the owner cabinet goes on on production, the list at the end of its review.

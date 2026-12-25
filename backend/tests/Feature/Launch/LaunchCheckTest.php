@@ -1,6 +1,9 @@
 <?php
 
+use App\Enums\Access\AccessGrantState;
 use App\Features\LlmQueryParsing;
+use App\Models\AccessGrant;
+use App\Models\GeoBoundary;
 use App\Services\Delivery\Contracts\RadarSender;
 use App\Services\Delivery\DeliveryPause;
 use App\Services\Delivery\NullRadarSender;
@@ -13,6 +16,7 @@ use Illuminate\Support\Str;
 use Laravel\Horizon\Contracts\SupervisorRepository;
 use Laravel\Pennant\Feature;
 use Tests\Support\LeakServerConfig;
+use Tests\Support\LegacyFixtures;
 use Tests\Support\Telegram\FakeBotApi;
 
 /*
@@ -21,14 +25,18 @@ use Tests\Support\Telegram\FakeBotApi;
  */
 
 const LAUNCH_SUPERVISORS = [
-    'supervisor-default', 'supervisor-telegram', 'supervisor-media', 'supervisor-ingest', 'supervisor-radar',
-    'supervisor-llm', 'supervisor-delivery',
+    'supervisor-default', 'supervisor-telegram', 'supervisor-telegram-support', 'supervisor-media', 'supervisor-ingest',
+    'supervisor-radar', 'supervisor-llm', 'supervisor-delivery',
 ];
 
 beforeEach(function (): void {
     $this->api = FakeBotApi::install();
     Http::preventStrayRequests();
-    Http::fake(['legacy.test/api/cities' => Http::response([['code' => 'tashkent']])]);
+    Http::fake([
+        'legacy.test/api/cities' => Http::response([['code' => 'tashkent']]),
+        'legacy.test/api/meta*' => Http::response(LegacyFixtures::golden('meta.ru')),
+    ]);
+    launchBoundaries();
 
     config([...launchConfig(), 'telegram.support.username' => 'homi_support_test']);
     Artisan::call('telegram:profile', ['operation' => 'sync']);
@@ -70,7 +78,24 @@ function launchConfig(): array
         'ai.text_model' => 'text-model-1',
         'ai.transcription_model' => 'voice-model-1',
         'brand.llm_vendor' => 'A model vendor',
+        'brand.support_username' => 'homi_support_test',
+        'owner.enabled' => true,
+        'owner.public' => true,
+        'access.mode' => 'open',
+        'access.paused' => false,
+        'access.max_seats' => null,
+        'maps.tiles_url' => 'https://maps.homi.test/uz.pmtiles',
     ];
+}
+
+/** The country and every city of the legacy reference fixture; no district, which is no failure of the launch. */
+function launchBoundaries(): void
+{
+    GeoBoundary::factory()->create(['kind' => GeoBoundary::COUNTRY, 'code' => 'uz']);
+
+    foreach (['tashkent', 'tashkent_region', 'andijan'] as $city) {
+        GeoBoundary::factory()->create(['code' => $city]);
+    }
 }
 
 /** @param  list<string>  $running */
@@ -122,8 +147,8 @@ it('exits 0 when every check passes, and shows the state of the language models'
 
     expect($failed)->toBe([])
         ->and($exit)->toBe(0)
-        ->and($rows)->toBe(range(1, 11))
-        ->and($output)->toContain('Environment: production', 'query-parsing on: openai, text-model-1', 'voice-queries off: groq, voice-model-1', 'All 11 launch checks passed.');
+        ->and($rows)->toBe(range(1, 14))
+        ->and($output)->toContain('Environment: production', 'query-parsing on: openai, text-model-1', 'voice-queries off: groq, voice-model-1', 'All 14 launch checks passed.');
     $this->api->assertNoViolations();
 });
 
@@ -134,8 +159,8 @@ it('fails on one broken line, names it and exits 1', function (Closure $break, a
 
     expect($failed)->toBe($failedRows)
         ->and($exit)->toBe(1)
-        ->and($rows)->toBe(range(1, 11))
-        ->and($output)->toContain($detail, count($failedRows).' of 11 launch checks failed.');
+        ->and($rows)->toBe(range(1, 14))
+        ->and($output)->toContain($detail, count($failedRows).' of 14 launch checks failed.');
 })->with([
     'a method on a stub by default' => [
         function (): void {
@@ -200,6 +225,22 @@ it('fails on one broken line, names it and exits 1', function (Closure $break, a
     'a voice model without its name' => [fn () => config(['brand.llm_vendor' => null, 'ai.default' => null]), [10], 'BRAND_LLM_VENDOR is empty'],
     'a behaviour flag on' => [fn () => config(['bot.dev027' => true]), [11], 'bot.dev027 is on without an approval'],
     'hide rules of another scope' => [fn () => config(['bot.hide_rules.scope' => 'all']), [11], 'bot.hide_rules.scope is not radar'],
+    'the owner cabinet off' => [fn () => config(['owner.enabled' => false]), [12], 'OWNER_CABINET_ENABLED is off'],
+    'owner listings that nobody sees' => [fn () => config(['owner.public' => false]), [12], 'OWNER_LISTINGS_PUBLIC is off'],
+    'no country boundary' => [fn () => GeoBoundary::query()->where('kind', GeoBoundary::COUNTRY)->delete(), [12], 'no country boundary is loaded'],
+    'cities without a boundary' => [
+        fn () => GeoBoundary::query()->whereIn('code', ['tashkent_region', 'andijan'])->delete(), [12], 'cities without a boundary: tashkent_region, andijan',
+    ],
+    'an access gate for the owners only' => [fn () => config(['access.mode' => null]), [13], 'ACCESS_MODE is not open'],
+    'an access gate for the invited' => [fn () => config(['access.mode' => 'invite']), [13], 'ACCESS_MODE is not open'],
+    'access paused' => [fn () => config(['access.paused' => 'true']), [13], 'ACCESS_PAUSED is on'],
+    'no seat for anyone' => [fn () => config(['access.max_seats' => 0]), [13], 'ACCESS_MAX_SEATS is 0'],
+    'every seat taken' => [function (): void {
+        config(['access.max_seats' => 2]);
+        AccessGrant::factory()->count(2)->create(['state' => AccessGrantState::Admitted]);
+    }, [13], 'every seat of ACCESS_MAX_SEATS is taken'],
+    // The bot's profile names the contact too, so it differs from the one in Telegram.
+    'no support contact' => [fn () => config(['brand.support_username' => ' ']), [6, 14], 'TELEGRAM_SUPPORT_USERNAME is not a Telegram username'],
 ]);
 
 it('does not take a delivery error of Telegram for an old one because an earlier run saw it', function (int $minutes, array $failedRows): void {
@@ -218,6 +259,26 @@ it('does not take a delivery error of Telegram for an old one because an earlier
     'within the hour' => [59, [7]],
     'before it' => [61, []],
 ]);
+
+it('says that the reference cannot be read when legacy has no key, and still names what it knows', function (): void {
+    config(['legacy.service_key' => '', 'owner.public' => false]);
+
+    ['output' => $output, 'failed' => $failed] = launchCheck();
+
+    expect($failed)->toContain(12)
+        ->and($output)->toContain('OWNER_LISTINGS_PUBLIC is off', 'the reference cannot be read')
+        ->not->toContain('cities without a boundary', 'the check broke');
+});
+
+it('prints a missing map file and a limit of seats as a state, not as a failure', function (): void {
+    expect(launchCheck()['output'])->toContain("the map draws HOMI's own map file");
+    config(['maps.tiles_url' => null, 'access.max_seats' => 100]);
+
+    ['output' => $output, 'failed' => $failed] = launchCheck();
+
+    expect($failed)->toBe([])
+        ->and($output)->toContain('MAP_TILES_URL names no map file', 'ACCESS_MAX_SEATS limits how many users get in, seats left: 100');
+});
 
 it('passes without a language model', function (): void {
     config(['ai.default' => null, 'ai.default_for_transcription' => null, 'brand.llm_vendor' => null]);
@@ -264,7 +325,7 @@ it('counts a check that breaks as failed, goes on and never prints the text of t
 
     expect($exit)->toBe(1)
         ->and($failed)->toBe([8])
-        ->and($rows)->toBe(range(1, 11))
+        ->and($rows)->toBe(range(1, 14))
         ->and($output)->toContain('the check broke: RuntimeException')
         ->not->toContain('private');
 });

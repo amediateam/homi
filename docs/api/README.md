@@ -39,12 +39,13 @@ only on `422` and maps each field to its messages. A few codes add a key: `reaso
 | 403 | `radars_disabled` | Radars are switched off (`radars_enabled: false` of `GET /reference`): every radar create or change; `GET /radars` answers `[]` and `DELETE` works |
 | 403 | `owner_disabled` | The owner cabinet is switched off (`owner_enabled: false`, DEC-81) and the method changes content or creates or resumes a listing; or the caller is not on the allow-list when it is set (create, phone request, publish) |
 | 403 | `requests_blocked` | `POST /listings/{number}/contact-request`: requests of this user are closed |
-| 404 | `not_found` | Unknown route, or a resource or listing that does not exist |
+| 404 | `not_found` | Unknown route, or a resource or listing that does not exist; also an owner listing (`10000000` and up) that is held, withdrawn, purged or never published, and every one while `OWNER_LISTINGS_PUBLIC` is off: the same body as for an unknown number on every method of `/listings/{number}`, except to its owner (`own_listing`) and to a seeker who asked for its contact before (his status) |
 | 404 | `contact_unavailable` | `POST /listings/{number}/contact`: the listing has no phone, the disclosure limit is reached, or it is a `request`-mode listing without a `given` request of the caller |
 | 422 | `translation_not_needed` | `POST /listings/{number}/translation` with locale `ru`, the language of the originals |
 | 409 | `no_chat` | Radar writes and `POST /listings/{number}/contact-request`: the bot cannot write to the user yet; nothing was changed |
 | 409 | `owner_limit` | The account or the phone already has `max` listings that count; `limit` is `account` or `phone`, `max` the number |
-| 409 | `owner_listing_locked` | The owner listing cannot be changed in its state (held, withdrawn, let, removed) |
+| 409 | `owner_listing_locked` | The owner listing cannot be changed in its state (held, in review, refused, withdrawn, let, removed); a held one, in review or refused too, can still be marked let or removed |
+| 409 | `owner_answer_in_bot` | `PUT /owner/listings/{id}/status`: the status is not changed yet, the bot asked the owner a question in the chat (WP-95; a stub scenario only, HOMI's bot asks none) |
 | 409 | `owner_phone_required` | Publish without a confirmed number |
 | 409 | `owner_rejected` | The listing is rejected; `reason` is `denied` or `limit` |
 | 409 | `owner_photo_limit` | One photo more than `limits.owner_photos` |
@@ -121,8 +122,9 @@ Older page-number lists (`?page[number]=&page[size]=`) put `page`, `size`, `tota
 ## Stub scenarios
 
 While a method answers from stubs, the request header `X-Stub-Scenario: <name>` picks another fixture of that
-method, for example `first_launch`. The header has an effect only when the driver is `stub`, so it is harmless
-anywhere else. A scenario that a method does not know is ignored, so one value can stay set across many requests.
+method, for example `first_launch`. The header has an effect only when the driver is `stub`, and in the `production`
+environment it is not read at all (WP-70, review S-F12). A scenario that a method does not know is ignored, so one
+value can stay set across many requests.
 Each method lists its scenarios in its specification. Every stub method knows these four:
 
 | Scenario | Answer |
@@ -311,10 +313,11 @@ it too; the card's circle of `geo_radius_m: 500` holds the true point). Lists ke
 the preview and the contact of a native number answer `meta.source: native`. Count, the new-since
 count and the flow's `week` add the matching native listings, and the map adds them to `total` and `with_point`.
 The feed's `next_cursor` of a mixed page starts with `m1.` (legacy's own `l1.` once no native item is left); a page
-may be shorter than `limit` while the legacy part is short. A native listing that left the feed (paused, let,
-removed, held or withdrawn) still answers its card in a short form — title, price, deal and district, without a
+may be shorter than `limit` while the legacy part is short. A native listing that left the feed by its owner's hand
+(paused, let or removed) still answers its card in a short form — title, price, deal and district, without a
 description, landmark, point, facts, photos, floor, pets, price history, views, the owner's listing count, response
-time, contact mode or publication time — and a purged one, or one never published, is `404`. While
+time, contact mode or publication time — and one held, withdrawn, purged or never published is `404`, exactly as an
+unknown number. While
 `OWNER_LISTINGS_PUBLIC` is anything but blank, `true`, `1`, `yes` or `on`, no answer holds a native listing and a favourite, hide or block of a native
 number is `404`; a radar send of a native listing that left the feed is dropped. Gaps: the order across the two kinds
 is approximate where legacy omits `posted.at` (in the order by `new` such an item keeps its legacy place; Q-API-083,
@@ -396,6 +399,14 @@ stub answers only behind `SOURCES_NATIVE_STUBS`, in `local` and `testing`.
 (radar pause and delete); `agent_marked` (report). Settings: `card_rich` (`GET` and `PATCH /settings` with
 `card_style: "rich"`) and `card_sample_unsent` (`POST /settings/card-sample` answers `sent: false`).
 
+A held owner listing says only `hold_reason: on_hold` to its owner: which check, votes or operator stopped it stays with
+the operators. In the owner's lists of requests the seeker's name, move-in text and message come without phone numbers,
+links, e-mail addresses and @names (`***`), whoever wrote them.
+
+`rich_cards_enabled` of `GET /reference` (WP-66) is HOMI's configuration, not a scenario: whether the bot can send the card
+style `rich`. While it is `false` the Mini App does not offer the choice; `card_style` is read and written as before, and the
+sample of a user who saved `rich` is the classic card.
+
 The owner cabinet on stubs (WP-80): the stub listing catalogue has HOMI's own listings `10000001` … `10000008`
 (`origin: native`; request mode with no request, a request pending, given, declined, expired and cancelled; phone
 mode; the stub user's own listing), a legacy self-placed listing in `gate` mode `100024` (`contact.mode: hidden`) and a
@@ -403,8 +414,9 @@ mode; the stub user's own listing), a legacy self-placed listing in `gate` mode 
 `owner_empty`, `owner_returning` (list, create, `GET /me`), `owner_limit`, `owner_disabled`, `owner_waitlisted`
 (`GET /me`), `owner_pending` (`GET /me` with `owner.pending: 2`, the requests of the list's listing `01JF…03`; every
 other profile has `pending: 0`, so the owner signals of WP-82 stay quiet), `demand_few`, `phone_set`, `phone_not_uz`, `phone_not_own`, `rejected_denied`, `rejected_limit`,
-`held_check`, `review` and `review_no_code` (the check before the first publication, WP-94: publish, the show answer
-and the list), `publish_missing`, `listing_locked`, `request_answer_closed`. The request method answers by number
+`held_check`, `review`, `review_no_code` (the video has come) and `refused` (the check before the first publication,
+WP-94 and WP-95: publish, the show answer and the list), `publish_missing`, `listing_locked`, `owner_answer_in_bot`
+(`PUT …/status`), `request_answer_closed`. The request method answers by number
 (`10000001`, `10000005` → `201 pending`; `10000002` … `10000004` → `200` with their status; `10000006` →
 `request_closed`; `10000007` → `contact_open`; `10000008` → `own_listing`; any other → `request_closed`) and knows
 `no_chat`, `request_limit_fast`, `request_limit_day`, `request_limit_week` (with `Retry-After` 600, 3 600, 86 400),

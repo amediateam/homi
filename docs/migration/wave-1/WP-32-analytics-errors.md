@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B |
-| Status | REVIEW (#103) |
+| Status | WAITING (merged in #103 on 2026-11-21; what remains is in the queue) |
 | Depends on | WP-23 |
 | Size | ≈ 1 700 changed lines, M |
 | Behaviour reference | `03` §1.1 (screen-name precedence), §1.6 (error layers), §1.7 (no replay in lite mode), §1.9 (lazy chunks), §3.3 (journal events and PostHog), §3.4 (constants), defect LB-APP-037; `05` TMA-003, TMA-009, TMA-041, TMA-044; `08` API-034, RES-006; `16` SEC-021, SEC-REQ-022, SEC-REQ-036, SEC-REQ-047; task files KV-FE-034, KV-FE-035, KV-FE-036 (reporting parts) — behaviour, constants, edge cases and test ideas only; their file layout, navigation stack, API paths and transport are not taken |
@@ -582,5 +582,5 @@ The package is built as designed, with these points decided in the code (rule 6)
 
 Finished: every step but 14 (the deploy and the checks on staging with real keys, the production track's), with unit,
 component and end-to-end tests; the checks run are in the description of PR #103. Needs from the production track:
-`NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`, the same host in `CSP_ANALYTICS_HOSTS`, and
-`NEXT_PUBLIC_BUILD_VERSION` from the deploy.
+`NEXT_PUBLIC_POSTHOG_KEY` (the keys are owed, DEC-148), `NEXT_PUBLIC_POSTHOG_HOST` and the same host in
+`CSP_ANALYTICS_HOSTS`. `NEXT_PUBLIC_BUILD_VERSION` is written by `homi-deploy` (`infra/production/bin/homi-deploy`).

@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B |
-| Status | REVIEW |
+| Status | WAITING (merged in #110 on 2026-11-22; what remains is in the queue) |
 | Depends on | WP-80, WP-82, WP-26, WP-30, WP-36 |
 | Size | about 2 000 changed lines with tests, M |
 | Behaviour reference | `03` SCR-018 (owner variants), SCR-059 (seeker part), SCR-061, SCR-062, §3.3 (`owner_info_opened`, `chat_access_*`), BR-APP-026, BR-APP-098 … BR-APP-103, LB-APP-057, LB-APP-072 … LB-APP-078; `05` TMA-033, TMA-037 (`kv-owner-tip`); `02` BR-API-183 … BR-API-189; `09` DEV-060 |
@@ -454,8 +454,8 @@ Telegram on staging when WP-89 switches the cabinet on there (DEC-88).
   pushes `routes.listingContact`.
 - **The request sheet** (`features/listing/contact/`): `requestForm.ts` (chips, stepper, body), `requestErrors.ts`
   (the outcome table), `useContactRequest.ts` (one send, `withChatAccess` with `contact.err.noChatRestart`, the patch of
-  `contact.request` and the background re-read), `ContactRequestSheet.tsx` and `ContactRequestRoute.tsx`. The note is
-  marked `data-legal-review="pending"` (DEC-87). `sendContactRequest` (`lib/actions/listing.ts`) keeps its bounds
+  `contact.request` and the background re-read), `ContactRequestSheet.tsx` and `ContactRequestRoute.tsx`. The note
+  carried `data-legal-review="pending"` (DEC-87) until 2026-12-25: its texts are approved (DEC-141). `sendContactRequest` (`lib/actions/listing.ts`) keeps its bounds
   private: a "use server" file exports async functions only; the form's bounds live in `requestForm.ts`.
 - **The limits** come from `useReference().requestLimits` (`limits.requests`, defaults 10 / 30 / 10 min).
 - **The chip and the info sheet** (`features/listing/owner/`): `chipShown` and `infoPoints` (`ownerTier.ts`), the tip

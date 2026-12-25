@@ -779,3 +779,21 @@ The developer decided DEC-09: «PostGIS ставим». When the first build wou
    - the deploy checks do not yet verify the extension (KV-INF-023);
    - CI (KV-QA-001) and local machines (KV-INF-005) need PostGIS 3.7 to match, which is development-track work;
    - telling the owner of `kc_db` about the restart and the new packages is the developer's job.
+
+## 18. Done 2026-12-24 — first deploy of Wave 1, the steps before the deploy (staging and production)
+
+The developer gave this work to the development track's session, production included («Все делаешь сам», «Всё сам, включая production», 2026-12-24); the first developer agreed. The runbook is `docs/infrastructure/deployment.md` "First deploy of Wave 1"; the times are UTC, 21:30 to 21:56. Both environments still run `d9a5328`: no checkout moved, nothing was migrated, no HOMI service was restarted.
+
+1. **A1, A2.** The answers were the expected ones: PHP 8.6.1 with the five extensions, `validate_timestamps` on, both checkouts clean. The reviewed files of `main` `c3212e57` are in `/root/homi-launch`, what they replace is in `/root/.homi-backups/20261224-wave1`.
+2. **A4.** `homi-deploy`, `homi-metrics` and the systemd units are the repository's; `homi-schedule.timer` and `homi-staging-schedule.timer` are installed and disabled. `/etc/logrotate.d/homi-nginx` rotates `/var/log/nginx/homi/*.log` (13 days); no other rule matched these files before. The runbook's check looked for the word `error` and stopped on the names of `*.error.log` files; it now looks for `error:` lines.
+3. **AM-139 — the servers run PostgreSQL 19, the repository said 18.** The DB host is on 19.0 since 2026-11-20 (the date in the server's own `homi-backup`, changed there at 23:17 UTC on 2026-11-19 and never committed). A4 put the repository's version back, whose `pg_dump` 18 refuses a 19 server.
+   - Found at once by the manual backup of B4 (`server version mismatch`, exit 1, 21:51). The server's version was restored from the backup folder at 21:53, and both backups then ended with `done`. No scheduled backup ran in between: the nightly one had finished at 21:36.
+   - Repaired in the repository: `PG_BIN` of `homi-backup`, the restore and `psql` paths of the runbooks, the CI database image (`postgis/postgis:19-3.7`), and a comparison step in A2.
+4. **B2, B3 (both environments).** The new names of `backend/.env.example` are in both `backend/.env` files, HOMI's own secrets were generated on the server, the switches stand as DEC-139 … DEC-152 say; `.env.local` of the Mini App and the landing are written. No value was printed. The sites answered `200` afterwards.
+   - Still missing in both: `TELEGRAM_BOT_TOKEN`, `LEGACY_API_URL`, `LEGACY_SERVICE_KEY`, `LEGACY_LANDING_URL`, `OWNER_MODERATOR_IDS`.
+   - The keys that sign and encrypt personal data now exist only in these two files; the copies in the backup folder are older than they are. Copy both files to the password manager before B6.
+5. **B4.** `telegram_updates` is empty and the time zone is UTC in both databases. Backups before the change: `staging/20261224T215343Z`, `production/20261224T215349Z`.
+6. **B5.** `CREATE EXTENSION postgis` in `homi_db`, as `postgres` on the DB host. Both HOMI databases now have `postgis 3.7.0`, checked as the application's role; `kc_db` still has `plpgsql` only. Nothing was restarted.
+7. **Not done, and why.**
+   - **A3, B1:** the PHP-FPM master is shared with `proagent` and `tezsot`, and `process_control_timeout` is 0, so its reload cuts their running requests. It needs the developer's word for the minute.
+   - **B6 and later:** the bot tokens are not on the servers.

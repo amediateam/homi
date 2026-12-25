@@ -48,7 +48,7 @@ Rules for working at the same time: [`docs/handoff/parallel-work.md`](docs/hando
 | 4 AI infrastructure | partly applied — skills, Boost MCP, hooks, permissions, subagents, `save-session`, root `AGENTS.md`; plugins, Gemini/Grok, `.ai/rules`, `.ai/tasks` wait | `docs/ai/reports/phase-4-plan.md` |
 | 5 Memory & docs, 6 Quality & security, 7 Verification | not started (hooks, permissions and the `tooling` CI were pulled forward from Phase 6) | — |
 
-What the code does today and what is missing: [`project-context.md`](docs/handoff/project-context.md) §6. Open problems: `.ai/memory/known-issues.md` — the ones that matter first are KI-13 (nginx never through `brew services`), KI-19 (pushes to `main` are not blocked technically), KI-20 (one `session-handoff.md` for two tracks).
+What the code does today and what is missing: [`project-context.md`](docs/handoff/project-context.md) §6. Open problems: `.ai/memory/known-issues.md` — the ones that matter first are KI-13 (nginx never through `brew services`), KI-19 (`make git-hooks` once per clone, else pushes to `main` are not refused), KI-20 (one `session-handoff.md` for two tracks).
 
 ## 3. Start branch
 
@@ -73,7 +73,7 @@ Since 2026-11-14 the order of work is the Wave 1 queue in `docs/migration/wave-1
 | T7 | P2 | Domain modules: Geo → Listings → dedup → pricing → radar → ARM → AI tagging *(replaced by the native modules of Wave 1 and by Wave 2)* | T2, T6 | product questions OPQ-1…5, PostGIS, AI vendor |
 | T8 | P2 | Frontend foundation in the Next apps *(Wave 1: WP-03, WP-20 … WP-33)* | T5, T6 | test runner = new npm dependency → approval |
 | T9 | P2 | Guard rails for Codex (hook adapters) *(unchanged)* | T0 | first developer (Phase 4 D6) |
-| T10 | P2 | Technical protection of `main` (ADR-0010 git hooks) *(unchanged)* | T0 | new tools (e.g. gitleaks) need approval |
+| T10 | P2 | Technical protection of `main` (ADR-0010 git hooks) — built on 2026-12-24 | T0 | new tools (e.g. gitleaks) need approval |
 | T11 | P3 | Remaining Phase 4–7 items *(unchanged)* | — | each item listed below |
 
 **T0 — onboard and verify.** Read first: §1, `docs/handoff/environment.md`.
@@ -106,7 +106,7 @@ Done when: report and ADR committed, `current-state.md` updated, PR merged.
 
 **T9 — guard rails for Codex** (gate: first developer, Phase 4 D6). Codex 0.167 reports the `hooks` feature as stable (`codex features list`). Adapt `.ai/hooks/guard_paths.py` and `format_on_edit.py` to Codex's hook protocol (check its documentation for the event schema first), add tests in `.ai/hooks/tests/`. Done when: a Codex session is refused reading a probe `backend/.env.probe`, like the Claude Code check in `phase-4-plan.md`.
 
-**T10 — protect `main` technically** (closes KI-19). Result: `scripts/git/install-hooks.sh` (pre-push refuses `main`; pre-commit Pint on staged PHP, gitleaks only after approval) run by `make dev-setup`; a deny rule for pushing to `main` in `.claude/settings.json`. Done when: `git push origin HEAD:main` is refused locally on both machines.
+**T10 — protect `main` technically** (closes KI-19). Built on 2026-12-24: `scripts/git/install-hooks.sh` (pre-push refuses `main`; pre-commit Pint on staged PHP), run by `make dev-setup` or alone by `make git-hooks`; details in ADR-0010, "Implementation". `.claude/settings.json` denies the plain spellings of that push. Left: run `make git-hooks` once on each machine; gitleaks only after approval. Done when: `git push origin HEAD:main` is refused locally on both machines.
 
 **T11 — remaining items** (P3, each gated by the first developer): KI-20 per-track handoff files (needs a change in `.ai/hooks/session_context.py`); `.ai/rules` + `boost:index-rules` and `.ai/tasks` task contracts; Claude Code plugins (D5); `GEMINI.md` / Grok setup (D6); the rest of the SEO skill pack (D8); KI-18; Phase 5 (component registry, dependency-change detection); Phase 6 (frontend tests, dependency audits, migration-safety checks); Phase 7 verification log — scenarios D/E (media through real S3) need staging and are done together with the production track.
 

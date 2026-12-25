@@ -141,6 +141,21 @@ describe("ModeStep (WP-81, SCR-055, BR-APP-086, BR-APP-087)", () => {
     expect(haptics()).toEqual(["success"]);
   });
 
+  it("a publish the review refused: the error haptic and the refusal's done step, no celebration (WP-95)", async () => {
+    const answer = raw({ status: "paused", held: true, refused: true, number: 10000013 });
+    state.publish.mockResolvedValue(ok(answer));
+    const { unmount } = render(inForm(normalizeOwnerListing(raw())!, <ModeStep />));
+    await act(async () => fireEvent.click(button("publish")));
+
+    expect(haptics()).toEqual(["error"]);
+    expect(state.closeThen).toHaveBeenCalledWith(`/owner/${ID}/done`);
+    unmount();
+
+    render(inForm(normalizeOwnerListing(answer)!, <DoneStep />));
+    expect(document.querySelector("[data-done]")?.getAttribute("data-done")).toBe("refused");
+    expect(haptics()).toEqual(["error"]);
+  });
+
   it("a held publish has no haptic of its own (default 26)", async () => {
     state.publish.mockResolvedValue(ok(raw({ status: "paused", held: true })));
     render(inForm(normalizeOwnerListing(raw())!, <ModeStep />));
@@ -194,7 +209,7 @@ describe("DoneStep (WP-81, SCR-056)", () => {
 
   it("a held publish: «На проверке», no confetti, never a reason", () => {
     recordDone(ID, "held");
-    render(inForm(normalizeOwnerListing(raw({ status: "paused", held: true, hold_reason: "realtor_check" }))!, <DoneStep />));
+    render(inForm(normalizeOwnerListing(raw({ status: "paused", held: true, hold_reason: "on_hold" }))!, <DoneStep />));
 
     expect(document.querySelector("[data-owner-title]")?.textContent).toBe("На проверке");
     expect(document.querySelectorAll("[data-confetti-piece]")).toHaveLength(0);
@@ -213,10 +228,24 @@ describe("DoneStep (WP-81, SCR-056)", () => {
     expect([...document.querySelectorAll("[data-owner-footer] [data-action]")].map((node) => node.textContent)).toEqual(["Мои объявления", "Открыть бот"]);
   });
 
-  it("without a code the sentence about the video is left out", () => {
+  it("without a code the video has come: the screen says so and asks for nothing (WP-95)", () => {
     render(inForm(review({ review_code: null }), <DoneStep />));
 
-    expect(document.querySelector('[data-done="review"]')?.textContent).toBe("Перед публикацией объявление проходит обычную проверку.");
+    expect(document.querySelector('[data-done="review"]')?.textContent).toMatch(/^Перед публикацией объявление проходит обычную проверку\./);
+    expect(document.querySelector("[data-review-got]")?.textContent).toBe("Кружок получили — проверяем.");
+    expect(document.querySelector("[data-review-code]")).toBeNull();
+  });
+
+  it.each([null, "new", "review", "held", "edit"] as const)("a refused listing shows the refusal and «Мои объявления» alone, recorded %s (WP-95)", (recorded) => {
+    if (recorded !== null) {
+      recordDone(ID, recorded);
+    }
+    render(inForm(normalizeOwnerListing(raw({ status: "paused", held: true, refused: true }))!, <DoneStep />));
+
+    expect(document.querySelector("[data-owner-title]")?.textContent).toBe("Не опубликовано");
+    expect(document.querySelector('[data-done="refused"]')?.textContent).toMatch(/^Объявление не прошло проверку/);
+    expect(document.querySelectorAll("[data-confetti-piece]")).toHaveLength(0);
+    expect([...document.querySelectorAll("[data-owner-footer] [data-action]")].map((node) => node.textContent)).toEqual(["Мои объявления"]);
   });
 
   it("an edit of a listing still in review shows the review, not «Сохранили»", () => {
@@ -226,9 +255,16 @@ describe("DoneStep (WP-81, SCR-056)", () => {
     expect(document.querySelector("[data-done]")?.getAttribute("data-done")).toBe("review");
   });
 
-  it("a review that ended while the step is open: the celebration only for a published listing, never after a refusal", () => {
+  it("a refused listing back in the review shows the review", () => {
+    recordDone(ID, "refused");
+    render(inForm(review({ refused: true }), <DoneStep />));
+
+    expect(document.querySelector("[data-done]")?.getAttribute("data-done")).toBe("review");
+  });
+
+  it.each(["review", "refused"] as const)("a %s that ended while the step is open: the celebration only for a published listing, never after a refusal", (was) => {
     const shown = (fields: Record<string, unknown>) => {
-      recordDone(ID, "review");
+      recordDone(ID, was);
       const { unmount } = render(inForm(normalizeOwnerListing(raw(fields))!, <DoneStep />));
       const found = [document.querySelector("[data-done]")?.getAttribute("data-done"), document.querySelector('[data-action="open-bot"]')];
       unmount();
@@ -236,8 +272,9 @@ describe("DoneStep (WP-81, SCR-056)", () => {
     };
     expect(shown({ status: "active" })).toEqual(["new", null]);
     expect(shown({ status: "paused", held: true })).toEqual(["held", null]);
+    expect(shown({ status: "paused", held: true, refused: true })).toEqual(["refused", null]);
     for (const ended of [{ status: "rejected" }, { status: "removed" }, { status: "paused", withdrawn: true }, { status: "active", withdrawn: true }]) {
-      expect(shown(ended)[0]).toBe("review");
+      expect(shown(ended)[0]).toBe(was);
     }
   });
 
@@ -270,7 +307,7 @@ describe("PhoneStep (WP-81, SCR-053, SCR-054)", () => {
   it("a tap opens the bot's window, then asks Telegram for the contact and waits", async () => {
     state.requestPhone.mockResolvedValue(ok(raw({ phone_set: false })));
     render(inForm(normalizeOwnerListing(raw({ phone_set: false }))!, <PhoneStep />));
-    expect(document.querySelector("[data-phone-kept]")?.getAttribute("data-legal-review")).toBe("pending");
+    expect(document.querySelector("[data-phone-kept]")?.textContent).toContain("HOMI хранит номер и показывает его только так");
     await act(async () => fireEvent.click(button("share-phone")));
 
     expect(state.requestPhone).toHaveBeenCalledWith({ id: ID });

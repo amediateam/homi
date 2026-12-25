@@ -121,7 +121,7 @@ it('deduplicates and reports each bot in its own series', function (): void {
     $this->updates->post($update)->assertExactJson(['ok' => true, 'duplicate' => true]);
     $this->updates->postSupport($update)->assertExactJson(['ok' => true, 'duplicate' => true]);
 
-    Queue::assertPushedOn('telegram', ProcessTelegramUpdateJob::class, fn (ProcessTelegramUpdateJob $job): bool => $job->botId === UpdateFactory::SUPPORT_BOT_ID);
+    Queue::assertPushedOn('telegram-support', ProcessTelegramUpdateJob::class, fn (ProcessTelegramUpdateJob $job): bool => $job->botId === UpdateFactory::SUPPORT_BOT_ID);
     expect(TelegramUpdate::query()->orderBy('bot_id')->pluck('bot_id')->all())->toBe([123456789, UpdateFactory::SUPPORT_BOT_ID]);
     $metrics = app(BotMetrics::class);
     expect($metrics->read('webhook_requests_total'))->toBe(['status=200' => 2])
@@ -656,4 +656,39 @@ it('skips full support validation when inactive while still checking a non-blank
     config(['telegram.support.token' => UpdateFactory::SUPPORT_TOKEN, 'telegram.support.webhook_url' => '', 'telegram.support.webhook_secret' => '']);
     expect(fn () => app()->getProvider(AppServiceProvider::class)->boot())->not->toThrow(Throwable::class);
     $this->updates->postSupport($this->updates->text())->assertForbidden();
+});
+
+it('queues an update of the support bot apart from the main bot\'s, also a job without the recorded bot', function (int $botId, ?TelegramBotKey $acceptedBot, string $queue): void {
+    expect((new ProcessTelegramUpdateJob($botId, 1, $acceptedBot))->queue)->toBe($queue);
+})->with([
+    'support' => [UpdateFactory::SUPPORT_BOT_ID, TelegramBotKey::Support, 'telegram-support'],
+    'support, no recorded bot' => [UpdateFactory::SUPPORT_BOT_ID, null, 'telegram-support'],
+    'main' => [123456789, TelegramBotKey::Main, 'telegram'],
+    'main, no recorded bot' => [123456789, null, 'telegram'],
+]);
+
+it('has one Horizon supervisor for each bot\'s queue in every environment, and none that serves both', function (): void {
+    $queues = [
+        (new ProcessTelegramUpdateJob(123456789, 1))->queue,
+        (new ProcessTelegramUpdateJob(UpdateFactory::SUPPORT_BOT_ID, 1))->queue,
+    ];
+    expect(array_keys(config('horizon.environments')))->toContain('production', 'staging', 'local')
+        ->and(config('horizon.waits'))->toHaveKey("redis:{$queues[1]}");
+
+    foreach (config('horizon.environments') as $environment => $supervisors) {
+        $serving = [];
+
+        foreach ($supervisors as $name => $overrides) {
+            $supervisor = [...config("horizon.defaults.{$name}"), ...$overrides];
+
+            foreach (array_intersect($queues, $supervisor['queue']) as $queue) {
+                $serving[$queue][] = $name;
+                expect($supervisor['maxProcesses'])->toBeGreaterThan(0, "{$name} on {$environment}")
+                    ->and($supervisor['timeout'])->toBeGreaterThan((new ProcessTelegramUpdateJob(1, 1))->timeout, "{$name} on {$environment}");
+            }
+        }
+
+        expect(array_map(count(...), $serving))->toEqual([$queues[0] => 1, $queues[1] => 1], $environment)
+            ->and($serving[$queues[0]])->not->toBe($serving[$queues[1]], $environment);
+    }
 });

@@ -5,7 +5,18 @@ import { cn } from "@homi/ui";
 import { useTranslations } from "next-intl";
 
 import type { OwnerListingView, OwnerStats } from "../normalize";
-import { inReview, statusLabel } from "../status";
+import { inReview, isRefused, statusLabel } from "../status";
+
+/** The state an owner listing is shown in, in the order of `statusLabel`; the end-to-end specs read it. */
+function shownStatus(listing: OwnerListingView): string {
+  if (listing.withdrawn) {
+    return "withdrawn";
+  }
+  if (inReview(listing)) {
+    return "review";
+  }
+  return isRefused(listing) ? "refused" : listing.held ? "held" : listing.status;
+}
 
 /** The status chip of an owner listing (BR-APP-094): glass over the cover, the text of `statusLabel`. */
 export function OwnerStatusChip({ listing, now, className }: { listing: OwnerListingView; now: number; className?: string }) {
@@ -13,7 +24,7 @@ export function OwnerStatusChip({ listing, now, className }: { listing: OwnerLis
   const label = statusLabel(listing, now);
   const days = label.values?.days;
   return (
-    <span data-owner-status={listing.withdrawn ? "withdrawn" : inReview(listing) ? "review" : listing.held ? "held" : listing.status} className={cn("glass rounded-pill px-[10px] py-[4px] text-[12px] font-semibold text-text", className)}>
+    <span data-owner-status={shownStatus(listing)} className={cn("glass rounded-pill px-[10px] py-[4px] text-[12px] font-semibold text-text", className)}>
       {days === undefined ? t(label.key) : t(label.key, { days: t("own.days", { n: days }) })}
     </span>
   );
@@ -50,15 +61,18 @@ export function PriceDelta({ stats }: { stats: OwnerStats | null }) {
 }
 
 /**
- * The note under a withdrawn listing, one in review (WP-94: with the code of the video when there is one) or a held one
- * (DEC-73): never its hold reason (default 26).
+ * The note under a withdrawn listing, one in review (WP-94: the code of the video the bot waits for, or that the video
+ * has come, WP-95), a refused one (WP-95) or a held one (DEC-73): never its hold reason (default 26).
  */
 export function ownerNote(listing: OwnerListingView, t: Translate): string | null {
   if (listing.withdrawn) {
     return t("own.withdrawnNote");
   }
   if (inReview(listing)) {
-    return listing.reviewCode === null ? t("own.reviewText") : t("own.reviewNote", { code: listing.reviewCode });
+    return listing.reviewCode === null ? t("own.reviewGot") : t("own.reviewNote", { code: listing.reviewCode });
+  }
+  if (isRefused(listing)) {
+    return t("own.refused");
   }
   return listing.held ? t("own.review.text") : null;
 }

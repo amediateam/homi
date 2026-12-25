@@ -25,9 +25,12 @@ contract is in `08-api-inventory.md` (`API-NNN`, `RES-NNN`).
   cover GL recovery, the Android callback stub and static CSP, with the same 56 method/path pairs.
   `$KVADRO_ROOT/docs/api.md:17`. The intake of `index-iUBzVnPW.js` (2026-12-24, SVN r53) added three journal events,
   `src` on `listing_shared` and the launch source `share_bot`, with the same 56 pairs. "Doc r53:" cites
-  `$KVADRO_ROOT/docs/api.md` at r53. The intake of `index-BQ21TiYL.js` (the same day, SVN r54) pins that release: the
+  `$KVADRO_ROOT/docs/api.md` at r53. The intake of `index-BQ21TiYL.js` (the same day, SVN r54) added the
   fields `review` and `review_code`, `owner_self` and `deal_type` read from the card too, new wordings of the owner
-  tiers and `from=news`, with the same 56 pairs. "Doc r54:" cites `$KVADRO_ROOT/docs/api.md` at r54. Nothing was run
+  tiers and `from=news`, with the same 56 pairs. "Doc r54:" cites `$KVADRO_ROOT/docs/api.md` at r54. The intake of
+  `index-cC-e-lty.js` (2026-12-25, SVN r61) pins that release: the field `refused`, a meaning for `review` without
+  `review_code` and the error `detail: "fee"` of `POST /api/owner/listings/:id/status`, with the same 56 pairs. "Doc
+  r61:" cites `$KVADRO_ROOT/docs/api.md` at r61, and the client files in its text are cited at r61. Nothing was run
   (`RUNTIME_VERIFIED` is not used).
 - **Labels:** `CONFIRMED` — visible in client code or in a contract the code agrees with (for a server rule this means
   the client depends on it or produces it); `DOCUMENTED_ONLY` — stated as fact (✅) in legacy docs, no implementation
@@ -880,7 +883,9 @@ recovery's parity runs checked the client on mocks that its authors inferred, no
   `reject_reason: not_own` means the contact of another account and `not_uz` a number that is not `+998`. `status:
   rejected` comes with `reject_reason` `agent` (the number appears in listings of different flats), `fraud` (the
   number is refused) or `limit` (two flats are already listed with it). The rules behind `agent` and `fraud` are known
-  only from the Mini App's texts. *Evidence:* Doc r31:1366-1369; `src/features/owner/owner.js:89-107`. (Q-API-072)
+  only from the Mini App's texts. Since release `index-cC-e-lty.js` the text of `agent` names a list instead: «Этот
+  номер у нас в списке риелторов». *Evidence:* Doc r31:1366-1369; `src/features/owner/owner.js:89-107`; `owner.js:107-108`
+  at r61. (Q-API-072)
 - **BR-API-172** · `UNVERIFIED` — The cabinet keeps the owner's number itself, not a hash as `/owner` does
   (BR-API-107): `phone_display` shows it to the owner, «Дать номер» hands it to a seeker, and `open` mode shows it on
   the card. Where and how long: a landing privacy text, uncommitted at the read, published in landing `b1b9a919ecc4`
@@ -894,19 +899,22 @@ recovery's parity runs checked the client on mocks that its authors inferred, no
   `place`, `rooms`, `price`, `photos`, `phone`, `limit`, `status`), `409 status:…` or `rejected:<reason>` (`agent`,
   `fraud`, `limit`). The same call saves the edits of a listing that is already published. Up to release
   `index-iUBzVnPW.js` the contract named no check of photos or text before a listing goes live; since
-  `index-BQ21TiYL.js` the answer may say `review: true`, a check before the publication (BR-API-201). *Evidence:* Doc
-  r31:1450-1454; Doc r54:1791-1792. (Q-API-070, Q-API-071, Q-API-095)
+  `index-BQ21TiYL.js` the answer may say `review: true`, a check before the publication (BR-API-201), and since
+  `index-cC-e-lty.js` `refused: true`, its refusal (BR-API-202). *Evidence:* Doc r31:1450-1454; Doc r54:1791-1792; Doc
+  r61:1808-1811. (Q-API-070, Q-API-071, Q-API-095, Q-API-097)
 - **BR-API-175** · `UNVERIFIED` — A published listing appears in the feed and is sent to the matching radars at once:
   the done screen says «уже уходит тем, у кого включён радар», and the stats count `sent` as «получили по радару».
   *Evidence:* Doc r31:1393-1404; `src/features/owner/owner.js:131`. (Q-API-071)
 - **BR-API-176** · `UNVERIFIED` — `POST …/status` takes `active`, `paused`, `rented` or `removed`. By the Mini App's
   texts `paused` takes the listing out of the feed and the radars, `active` puts it back, `rented` takes it out and
   tells the seekers who still wait that the flat is let (their requests become `cancelled`), and `removed` withdraws a
-  listing or deletes a draft. The client offers no way out of `rented` or `removed`. *Evidence:* Doc r31:1455-1457;
-  `src/features/owner/owner.js:203-211`, :240. (Q-API-070)
+  listing or deletes a draft. The client offers no way out of `rented` or `removed`. Since release `index-cC-e-lty.js`
+  the server may leave the status as it is and answer an error with `detail: "fee"` (BR-API-202). *Evidence:* Doc
+  r31:1455-1457; `src/features/owner/owner.js:203-211`, :240; Doc r61:1827-1831. (Q-API-070, Q-API-097)
 - **BR-API-177** · `DOCUMENTED_ONLY` — Two states are set by the service, not by the owner: `withdrawn` (taken down
   after complaints; the listing moves to «История») and `held` (paused by support; the owner cannot resume it).
-  Release `index-BQ21TiYL.js` adds a third, `review` (BR-API-201).
+  Release `index-BQ21TiYL.js` adds a third, `review` (BR-API-201), and `index-cC-e-lty.js` a fourth, `refused`
+  (BR-API-202).
   *Evidence:* Doc r31:1358-1359; `src/features/owner/OwnerListings.jsx:86-87`, :282-284. (Q-API-071)
 - **BR-API-178** · `DOCUMENTED_ONLY` — `OwnerListing.stats` is `null` or `{pending, requests, given, sent, opened,
   favorites?, days_listed?, daily[], price_delta?, price_tone?}`; the last value of `daily` is today. *Evidence:* Doc
@@ -971,9 +979,22 @@ recovery's parity runs checked the client on mocks that its authors inferred, no
   `GET /api/owner/listings` and `GET /api/owner/listings/:id`. The owner sends a round video message from the flat with
   that code to the bot, and `review` is cleared after the check. Without `review` in the answer of `publish` the owner
   sees «Готово» as if the listing were live. The client also asks `GET /api/bot` for the `username` of the button
-  «Открыть бот». The bot's side is known from these texts only. *Evidence:* Doc r54:612-614, :1574-1576, :1685-1688,
-  :1791-1792; `src/features/owner/OwnerForm.jsx:872-882`, :1026-1037, `src/features/owner/OwnerPanel.jsx:128-129`,
-  :287-297, `src/features/owner/owner.js:204-210` (at r54). (Q-API-095; `03` BR-APP-138)
+  «Открыть бот». The bot's side is known from these texts only. Since release `index-cC-e-lty.js` a missing
+  `review_code` means that the video has come, and a refusal is a field of its own (BR-API-202). *Evidence:* Doc
+  r54:612-614, :1574-1576, :1685-1688, :1791-1792; `src/features/owner/OwnerForm.jsx:872-882`, :1026-1037,
+  `src/features/owner/OwnerPanel.jsx:128-129`, :287-297, `src/features/owner/owner.js:204-210` (at r54). (Q-API-095;
+  `03` BR-APP-138)
+- **BR-API-202** · `CONFIRMED` — Since release `index-cC-e-lty.js` the client reads how the check ends and a question
+  asked in the bot. `refused?: boolean`, in the answers of `POST …/publish`, `GET /api/owner/listings` and
+  `GET /api/owner/listings/:id`: the listing did not pass the check and is not published. The contract asks for it
+  together with `paused` and `held` and without `review`. `review: true` without `review_code`: the video message has
+  come and is being checked; the contract warns that a code missing for another reason makes this text wrong.
+  `detail: "fee"` of an error of `POST /api/owner/listings/:id/status`: the status is not changed, the owner was asked a
+  question in the chat with the bot and answers it there; the client compares `detail` alone, and the `409` is an
+  assumption of the parity mock. The server's and the bot's side are known from the client and the contract only.
+  *Evidence:* Doc r61:1579-1585, :1702-1705, :1808-1811, :1827-1831; `src/features/owner/OwnerForm.jsx:1052-1101`,
+  `src/features/owner/OwnerListings.jsx:45-82`, `src/features/owner/OwnerPanel.jsx:116-125`, :295-307 (at r61);
+  `tools/parity/mocks.mjs` at r61. (Q-API-095, Q-API-097; `03` BR-APP-140)
 - **Q-API-068** — The apartment limit and drafts: is `max` / `can_add` counted per account or per confirmed phone (the
   sheet says «на один номер», the phone check answers `limit`); do drafts count; is `max` configuration; does
   `POST /api/owner/listings` return an existing untouched draft or always a new row? *Check:* open a new form twice
@@ -999,7 +1020,7 @@ recovery's parity runs checked the client on mocks that its authors inferred, no
   radar of the test seeker matches, and record when it appears in the feed and in the bot chat and what `sent` shows:
   the operator's answer; a test owner listing and a test seeker account on the legacy product, with the product
   owner's approval. Since release `index-BQ21TiYL.js` a check before the publication exists (BR-API-201); its open
-  points are Q-API-095.
+  points are Q-API-095 and Q-API-097.
 - **Q-API-072** — The phone checks and the stored number: the rule behind `agent` (in how many listings of different
   flats the number must appear; `/owner` refuses the badge at 3 or more, BR-API-109, the cabinet's limit is 2), the
   source of the `fraud` list and the appeal path; whether the checks run when the contact arrives, at publish, or
@@ -1053,8 +1074,15 @@ recovery's parity runs checked the client on mocks that its authors inferred, no
   `held` does a listing in review have (its client keeps the action bar for `active` without `held` and expects `paused`
   with `held`, or a status of its own; `03` LB-APP-102); what becomes of `review` after a refusal; is every new listing
   checked or a sample; the format and the lifetime of `review_code`, and may it be absent (`03` LB-APP-101); does the
-  feed answer `owner_self` and `deal_type`? HOMI's own server has no such check (DEC-73; Q-SYS-010). *Evidence:* Doc
-  r54:1638-1641. *Check:* the operator's answer; a test owner listing on the legacy product, with the product owner's
+  feed answer `owner_self` and `deal_type`? Answered in part by the code of r61, as legacy's own contract reads it:
+  after a refusal `refused` comes, and `review_code` goes away once the video is received (BR-API-202; Q-API-097).
+  HOMI's own server has no such check (DEC-73; Q-SYS-010). *Evidence:* Doc r54:1638-1641; Doc r61:1647-1651. *Check:*
+  the operator's answer; a test owner listing on the legacy product, with the product owner's approval.
+- **Q-API-097** — The refusal and the question in the bot (BR-API-202), legacy's own open questions 24 and 25: at which
+  change of status does `detail: "fee"` come, with which HTTP code, what does the bot ask, and does the status change
+  after the answer; with which `status` and `held` does `refused` come (the parity mock has `paused` with `held`; `03`
+  LB-APP-103), and can such a listing be sent again? HOMI's own server answers neither (DEC-73; WP-95). *Evidence:* Doc
+  r61:1650-1656. *Check:* the operator's answer; a test owner listing on the legacy product, with the product owner's
   approval.
 
 ## 13. Call page and contact
@@ -1629,7 +1657,9 @@ The r52 intake adds client error-handling evidence to BR-API-122. The API still 
 `$KVADRO_ROOT/docs/api.md:17`. The r53 intake adds three journal events and the launch source `share_bot` to
 BR-API-015, BR-API-117, BR-API-119, BR-API-120, BR-API-123 and BR-API-198, and Q-API-094; the 56 pairs stay. The r54
 intake adds the check before the publication (BR-API-201) with Q-API-095 and Q-API-096, and changes BR-API-108,
-BR-API-111, BR-API-119, BR-API-123, BR-API-174, BR-API-177, BR-API-188 and BR-API-189; the 56 pairs stay.
+BR-API-111, BR-API-119, BR-API-123, BR-API-174, BR-API-177, BR-API-188 and BR-API-189; the 56 pairs stay. The r61
+intake adds the refusal, the received video and the question in the bot (BR-API-202) with Q-API-097, and changes
+BR-API-171, BR-API-174, BR-API-176, BR-API-177, BR-API-201 and Q-API-095; the 56 pairs stay.
 
 ### Findings that matter most for the migration
 
@@ -1658,9 +1688,9 @@ BR-API-111, BR-API-119, BR-API-123, BR-API-174, BR-API-177, BR-API-188 and BR-AP
 | ------ | ----: | ---------- |
 | `API-` | 55 | `08-api-inventory.md` §2 |
 | `RES-` | 22 | `08-api-inventory.md` §3 |
-| `BR-API-` | 201 | this document |
+| `BR-API-` | 202 | this document |
 | `LB-API-` | 57 (19 `bug`/`quirk` in §3–§21, 38 `decision` in §24) | this document |
-| `Q-API-` | 85 | this document |
+| `Q-API-` | 86 | this document |
 
 ### Status distribution
 
@@ -1669,7 +1699,7 @@ BR-API-111, BR-API-119, BR-API-123, BR-API-174, BR-API-177, BR-API-188 and BR-AP
 | `API-` (contract) | 55 | 0 | 0 | 0 |
 | `API-` (server logic) | 0 | 54 | 1 (API-017) | 0 |
 | `RES-` (primary label) | 13 | 7 | 2 | 0 (RES-016 is flagged as a candidate in `08` §5) |
-| `BR-API-` | 90 | 97 | 14 | 0 |
+| `BR-API-` | 91 | 97 | 14 | 0 |
 | `LB-API-` | 47 (8 bug, 11 quirk, 28 decision) | 5 (decision) | 5 (decision) | 0 |
 
 `Q-API-` items carry no status: each is an open check.

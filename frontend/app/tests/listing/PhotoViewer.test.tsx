@@ -121,6 +121,30 @@ const offsetY = (element: HTMLElement) => Number(/translate\([^,)]+(?:,\s*(-?[\d
 const dragVar = () => dialog()?.style.getPropertyValue("--drag") ?? "";
 
 describe("PhotoViewer (WP-26, SCR-020)", () => {
+  it("takes the focus and makes the whole shell below inert; closed, both are given back", async () => {
+    const page = (open: boolean) =>
+      intl(
+        <div data-shell="">
+          <button type="button" data-hero-button="" />
+          {open ? viewer() : null}
+        </div>,
+      );
+    const { rerender } = render(page(false));
+    const opener = document.querySelector<HTMLButtonElement>("[data-hero-button]")!;
+    const shell = document.querySelector("[data-shell]")!;
+    opener.focus();
+
+    rerender(page(true));
+    await act(async () => {});
+    expect(document.activeElement).toBe(dialog());
+    expect(shell.hasAttribute("inert")).toBe(true);
+
+    rerender(page(false));
+    await act(async () => {});
+    expect(shell.hasAttribute("inert")).toBe(false);
+    expect(document.activeElement).toBe(opener);
+  });
+
   it("opens as a dialog «Фото» in a portal at the end of body, at the start index, with the counter", () => {
     const { container } = render(intl(viewer()));
 

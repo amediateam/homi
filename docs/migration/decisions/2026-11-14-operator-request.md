@@ -11,17 +11,19 @@ No key, address, phone number or contact detail is written here: a value is name
 | Item | State |
 | ---- | ----- |
 | Text prepared | 2026-11-14, the WP-02 specification, Part A (with `GET /api/feed/new` added to point 2b, see below) |
-| Handed to the product owner | pending: the developer sends or hands over the text of the WP-02 specification, Part A, from the project's own mailbox. The operator's contact is known only to the product owner (Q-SYS-009) |
-| Sent to the operator's contact | pending: date and sender (the product owner) to be filled in |
+| Handed to the product owner | done, before the request was sent (confirmed by the developer on 2026-12-24) |
+| Sent to the operator's contact | sent: confirmed by the developer on 2026-12-24. The date of sending is not recorded yet |
 | Text as sent | unchanged from the specification unless pasted below |
 | Outbound addresses of the staging and production API hosts | 2026-11-14: asked of the production track in the description of the WP-02 pull request #37 ("Needs from the production track"). The production track gives them to the operator directly; this file only records that they were asked for |
-| Addendum (owner-cabinet plan) | 2026-11-20: text prepared in this file, section "Addendum of 2026-11-20"; handed over: pending (the developer hands it over with or after the first request; never from a connected mailbox) |
+| Addendum (owner-cabinet plan) | 2026-11-20: text prepared in this file, section "Addendum of 2026-11-20"; sent together with the request (confirmed by the developer on 2026-12-24) |
 
 **Change to the text before sending.** The legacy release `index-DY_DH7h-.js` (the baseline, see
 [`../wave-1/baseline.md`](../wave-1/baseline.md)) added `GET /api/feed/new`, which the feed's "new since your last
 visit" banner reads. Point 2b therefore also asks for `GET /api/feed/new`.
 
 ## Answers
+
+**State on 2026-12-24: no answer yet; the operator promised one for 2026-12-25** (the developer).
 
 Filled in when the operator answers. Each answer names the question it closes and the specifications it changes
 (WP-02 step 6).

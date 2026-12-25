@@ -162,7 +162,13 @@ sign-in, as legacy; the no-access screen of WP-23 uses the full mapping, as lega
 `uz`, `en*` → `en`, else `ru`, everywhere including the boot script. `LocaleGuard` applies it: before sign-in,
 when next-intl has no stored locale and the detected one differs from the segment, it replaces the segment; after
 sign-in `me.locale` wins (step 5 of `25` §3.4) and the guard re-checks on every navigation, so Back cannot land
-on an old segment. The first-launch choice itself is WP-23.
+on an old segment. The first-launch choice itself is WP-23. *Since 2026-12-25 (KI-92)* the address of a layer
+(`isLayerAddress`: a sheet, the listing, the owner form) is not moved softly, because an intercepted route keeps the
+page's locale: it waits for `me.locale` and, when the document was opened at it and nothing since, is loaded anew in it
+(`lib/session/localeLoad.ts`: not twice within 10 s, not offline, and only when the SDK has the launch data and
+`sessionStorage` works). The new document goes on with the launch: no second `app_launch` or `app_opened`
+(`homi-launch-goes-on`); the load waits up to 500 ms for the journal's requests (`delivered()`). Where no load is allowed, and once a page was opened from it or lies below it, the layer stays in the old language, page
+and address, until it closes.
 
 ### Storage (`frontend/app/lib/storage.ts`)
 

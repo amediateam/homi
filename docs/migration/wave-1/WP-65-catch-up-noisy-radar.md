@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B (the Mini App), with two small backend changes (the action-log catalogue and a stub scenario) |
-| Status | IN_PROGRESS (`feat/wp-65-noisy-radar`) |
+| Status | WAITING (merged in #200; what remains is in the queue) |
 | Depends on | intake `index-BUU2_cHg` (`baseline.md`, rows 65 – 69); WP-30 (radars, nudges), WP-25 (filters sheet), WP-39 (save phases and rolling numbers), WP-90 (the feed radar card's phases), WP-47 (the action log) — all merged. It goes right after the intake (DEC-129) |
 | Size | about 900 changed lines with tests, M (the integrator's estimate: the noisy check and the three entry points about 150, the step and its address about 300, the footer about 80, the two events front and back about 60, the stub scenario about 40, tests about 270) |
 | Behaviour reference | `03` §2 (SCR-030, SCR-040, SCR-046, SCR-047), §3.1, §3.3, §3.4, §3.6, §4 (BR-APP-129 … BR-APP-131), §5b (LB-APP-092 … LB-APP-094); `02` BR-API-200, Q-API-093; `08` API-006, API-019, API-034; `05` TMA-022, TMA-023; `wave-1/baseline.md`, built code behind the pin, rows 65 – 68; `$KVADRO_ROOT/demo/app/docs/releases/2026-12-10_index-BUU2_cHg/REPORT.md` |

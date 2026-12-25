@@ -98,6 +98,7 @@ return [
 
     'waits' => [
         'redis:default' => 60,
+        'redis:telegram-support' => 60,
     ],
 
     /*
@@ -198,8 +199,10 @@ return [
 
     /*
     | Queues (ADR-0005): `default` (simple balancing),
-    | `telegram` (webhook updates — short jobs, must never starve), `media` (image variants —
-    | CPU-bound, long timeout, few processes), `ingest` (collector payload normalisation),
+    | `telegram` (webhook updates — short jobs, must never starve), `telegram-support` (WP-59, Y15:
+    | the support bot's updates, one process in its own supervisor, so neither bot waits behind the
+    | other), `media` (image variants — CPU-bound, long timeout, few processes),
+    | `ingest` (collector payload normalisation),
     | `radar` (WP-46: the filter-set polls and the lifecycle listeners — one try each, since a
     | poll is rescheduled by the next `radar:poll` and a retry would only repeat a source call),
     | `llm` (WP-55: the bot's free-text and voice queries sent to a language model — one try each,
@@ -207,6 +210,8 @@ return [
     | `notifications` (latency-sensitive; WP-57: the bot's own sends — radar cards and digests, withdrawn-card edits,
     | broadcasts — paced by `TelegramPacer`, in their own supervisor so a fan-out never waits behind `default`; one try
     | at the supervisor, every job on it sets its own `tries` and, when it releases itself, `retryUntil`).
+    | A supervisor whose timeout is not below the `retry_after` of `redis` (90 s) works on `redis-long`, the same queues
+    | with a longer reservation (config/queue.php says why): `media`, `ingest` and `radar`.
     | Local runs everything in one supervisor; staging mirrors production at a smaller scale.
     */
     'defaults' => [
@@ -236,8 +241,21 @@ return [
             'timeout' => 30,
             'nice' => 0,
         ],
-        'supervisor-media' => [
+        'supervisor-telegram-support' => [
             'connection' => 'redis',
+            'queue' => ['telegram-support'],
+            'balance' => 'simple',
+            'autoScalingStrategy' => 'time',
+            'maxProcesses' => 1,
+            'maxTime' => 0,
+            'maxJobs' => 0,
+            'memory' => 128,
+            'tries' => 3,
+            'timeout' => 30,
+            'nice' => 0,
+        ],
+        'supervisor-media' => [
+            'connection' => 'redis-long',
             'queue' => ['media'],
             'balance' => 'auto',
             'autoScalingStrategy' => 'size',
@@ -250,7 +268,7 @@ return [
             'nice' => 5,
         ],
         'supervisor-ingest' => [
-            'connection' => 'redis',
+            'connection' => 'redis-long',
             'queue' => ['ingest'],
             'balance' => 'auto',
             'autoScalingStrategy' => 'size',
@@ -263,7 +281,7 @@ return [
             'nice' => 5,
         ],
         'supervisor-radar' => [
-            'connection' => 'redis',
+            'connection' => 'redis-long',
             'queue' => ['radar'],
             'balance' => 'simple',
             'autoScalingStrategy' => 'time',
@@ -307,6 +325,7 @@ return [
         'production' => [
             'supervisor-default' => ['maxProcesses' => 4],
             'supervisor-telegram' => ['maxProcesses' => 4],
+            'supervisor-telegram-support' => ['maxProcesses' => 1],
             'supervisor-media' => ['minProcesses' => 1, 'maxProcesses' => 3, 'balanceMaxShift' => 1, 'balanceCooldown' => 3],
             'supervisor-ingest' => ['minProcesses' => 1, 'maxProcesses' => 3, 'balanceMaxShift' => 1, 'balanceCooldown' => 3],
             'supervisor-radar' => ['maxProcesses' => 2],
@@ -317,6 +336,7 @@ return [
         'staging' => [
             'supervisor-default' => ['maxProcesses' => 2],
             'supervisor-telegram' => ['maxProcesses' => 2],
+            'supervisor-telegram-support' => ['maxProcesses' => 1],
             'supervisor-media' => ['minProcesses' => 1, 'maxProcesses' => 2],
             'supervisor-ingest' => ['minProcesses' => 1, 'maxProcesses' => 2],
             'supervisor-radar' => ['maxProcesses' => 1],
@@ -328,6 +348,7 @@ return [
             // One worker per queue group is enough on a laptop; Horizon still shows every queue.
             'supervisor-default' => ['maxProcesses' => 1],
             'supervisor-telegram' => ['maxProcesses' => 1],
+            'supervisor-telegram-support' => ['maxProcesses' => 1],
             'supervisor-media' => ['maxProcesses' => 1],
             'supervisor-ingest' => ['maxProcesses' => 1],
             'supervisor-radar' => ['maxProcesses' => 1],

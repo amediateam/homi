@@ -18,6 +18,9 @@ final class Brand
 {
     private const string USERNAME = '/^[A-Za-z][A-Za-z0-9_]{4,31}$/D';
 
+    /** The landing's privacy page of each language (`sitePaths.privacy` of `@homi/config`). */
+    private const array PRIVACY_PATHS = ['ru' => '/privacy/', 'uz' => '/uz/privacy/', 'en' => '/en/privacy/'];
+
     /** Whether the unset support contact was reported in this process. */
     private static bool $supportWarned = false;
 
@@ -26,6 +29,14 @@ final class Brand
         $name = Config::get('brand.name');
 
         return is_string($name) && $name !== '' ? $name : 'HOMI';
+    }
+
+    /** The company that runs HOMI, without its legal form (`HOMITECH`). */
+    public static function operator(): string
+    {
+        $operator = Config::get('brand.operator');
+
+        return is_string($operator) && $operator !== '' ? $operator : 'HOMITECH';
     }
 
     /** `@<bot username>`, or an empty string when it is unset or unusable. */
@@ -77,12 +88,20 @@ final class Brand
     }
 
     /**
-     * The privacy page for a language (`brand.privacy_url`, WP-56 R7). One address serves every language today; WP-61
-     * owns the page and changes only this method when it gets a path per language.
+     * The privacy page for a language (WP-56 R7): a configured `brand.privacy_url` for every language, else the site's
+     * page of the language, the Russian one for no or an unknown language. Null when the address in use is unusable.
      */
     public static function privacyUrl(?string $locale = null): ?string
     {
-        return self::https(Config::get('brand.privacy_url'));
+        $configured = Config::get('brand.privacy_url');
+
+        if (is_string($configured) && trim($configured) !== '') {
+            return self::https($configured);
+        }
+
+        $site = self::siteUrl();
+
+        return $site === null ? null : rtrim($site, '/').(self::PRIVACY_PATHS[$locale ?? 'ru'] ?? self::PRIVACY_PATHS['ru']);
     }
 
     /** Lets the next unset support contact be reported again (tests). */

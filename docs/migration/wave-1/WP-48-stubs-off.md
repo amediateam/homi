@@ -122,7 +122,7 @@ Steps per group and environment (`<f>` stands for each feature of the group, `<w
 | a. Named users | `php artisan sources:set <f> legacy --user=<id> --user=<id> --by=<who> --reason="WP-48 canary"` with the ids of the two developers' accounts | those accounts run the checklist of part D; everyone else still sees stubs with the marker |
 | b. A share (production only) | `php artisan sources:set <f> legacy --share=10 --by=<who> --reason="WP-48 10%"`, later `--share=50` | at least two hours each; watch the signals below |
 | c. Everyone | `php artisan sources:set <f> legacy --by=<who> --reason="WP-48 everyone"`, then `php artisan sources:reset <f> --share --user=<id> --user=<id> --by=<who> --reason="WP-48 cleanup"` | soak: 24 hours on staging, 7 days on production after the last group |
-| Rollback, at any step | `php artisan sources:reset <f> --all --by=<who> --reason="<what was seen>"` | the feature is back on its default at the next request; write what was seen into "Handoff" |
+| Rollback, at any step | staging: `php artisan sources:reset <f> --all --by=<who> --reason="<what was seen>"`. Production, where stubs are refused: `php artisan sources:set <f> <the driver before> --by=<who> --reason="<what was seen>"`. When there was none (the default `stub` answered `503` there), the reset of the line above is refused and needs `--force`, which brings the `503` back | the last line of the command says which driver answers now, from the next request on; write what was seen into "Handoff" |
 
 Signals to watch during a share and a soak: the rate of `503 source_unavailable`; breaker state changes and
 "legacy refused the service key" in the log; limiter refusals of the legacy client; latency of outgoing requests in

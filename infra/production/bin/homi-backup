@@ -18,7 +18,7 @@ umask 077
 
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-PG_BIN=/usr/lib/postgresql/18/bin # must be >= the server version (PostgreSQL 18 on 5.45.127.98)
+PG_BIN=/usr/lib/postgresql/19/bin # must be >= the server version (PostgreSQL 19 on 5.45.127.98 since 2026-11-20)
 LOCAL_DIR=/var/backups/homi
 STATE_DIR=/var/lib/homi-backup
 LOCAL_KEEP_DAYS=3

@@ -167,6 +167,32 @@ describe("Questionnaire (WP-81, SCR-052)", () => {
     });
   });
 
+  it("a published listing: «Комната» taken off without rooms is refused by the server, marked and explained; a number of rooms saves", async () => {
+    const refused: ActionResult<unknown> = {
+      ok: false,
+      error: "validation",
+      status: 422,
+      code: "validation_failed",
+      detail: { fields: ["rooms"] },
+      method: "PATCH",
+      path: "owner/listings/:id",
+    };
+    state.update.mockResolvedValueOnce(refused);
+    const rooms = () => document.querySelector('[data-focus="rooms"]')!;
+    render(withIntl(<Questionnaire listing={listingOf({ status: "active", phone_set: true }, { rooms: null, room: true })} />));
+
+    fireEvent.click(document.querySelector('[data-rooms="room"]')!);
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(state.update.mock.calls.map(([input]) => input.fields)).toEqual([{ room: false }]);
+    expect(rooms().hasAttribute("data-invalid")).toBe(true);
+    expect(note()).toBe("Проверьте поля, выделенные красным, — остальное сохранили.");
+
+    fireEvent.click(document.querySelector('[data-rooms="3"]')!);
+    expect(rooms().hasAttribute("data-invalid")).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(state.update).toHaveBeenLastCalledWith({ id: ID, fields: { room: false, rooms: 3 } });
+  });
+
   it("«Дальше» when complete flushes, then pushes the phone step; with phone_set the mode step", async () => {
     const { unmount } = render(withIntl(<Questionnaire listing={listingOf()} />));
     await act(async () => fireEvent.click(next()));

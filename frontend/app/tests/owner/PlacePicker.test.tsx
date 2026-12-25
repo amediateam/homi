@@ -1,5 +1,5 @@
 import { fakeTelegram, type FakeTelegram } from "@homi/testing";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -31,14 +31,18 @@ const imported = () => act(() => vi.dynamicImportSettled());
 function engine(start: GeoPoint) {
   const instance = {
     center: vi.fn(() => start),
+    zoom: vi.fn(() => START.zoom),
     flyTo: vi.fn<PickInstance["flyTo"]>(),
     showUser: vi.fn<PickInstance["showUser"]>(),
     remove: vi.fn(),
   } satisfies PickInstance;
+  const create = vi.fn<PickEngine["create"]>().mockReturnValue(instance);
+  // The flight arrives inside the call, as it does under reduced motion.
   instance.flyTo.mockImplementation(({ lat, lon }: GeoPoint) => {
     instance.center.mockReturnValue({ lat, lon });
+    create.mock.lastCall?.[1].onMoveEnd({ lat, lon });
   });
-  return { instance, create: vi.fn<PickEngine["create"]>().mockReturnValue(instance) };
+  return { instance, create };
 }
 
 let gl: ReturnType<typeof engine>;
@@ -187,7 +191,8 @@ describe("PlacePicker (WP-81, SCR-051)", () => {
     loaders.gl.mockResolvedValue(reopened);
     update("visible");
     await imported();
-    expect(reopened.create).toHaveBeenCalledOnce();
+    // Hidden, the picker keeps nothing: it opens at its start again.
+    expect(reopened.create).toHaveBeenCalledExactlyOnceWith(expect.any(HTMLElement), expect.objectContaining({ start: START }), expect.any(Function));
     expect(reopened.instance.flyTo).not.toHaveBeenCalled();
     fireEvent.click(button("pick-done"));
     expect(onDone).toHaveBeenLastCalledWith(moved, false);
@@ -195,6 +200,24 @@ describe("PlacePicker (WP-81, SCR-051)", () => {
     me = { ...me };
     update();
     expect(reopened.instance.flyTo).toHaveBeenCalledExactlyOnceWith(me, PLACE_ZOOM);
+  });
+
+  it("«Готово» waits while the map flies to the found position, then saves it as located", async () => {
+    gl.instance.flyTo.mockImplementation(() => undefined);
+    const { onDone, update } = mount();
+    await imported();
+    me = { lat: 41.34, lon: 69.32, accuracy: 20 };
+    update();
+
+    expect(button("pick-done").disabled).toBe(true);
+    fireEvent.click(button("pick-done"));
+    expect(onDone).not.toHaveBeenCalled();
+
+    const arrived = { lat: me.lat, lon: me.lon };
+    gl.instance.center.mockReturnValue(arrived);
+    act(() => gl.create.mock.calls[0][1].onMoveEnd(arrived));
+    fireEvent.click(button("pick-done"));
+    expect(onDone).toHaveBeenCalledExactlyOnceWith(arrived, true);
   });
 
   it("retries a failed Leaflet map when the document scheme changes", async () => {
@@ -287,6 +310,43 @@ describe("PlacePicker (WP-81, SCR-051)", () => {
     render(withIntl(<PlacePicker start={START} first={false} onDone={vi.fn()} onManual={vi.fn()} onCancel={onCancel} onSwipe={vi.fn()} />));
     fireEvent.click(button("pick-cancel"));
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("is a dialog named «Где квартира?» that takes the focus, covers the shell and gives the focus back", async () => {
+    const below = (picker: boolean) =>
+      withIntl(
+        <div data-shell="">
+          <button type="button" data-map-button="" />
+          {picker ? <PlacePicker start={START} first={false} onDone={vi.fn()} onManual={vi.fn()} onCancel={vi.fn()} onSwipe={vi.fn()} /> : null}
+        </div>,
+      );
+    const { rerender } = render(below(false));
+    const opener = document.querySelector<HTMLButtonElement>("[data-map-button]")!;
+    const shell = document.querySelector("[data-shell]")!;
+    opener.focus();
+
+    rerender(below(true));
+    await act(async () => {});
+    const dialog = screen.getByRole("dialog", { name: "Где квартира?" });
+    expect(dialog.hasAttribute("data-owner-picker")).toBe(true);
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(document.activeElement).toBe(dialog);
+    expect(shell.hasAttribute("inert")).toBe(true);
+
+    rerender(below(false));
+    await act(async () => {});
+    expect(shell.hasAttribute("inert")).toBe(false);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("Escape is the picker's Back, once for a held key", () => {
+    const onSwipe = vi.fn();
+    render(withIntl(<PlacePicker start={START} first onDone={vi.fn()} onManual={vi.fn()} onCancel={vi.fn()} onSwipe={onSwipe} />));
+
+    fireEvent.keyDown(button("pick-done"), { key: "Escape" });
+    fireEvent.keyDown(button("pick-done"), { key: "Escape", repeat: true });
+
+    expect(onSwipe).toHaveBeenCalledTimes(1);
   });
 
   it("is portalled into the body, marked for the edge-only swipe", () => {

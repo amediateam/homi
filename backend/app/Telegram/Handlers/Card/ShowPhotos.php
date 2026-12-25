@@ -7,7 +7,6 @@ use App\Services\Delivery\CardSender;
 use App\Telegram\Analytics\BotEvents;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\ListingCardData;
-use App\Telegram\Rendering\ListingCardRenderer;
 use App\Telegram\Replies\EditKeyboard;
 use App\Telegram\Replies\SilentAnswer;
 use App\Telegram\Replies\Toast;
@@ -32,7 +31,7 @@ final readonly class ShowPhotos implements CardOperation
     /** How long a ledger row remembers it took the album lock: longer than every retry of the job. */
     private const int ROW_SECONDS = 3600;
 
-    public function __construct(private CardSender $sender, private ListingCardRenderer $renderer) {}
+    public function __construct(private CardSender $sender) {}
 
     public function run(BotContext $ctx, ListingCardData $card, string $op, ?string $value): array
     {
@@ -82,7 +81,7 @@ final readonly class ShowPhotos implements CardOperation
     /** @return list<Toast|EditKeyboard> */
     private function gone(BotContext $ctx, ListingCardData $card): array
     {
-        $keyboard = $this->renderer->renderAs($card, $ctx->update->callbackMessageIsPhoto(), deliverable: false)->keyboard;
+        $keyboard = $this->sender->keyboard($ctx, $card, deliverable: false);
 
         return [new Toast(BotText::plain('card.photos_unavailable', [], $ctx->locale)), new EditKeyboard($keyboard)];
     }

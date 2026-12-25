@@ -20,17 +20,19 @@ import { defineConfig } from "@playwright/test";
  *     page as its row asks (CPU × 4 and slow 4G, `app/e2e/support/perf.ts`), with no trace recording to disturb the
  *     timings; every other project leaves `@perf` out. The unthrottled rows (`@budget`, rows 3 to 6) run in
  *     `miniapp-cookie` and `miniapp-header`. `app/scripts/check-budgets.mjs` judges what a run measured, right after it.
- * - `landing-desktop`, `landing-phone`: the WP-61 landing specs on port 3000, in the default and full runs.
+ * - `landing-desktop`, `landing-phone`: the WP-61 landing specs on port 3000, in every run.
+ * - `landing-ios`: the same specs on the phone in WebKit, only with `E2E_FULL=1` as the other clients' projects above.
+ *   Playwright's WebKit is not Safari on an iPhone: it does not replace a look at a real one.
  * - Tests tagged `@flaky` are left out of CI runs (`15` §5.5).
  * - Tests tagged `@radars-off` (WP-30, DEC-51) need an API with radars switched off (`RADAR_CREATION_ENABLED=false` in
  *   its env), unlike the default run's: they run only with `E2E_RADARS_OFF=1`, and then alone. Tests tagged
  *   `@owner-off` (WP-81, DEC-81) run with them: that API also leaves `OWNER_CABINET_ENABLED` unset, while the default
  *   run's has the cabinet on. The switch is an env
  *   value of this file because a CLI `--grep` filters in addition to the config's `grepInvert`, never instead of it.
- * - Tests tagged `@analytics` (WP-32) need a build with a PostHog key: with `E2E_ANALYTICS=1` the app is built with a
- *   fake key and the unroutable host `ANALYTICS_HOST`, which the specs answer themselves, and only those tests run.
- *   That build alone also has a bot's name, without which a listing has no share link: the share strip's spec (WP-93)
- *   carries the tag for it.
+ * - Tests tagged `@analytics` (WP-32, WP-61) need a build with a PostHog key: with `E2E_ANALYTICS=1` the app and the
+ *   landing are built with a fake key and the unroutable host `ANALYTICS_HOST`, which the specs answer themselves, and
+ *   only those tests run. Of the app's builds that one alone also has a bot's name, without which a listing has no
+ *   share link: the share strip's spec (WP-93) carries the tag for it.
  *   Every other run has no key, so no PostHog code is loaded at all (developer's choice of 2026-11-21: a step of the
  *   existing e2e job, not a job of its own).
  */
@@ -39,8 +41,6 @@ const landingBaseURL = "http://127.0.0.1:3000";
 const ci = Boolean(process.env.CI);
 const radarsOff = process.env.E2E_RADARS_OFF === "1";
 const analytics = process.env.E2E_ANALYTICS === "1";
-// The landing also needs a fresh build against the second API for its @owner-off pages.
-const withLanding = !analytics;
 /** The manual run (DEC-100): the projects of other clients. */
 const full = process.env.E2E_FULL === "1";
 /** `app/scripts/e2e-coverage.mjs` lists every test of every run, the special runs' tags included (WP-33). */
@@ -62,9 +62,14 @@ const grepInvert = listAll
       : /@radars-off|@owner-off|@analytics/;
 
 const miniapp = { testDir: "./app/e2e" } as const;
+const landing = { testDir: "./landing/e2e" } as const;
 const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: "ru-RU" } as const;
-/** The PostHog host of the `@analytics` build: never resolvable, answered by the specs (`e2e/analytics.spec.ts`). */
+/** The PostHog host of the `@analytics` builds: never resolvable, answered by each app's `e2e/analytics.spec.ts`. */
 const ANALYTICS_HOST = "https://posthog.e2e.invalid";
+/** What both apps are built with in the `@analytics` run, and in no other. */
+const analyticsEnv: Record<string, string> = analytics
+  ? { NEXT_PUBLIC_POSTHOG_KEY: "phc_e2e_fake_key", NEXT_PUBLIC_POSTHOG_HOST: ANALYTICS_HOST }
+  : {};
 
 /**
  * The app server signs in through the API (WP-21): CI starts the API on stubs and sets `API_URL`; on a developer
@@ -76,10 +81,9 @@ function serverEnv(): Record<string, string> {
     // The map's raster fallback (WP-27): without it the CSP stops tile fetches before the guard of
     // `@homi/testing/playwright` or a spec's own route can answer them.
     CSP_TILE_HOSTS: process.env.CSP_TILE_HOSTS ?? "https://tile.openstreetmap.org",
+    ...analyticsEnv,
   };
   if (analytics) {
-    env.NEXT_PUBLIC_POSTHOG_KEY = "phc_e2e_fake_key";
-    env.NEXT_PUBLIC_POSTHOG_HOST = ANALYTICS_HOST;
     env.CSP_ANALYTICS_HOSTS = ANALYTICS_HOST;
     env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME = "homi_ci_bot";
   }
@@ -167,20 +171,23 @@ export default defineConfig({
             use: { browserName: "chromium" as const, ...phone, trace: "off" as const },
             metadata: { profile: { sessionMode: "cookie", platform: "android" } },
           },
+          {
+            name: "landing-ios",
+            ...landing,
+            use: { baseURL: landingBaseURL, browserName: "webkit" as const, ...phone },
+          },
         ]
       : []),
-    ...(withLanding ? [
-      {
-        name: "landing-desktop",
-        testDir: "./landing/e2e",
-        use: { baseURL: landingBaseURL, browserName: "chromium" as const, viewport: { width: 1366, height: 860 } },
-      },
-      {
-        name: "landing-phone",
-        testDir: "./landing/e2e",
-        use: { baseURL: landingBaseURL, browserName: "chromium" as const, ...phone },
-      },
-    ] : []),
+    {
+      name: "landing-desktop",
+      ...landing,
+      use: { baseURL: landingBaseURL, browserName: "chromium", viewport: { width: 1366, height: 860 } },
+    },
+    {
+      name: "landing-phone",
+      ...landing,
+      use: { baseURL: landingBaseURL, browserName: "chromium", ...phone },
+    },
   ],
   webServer: [
     ...(!process.env.E2E_BASE_URL ? [{
@@ -190,7 +197,7 @@ export default defineConfig({
       reuseExistingServer: !ci,
       timeout: 300_000,
     }] : []),
-    ...(withLanding ? [{
+    {
       command: "pnpm --filter landing build && pnpm --filter landing exec next start -p 3000",
       env: {
         API_URL,
@@ -198,10 +205,11 @@ export default defineConfig({
         NEXT_PUBLIC_APP_ENV: ci ? "ci" : "local",
         NEXT_PUBLIC_SITE_URL: landingBaseURL,
         NEXT_PUBLIC_TELEGRAM_BOT_USERNAME: "homi_ci_bot",
+        ...analyticsEnv,
       },
       url: landingBaseURL,
       reuseExistingServer: !ci,
       timeout: 300_000,
-    }] : []),
+    },
   ],
 });

@@ -94,7 +94,7 @@ Values are in `backend/config/bot.php` (`limits`), the support value in `backend
 | Broadcasts | bot | at most 10 a second, and always 15 fewer than the global rate, at least 1 | the job is put off | WP-57 | `TelegramPacer.php:49` | `Delivery/BroadcastTest.php:374,393` |
 | Telegram breaker | bot | 20 failures open it for 60 s; a `429` stops all chats for its `retry_after` | the job is put off | WP-57 | `backend/config/telegram.php` (`pacing`) | `Delivery/TelegramPacerTest.php:64,95` |
 | Withdrawals by the recheck | all of HOMI | 200 a run, 1 000 a Tashkent day | the run stops; the rest waits | WP-57 | `backend/config/delivery.php:37-38` | `Delivery/RecheckDeliveredTest.php:110,144` |
-| Language-model spend | all of HOMI | 5 USD a UTC day (`AI_DAILY_SPEND_LIMIT`), reserved before a call; a warning at half of it, an error at all of it | every call is refused until the next UTC day | WP-55 | `backend/app/Services/Parsing/LlmGateway.php:291` | `Parsing/LlmGatewayTest.php:266,458` |
+| Language-model spend | all of HOMI | 5 USD a UTC day (`AI_DAILY_SPEND_LIMIT`), reserved before a call; a warning at half of it and at 80 %, an error at all of it | every call is refused until the next UTC day | WP-55 | `backend/app/Services/Parsing/LlmGateway.php:291` | `Parsing/LlmGatewayTest.php:267,459,514` |
 
 Replies of the bots to a press or a message do not pass the pacer.
 
@@ -104,7 +104,7 @@ Replies of the bots to a press or a message do not pass the pacer.
 |---|---|---|
 | Landing methods: 120 a minute per address | `v1-public`: 60 a minute, shared with `/reference` and `/cities` | **The value differs.** The code was followed. The landing's own server also reads through this bucket. |
 | Outbound to Telegram: "bot and chat" | per bot and **user** (`backend/app/Services/Delivery/TelegramPacer.php:128`) | The key differs. A private chat has one user, so the effect is the same. Sends that do not go through the pacer, such as the bot's replies, are not counted |
-| LLM text and voice: 30 and 10 an hour, daily cap | yes, and 40 queries a day | The specification does not name the 40. Its alert is at 80 % of the cap; the code logs at 50 % and 100 % (`backend/app/Services/Parsing/LlmGateway.php:349`) |
+| LLM text and voice: 30 and 10 an hour, daily cap | yes, and 40 queries a day | The specification does not name the 40. Its alert is at 80 % of the cap; the code logs at 50 %, 80 % and 100 % (`backend/app/Services/Parsing/LlmGateway.php:352`) |
 | Phone request 10 an hour, publish 10 an hour | `owner-publish`, counted per route | — |
 | Contact requests, "native and relayed together" | native only | The relay (WP-87) is not built |
 | Relay callback `POST /api/internal/legacy/relay`, 60 a minute | **not built**: no route, no limiter | WP-87 waits for the operator |

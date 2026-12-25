@@ -1,0 +1,20 @@
+# HOMI production — one run of the Laravel scheduler (backend/routes/console.php), started every minute by
+# homi-schedule.timer. systemd starts no second run while one is active, so runs never overlap: the minutes a long
+# run covers are skipped. Most commands also hold a lock of their own in Redis.
+# The output goes to the journal: journalctl -u homi-schedule
+[Unit]
+Description=HOMI Laravel scheduler run (homi.uz production)
+After=network.target redis-server.service
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/homi.uz/backend
+ExecStart=/usr/bin/php /var/www/homi.uz/backend/artisan schedule:run --no-interaction
+Nice=5
+# The longest commands are the nightly purges; a run that hangs is ended here, and meanwhile the heartbeat alert
+# (HomiSchedulerStale) reports it.
+TimeoutStartSec=1800
+StandardOutput=journal
+StandardError=journal

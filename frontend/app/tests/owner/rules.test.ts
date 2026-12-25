@@ -96,6 +96,7 @@ describe("owner form rules (WP-81, SCR-052)", () => {
   it("maps a 422 key to the fields it highlights", () => {
     expect(fieldsOfError("floor")).toEqual(["floor", "floors_total"]);
     expect(fieldsOfError("point")).toEqual(["lat", "lon"]);
+    expect(fieldsOfError("rooms")).toEqual(["rooms", "room"]);
     expect(fieldsOfError("price")).toEqual(["price"]);
   });
 

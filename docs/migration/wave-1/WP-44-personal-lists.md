@@ -139,9 +139,10 @@ nothing in this package needs it.
 `withdraw(User, ListingPointer, ReportReason)` sets `withdrawn_at` and recomputes (the bot's undo buttons, WP-53);
 a recount that falls below the threshold removes the mark and writes an `unmarked` decision.
 
-An operator's release of an owner listing (`owner:release`, WP-84) settles its `rented` and `fraud` votes: the mark goes, a
-`released` decision is written, and only votes made after it count (*added by WP-70's review, 2026-12-24*). `agent` votes are
-not settled (KI-84).
+An operator's release of an owner listing (`owner:release`, WP-84) settles its `rented` and `fraud` votes and the `agent`
+votes of the owner's number (DEC-135): the marks go, a `released` decision is written for each, and only votes made after it
+count (*added by WP-70's review, 2026-12-24*). The decisions are kept for three years (`config/retention.php`); older votes
+would count again after that.
 
 `DELETE /listings/{number}/reports` (WP-13; DEC-68) withdraws «Уже сдано» only: its controller calls
 `withdraw($user, $pointer, ReportReason::Rented)` and deletes the caller's `ReportRented` hidden row. Votes with
@@ -409,8 +410,8 @@ proposals of `config/votes.php` until the product owner confirms them.
   the lock; it writes the audit row only and has no switch. Native `rented` and `agent` mark like any listing until
   WP-84 turns them into operator holds.
 - An `agent` report on a listing without a filed author files it first through a card read
-  (`ListingResolver::fileAuthor()`). A repeat of any reason fills a vote's missing `author_key` from `listing_refs` and
-  never overwrites a stored one, so an `agent` vote cast before the author was filed counts from its repeat on (review
+  (`ListingResolver::fileAuthor()`). A repeat fills the missing `author_key` of an `agent` vote from `listing_refs` and
+  never overwrites a stored one, so one cast before the author was filed counts from its repeat on (review
   B, F5; only `agent` counts per author).
 - A report after a withdrawal clears `withdrawn_at` on the first row and keeps its weight and detail.
 - The realtor-keys cache is forgotten after a recount that moves an author's mark.
@@ -506,8 +507,8 @@ WP-48, and with `SOURCES_NATIVE_STUBS` unset the services already run on the stu
 
 **For the next packages:**
 - **WP-47** registers for erasure `favorites`, `listing_views`, `hidden_listings`, `blocked_authors`, `listing_votes`
-  (delete, then recount the affected marks — today the cascade of a deleted user deletes the votes without a recount, so
-  a mark they crossed stays) and `found_answers`; `vote_decisions`, `listing_marks` and `author_marks` hold no user
+  (delete, then recount the affected marks: done, `VoteService::forgetVoter()`) and `found_answers`; `vote_decisions`,
+  `listing_marks` and `author_marks` hold no user
   link. Retention: `listing_votes.detail` nulled after 180 days; `vote_decisions` and `author_marks` kept 3 years (rule
   10), the lock rows without a time included; never the vote features' rows of `source_flag_changes`.
 - **WP-84**: native `rented` and `agent` crossings still mark like any listing — turn them into operator holds

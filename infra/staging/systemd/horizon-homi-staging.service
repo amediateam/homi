@@ -1,4 +1,4 @@
-# HOMI production — Laravel Horizon queue supervisor (same shape as horizon-appuz.service on this host).
+# HOMI staging — Laravel Horizon queue supervisor (same shape as horizon-appuz.service on this host).
 [Unit]
 Description=Laravel Horizon (staging.homi.uz)
 After=network.target redis-server.service

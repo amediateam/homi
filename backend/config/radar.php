@@ -11,8 +11,8 @@
 |   radar beyond it answers `409 radar_limit`; a twin that is answered or switched back on writes no row and is not
 |   refused, and lowering it keeps the radars a user has.
 | - `creation_enabled` (RADAR_CREATION_ENABLED): radars cannot be created or changed until the bot can deliver them
-|   (DEC-51). `GET /reference` reports it as `radars_enabled`. Staging and production leave it unset until WP-57; the
-|   local stack and the tests set it to true.
+|   (DEC-51). `GET /reference` reports it as `radars_enabled`. Staging and production keep it false until the steps of
+|   WP-57, "Switching radars on", which need the legacy feed; the local stack and the tests set it to true.
 | - `limit_scope`: `active` counts the radars that are switched on (Q-DATA-015), `total` every radar of the user.
 | - `require_chat` (RADAR_REQUIRE_CHAT): a radar write that would send (create, replace, switch on, relax) answers
 |   `409 no_chat` while the bot cannot write to the user (`users.bot_chat_state`). Off until the bot keeps that state
@@ -26,15 +26,23 @@
 |   previews of `GET /radars?include=previews`, shared per filter set, and the time all of them may take.
 |   `preview_max_rounds`: the source rounds (feed, count and flow of one filter set not in the cache) one list may
 |   make, the radars switched on first; the radars past it that are not cached get no preview (no env key).
-| - `author_hide_rules`: whether «Скрыть похожие» may hide an author (promised by the bot's tip, never observed).
+| - `source_calls_per_minute`: the source calls one user's previews and relax options may cause in a minute together
+|   (`RadarSourceBudget`; no env key, calls the stub answers are free, 0 allows none). A preview not in the cache
+|   costs 3 (feed, count, flow), relax options 1 flow and up to `options_max` counts. 72 = the radar tab with 10
+|   radars opened twice, nothing cached (2 x 10 x 3 = 60), and two offers of options (2 x (1 + 5) = 12): about a
+|   quarter of HOMI's whole share of legacy (5 a second, `legacy.rate.per_second`: 300 a minute). Spent, a preview
+|   comes from the cache or is null, a write is kept without options, and a relax that needs a new offer is `503`. The
+|   starter's one feed call per write is not counted here; `rate_limits.radars.per_minute` limits it.
+| - `author_hide_rules`: whether «Скрыть похожие» may hide the realtor (the author's phone) for one radar, as the
+|   bot's tip promises. Off, the button is not shown and no such rule is stored; the rules stored before still hold.
 | - `found_cooldown_days`: «Нашли жильё?» is not asked again for this long after an answer (Q-API-030).
 |
 | Matching (WP-46; `25` §5): HOMI polls the listing source once per distinct filter set and fans each new listing out
 | to the users whose active radar has that set.
 | - `matching_enabled` (RADAR_MATCHING_ENABLED): the one switch of the radars: while it is off `radar:poll` polls
 |   nothing, `radar:release` releases nothing and `DeliverRadarItems` sends nothing (the outbox waits untouched), so
-|   switching it off stops every radar message at once. Staging and production keep it false until the bot's sending
-|   package (WP-57), which switches it on together with `creation_enabled` (DEC-51).
+|   switching it off stops every radar message at once. Staging and production keep it false until the same steps of
+|   WP-57 switch it on together with `creation_enabled` (DEC-51).
 | - `poll_interval` (RADAR_POLL_INTERVAL): seconds between two polls of one filter set, before up to 30 s of jitter. A
 |   positive whole number; blank or anything else means 300.
 | - `poll_budget_per_minute` (RADAR_POLL_BUDGET_PER_MINUTE): how many filter sets one run of `radar:poll` (every
@@ -89,7 +97,8 @@ return [
     'preview_ttl' => 120,
     'preview_budget_ms' => 4000,
     'preview_max_rounds' => 10,
-    'author_hide_rules' => false,
+    'source_calls_per_minute' => 72,
+    'author_hide_rules' => true,
     'found_cooldown_days' => 30,
     'matching_enabled' => $flag('RADAR_MATCHING_ENABLED'),
     'poll_interval' => $positive('RADAR_POLL_INTERVAL', 300, 5),

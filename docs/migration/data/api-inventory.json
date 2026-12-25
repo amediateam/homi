@@ -599,7 +599,7 @@
     "path": "/api/owner/listings",
     "auth": "tma <initData> required",
     "access": "authenticated; the caller's own owner listings",
-    "doc_ref": "$KVADRO_ROOT/docs/api.md (r31, release index-CBlEKxdL.js) :142-158, :1406-1411, :1430-1433; r38 (release index-YX9bFVws.js) :1406-1407, :1562-1567; r54 (release index-BQ21TiYL.js) :1574-1576, :1685-1688",
+    "doc_ref": "$KVADRO_ROOT/docs/api.md (r31, release index-CBlEKxdL.js) :142-158, :1406-1411, :1430-1433; r38 (release index-YX9bFVws.js) :1406-1407, :1562-1567; r54 (release index-BQ21TiYL.js) :1574-1576, :1685-1688; r61 (release index-cC-e-lty.js) :1579-1583, :1700-1705",
     "client_call_sites": [
       "$KVADRO_ROOT/demo/app/src/lib/api/owner.js",
       "$KVADRO_ROOT/demo/app/src/features/settings/SettingsScreen.jsx:101-107",
@@ -609,7 +609,7 @@
       "$KVADRO_ROOT/demo/app/src/app/App.jsx:169-186"
     ],
     "status": "CONFIRMED",
-    "notes": "Since index-CBlEKxdL.js. No input; returns {items: OwnerListing[], max, can_add, past?}: every owner listing of the user, past ones included, and the apartment limit (max is 2 today, can_add is false at the limit). Settings ignores errors; «Мои объявления» shows an error state. server logic DOCUMENTED_ONLY. BR-API-162; Q-API-068. Since index-YX9bFVws.js also read by the owner invitations (feed end, empty search feed, a listing card with owner_entry): can_add true opens a new form (API-038), false opens «Мои объявления» on the settings tab, a failed request also opens a new form; no guard against a second tap (BR-APP-115, LB-APP-084). The contract's checklist asks for a fast answer that always carries can_add. Since index-BQ21TiYL.js an item in review carries review: true and review_code (BR-API-201; Q-API-095)."
+    "notes": "Since index-CBlEKxdL.js. No input; returns {items: OwnerListing[], max, can_add, past?}: every owner listing of the user, past ones included, and the apartment limit (max is 2 today, can_add is false at the limit). Settings ignores errors; «Мои объявления» shows an error state. server logic DOCUMENTED_ONLY. BR-API-162; Q-API-068. Since index-YX9bFVws.js also read by the owner invitations (feed end, empty search feed, a listing card with owner_entry): can_add true opens a new form (API-038), false opens «Мои объявления» on the settings tab, a failed request also opens a new form; no guard against a second tap (BR-APP-115, LB-APP-084). The contract's checklist asks for a fast answer that always carries can_add. Since index-BQ21TiYL.js an item in review carries review: true and review_code (BR-API-201; Q-API-095). Since index-cC-e-lty.js a refused item carries refused: true, and review without review_code means that the video has come (BR-API-202, BR-APP-140; Q-API-097). HOMI answers refused: false (WP-95)."
   },
   {
     "id": "API-038",
@@ -631,7 +631,7 @@
     "path": "/api/owner/listings/:id",
     "auth": "tma <initData> required",
     "access": "authenticated; the owner of the listing",
-    "doc_ref": "$KVADRO_ROOT/docs/api.md (r31, release index-CBlEKxdL.js) :142-158, :1436-1438, :1346-1348; r54 (release index-BQ21TiYL.js) :1574-1576, :1685-1688",
+    "doc_ref": "$KVADRO_ROOT/docs/api.md (r31, release index-CBlEKxdL.js) :142-158, :1436-1438, :1346-1348; r54 (release index-BQ21TiYL.js) :1574-1576, :1685-1688; r61 (release index-cC-e-lty.js) :1579-1583, :1700-1705",
     "client_call_sites": [
       "$KVADRO_ROOT/demo/app/src/lib/api/owner.js",
       "$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx:183-238",
@@ -640,7 +640,7 @@
       "$KVADRO_ROOT/demo/app/src/features/owner/OwnerPanel.jsx"
     ],
     "status": "CONFIRMED",
-    "notes": "Since index-CBlEKxdL.js. Returns OwnerListing. Also the phone poll: every 1.5 s for up to 90 s and on every return to the app, watching phone_set, status rejected and a draft's reject_reason not_uz|not_own; the contact itself reaches the bot through requestContact (BOT-086). The answer for another user's id is not documented. server logic DOCUMENTED_ONLY. BR-API-167, BR-API-170, BR-API-171; Q-API-069, Q-API-074. Since index-BQ21TiYL.js review and review_code, read by the owner panel (BR-API-201, BR-APP-138; Q-API-095)."
+    "notes": "Since index-CBlEKxdL.js. Returns OwnerListing. Also the phone poll: every 1.5 s for up to 90 s and on every return to the app, watching phone_set, status rejected and a draft's reject_reason not_uz|not_own; the contact itself reaches the bot through requestContact (BOT-086). The answer for another user's id is not documented. server logic DOCUMENTED_ONLY. BR-API-167, BR-API-170, BR-API-171; Q-API-069, Q-API-074. Since index-BQ21TiYL.js review and review_code, read by the owner panel (BR-API-201, BR-APP-138; Q-API-095). Since index-cC-e-lty.js also refused, and review without review_code means that the video has come (BR-API-202, BR-APP-140; Q-API-097)."
   },
   {
     "id": "API-040",
@@ -722,14 +722,14 @@
     "path": "/api/owner/listings/:id/publish",
     "auth": "tma <initData> required",
     "access": "authenticated; the owner of the listing",
-    "doc_ref": "$KVADRO_ROOT/docs/api.md (r31, release index-CBlEKxdL.js) :142-158, :1450-1454; r54 (release index-BQ21TiYL.js) :1574-1576, :1791-1792",
+    "doc_ref": "$KVADRO_ROOT/docs/api.md (r31, release index-CBlEKxdL.js) :142-158, :1450-1454; r54 (release index-BQ21TiYL.js) :1574-1576, :1791-1792; r61 (release index-cC-e-lty.js) :1579-1583, :1808-1811",
     "client_call_sites": [
       "$KVADRO_ROOT/demo/app/src/lib/api/owner.js",
       "$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx:668-741",
       "$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx:872 (r54)"
     ],
     "status": "CONFIRMED",
-    "notes": "Since index-CBlEKxdL.js. No body; also saves the edits of a published listing. Refusals: missing:<fields> (city, place, rooms, price, photos, phone, limit, status), 409 status:..., rejected:<reason> (agent, fraud, limit). No check of photos or text before going live is documented; the feed and radar fan-out is inferred from the Mini App's texts. server logic DOCUMENTED_ONLY. BR-API-174, BR-API-175; Q-API-070, Q-API-071. Since index-B8IA72mi.js the client counts an implausible price as missing (BR-APP-125); the contract asks the server to hold the same thresholds or looser (Q-API-092); HOMI refuses it with missing:price (DEV-069). Since index-BQ21TiYL.js the answer may carry review: true and review_code: a check before the publication, and the client shows «На проверке» instead of «Готово»; status and held in that state are not documented (BR-API-201; Q-API-095). HOMI's server publishes at once (DEC-73)."
+    "notes": "Since index-CBlEKxdL.js. No body; also saves the edits of a published listing. Refusals: missing:<fields> (city, place, rooms, price, photos, phone, limit, status), 409 status:..., rejected:<reason> (agent, fraud, limit). No check of photos or text before going live is documented; the feed and radar fan-out is inferred from the Mini App's texts. server logic DOCUMENTED_ONLY. BR-API-174, BR-API-175; Q-API-070, Q-API-071. Since index-B8IA72mi.js the client counts an implausible price as missing (BR-APP-125); the contract asks the server to hold the same thresholds or looser (Q-API-092); HOMI refuses it with missing:price (DEV-069). Since index-BQ21TiYL.js the answer may carry review: true and review_code: a check before the publication, and the client shows «На проверке» instead of «Готово»; status and held in that state are not documented (BR-API-201; Q-API-095). Since index-cC-e-lty.js the answer may carry refused: true: the check refused the listing, and the client shows «Не опубликовано» (BR-API-202, BR-APP-140; Q-API-097). HOMI's server publishes at once (DEC-73)."
   },
   {
     "id": "API-046",
@@ -737,14 +737,14 @@
     "path": "/api/owner/listings/:id/status",
     "auth": "tma <initData> required",
     "access": "authenticated; the owner of the listing",
-    "doc_ref": "$KVADRO_ROOT/docs/api.md (r31, release index-CBlEKxdL.js) :142-158, :1455-1457, :1358-1359",
+    "doc_ref": "$KVADRO_ROOT/docs/api.md (r31, release index-CBlEKxdL.js) :142-158, :1455-1457, :1358-1359; r61 (release index-cC-e-lty.js) :1584-1585, :1827-1831",
     "client_call_sites": [
       "$KVADRO_ROOT/demo/app/src/lib/api/owner.js",
       "$KVADRO_ROOT/demo/app/src/features/owner/OwnerListings.jsx:322-361",
       "$KVADRO_ROOT/demo/app/src/features/owner/OwnerPanel.jsx:87-113"
     ],
     "status": "CONFIRMED",
-    "notes": "Since index-CBlEKxdL.js. Body {status: active|paused|rented|removed}; returns OwnerListing. The effects (out of the feed and the radars; on rented the waiting requests cancelled and the seekers told, BOT-090; a draft deleted on removed) are known from the Mini App's texts only. A status change on the panel leaves the counters stale (LB-APP-059). server logic DOCUMENTED_ONLY. BR-API-176, BR-API-177; Q-API-070."
+    "notes": "Since index-CBlEKxdL.js. Body {status: active|paused|rented|removed}; returns OwnerListing. The effects (out of the feed and the radars; on rented the waiting requests cancelled and the seekers told, BOT-090; a draft deleted on removed) are known from the Mini App's texts only. A status change on the panel leaves the counters stale (LB-APP-059). server logic DOCUMENTED_ONLY. BR-API-176, BR-API-177; Q-API-070. Since index-cC-e-lty.js an error with detail fee: the status is not changed, the bot asked the owner a question in the chat; the panel shows the toast own.feeInBot, «Мои объявления» the general failure (LB-APP-105); the client compares detail alone, the HTTP code is open (BR-API-202; Q-API-097). HOMI's code is 409 owner_answer_in_bot, never answered by its own server (WP-95)."
   },
   {
     "id": "API-047",

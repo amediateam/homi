@@ -1,6 +1,6 @@
 # Go or no-go record (WP-71)
 
-The form of the launch decision of Wave 1, for **production**. It is **empty**: no decision has been taken. The product owner and both developers fill it in together, from [the launch checklist](checklist.md). Write no secret and no personal data here: names of people and roles only.
+The form of the launch decision of Wave 1, for **production**. No decision has been taken: only who decides is filled in. The head of HOMITECH and the developer of the production track fill it in together, from [the launch checklist](checklist.md). Write no secret and no personal data here: names of people and roles only.
 
 ## 1. Decision
 
@@ -10,13 +10,15 @@ The form of the launch decision of Wave 1, for **production**. It is **empty**: 
 | Decision: go or no-go | |
 | Commit on production | |
 | Pinned legacy release (Mini App, landing) | |
+| Who decides | the head of HOMITECH, who is also the developer of the development track (DEC-141). The product owner and the lead of an incident are the same person: the lead's reading, which that person can reverse |
+| Who is on duty | the same person alone: support, moderation of the owners' listings, the walk through the screens, the watch of the first weeks (DEC-143) |
 | Who took part | |
 | Start of the 14 days of watch | |
 | Next look, if it is no-go | |
 
 ## 2. Lines accepted with a remark
 
-A line of the checklist that is not green, and why the launch goes on without it. The items of `25` §14 cannot be waived by the developers alone.
+A line of the checklist that is not green, and why the launch goes on without it. The items of `25` §14 cannot be waived by the developers alone: the head of HOMITECH accepts them, by name of the role.
 
 | Line of the checklist | What is missing | Why it is accepted | Accepted by | Who closes it, until when |
 |---|---|---|---|---|
@@ -30,6 +32,7 @@ One row for each behaviour flag that is on at the deployed commit. Where to read
 
 - A `bot.devNNN` flag needs its name in the first column exactly as `launch:check` takes it: `php artisan launch:check --approved=devNNN`.
 - Five flags of the Mini App were on by default on 2026-12-24 (DEC-58). Read the files again at the deployed commit and correct the table.
+- **The five still need the approval** of the head of HOMITECH: DEC-58 made them the default and named no approver.
 
 | Flag | Where | Why it is on | Approved by | Date |
 |---|---|---|---|---|
@@ -48,13 +51,16 @@ Write the state, never a secret value.
 |---|---|---|---|
 | Source rules of the twelve features | | `php artisan sources:list` | |
 | `SOURCES_ALLOW_STUB` | | `launch:check` row 1 | |
+| `CONTACT_SOFT_LIMIT`, `CONTACT_HARD_LIMIT` (decided: 30 and 60, DEC-138) | | the server's env; `security:check` names a missing one while the cabinet is on | |
+| `BOT_RICH_CARDS` (decided: off until the pass on real devices) | | `GET /api/v1/reference`: `rich_cards_enabled` | |
 | `RADAR_CREATION_ENABLED`, `RADAR_MATCHING_ENABLED`, `RADAR_STARTER_ENABLED`, `RADAR_REQUIRE_CHAT` | | `launch:check` row 4 | |
 | Pause of the sends | | `php artisan delivery:pause status` | |
 | `TELEGRAM_BROADCAST_ENABLED` | | `launch:check` row 10 | |
 | Free text; voice; provider and model | | `launch:check` row 10 | |
-| `ACCESS_MODE`, `ACCESS_PAUSED` | | the production track | |
-| `OWNER_LISTINGS_PUBLIC` | | the production track | |
-| `META_ADS_ENABLED` | | the production track | |
+| `ACCESS_MODE`, `ACCESS_PAUSED` | | `launch:check` row 13 | |
+| `OWNER_LISTINGS_PUBLIC` | | `launch:check` row 12 | |
+| `META_ADS_ENABLED` (decided: off at the launch) | | the server's env | |
+| `LEGACY_RELAY_ENABLED` (in the launch, DEC-139; WP-87 is not built) | | the server's env | |
 
 ### The owner cabinet
 
@@ -64,7 +70,7 @@ WP-89 ("Switching the cabinet on") asks for the date and the gates here.
 |---|---|
 | `OWNER_CABINET_ENABLED` on production: on since | |
 | Gates 1 to 7 of `25` §5, each with its proof | |
-| Written go of the product owner (link) | |
+| Written go of the head of HOMITECH (link) | |
 | First listing of a real owner seen in the feed (date) | |
 | First request answered through the bot (date) | |
 
@@ -82,8 +88,9 @@ What stands in the way of a go.
 
 | Field | Value |
 |---|---|
-| Texts approved (ru, uz, en), by whom | |
-| Proofread, by whom | |
+| Texts approved, by whom | ru: the head of HOMITECH, 2026-12-24 (DEC-149). uz: |
+| Uzbek proofread, by whom | |
+| English read (after the launch, DEC-149), by whom | |
 | Day and hour agreed with the operator | |
 | Posted on | |
 | Repeated on | |
@@ -113,6 +120,5 @@ Stubs allowed again on a server, or another step outside [the rollback procedure
 
 | Role | Name | Date |
 |---|---|---|
-| Product owner | | |
-| Developer, development track | | |
+| Head of HOMITECH: product owner and developer of the development track | | |
 | Developer, production track | | |

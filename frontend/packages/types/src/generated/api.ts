@@ -843,7 +843,8 @@ export interface paths {
         post: operations["v1.listings.reports.store"];
         /**
          * `DELETE /listings/{number}/reports`: withdraws the caller's `rented` report on the listing and nothing else.
-         *     Idempotent: `204` also when there is nothing to withdraw; the listing must exist (`404`)
+         *     Idempotent: `204` also when there is nothing to withdraw; the listing must exist (`404`), unless the caller
+         *     reported it
          */
         delete: operations["v1.listings.reports.destroy"];
         options?: never;
@@ -1471,11 +1472,11 @@ export interface components {
          */
         OwnerFilter: "any" | "no_agents" | "owners";
         /**
-         * OwnerHoldReason
-         * @description Why a listing is on hold (WP-80): the realtor check at publish, a vote threshold, or an operator. The client shows every hold as «На проверке».
+         * OwnerHoldNotice
+         * @description Why a listing is on hold, as its owner is told (WP-86): one neutral value for every hold, so the answer never says whether HOMI's check, the users' votes or an operator took the listing out of the feed. The client shows «На проверке».
          * @enum {string}
          */
-        OwnerHoldReason: "check_agent" | "votes_agent" | "votes_fraud" | "votes_rented" | "moderator";
+        OwnerHoldNotice: "on_hold";
         /** OwnerListingFormResource */
         OwnerListingFormResource: {
             city: string | null;
@@ -1503,11 +1504,13 @@ export interface components {
             status: components["schemas"]["OwnerListingStatus"];
             withdrawn: boolean;
             held: boolean;
-            hold_reason: components["schemas"]["OwnerHoldReason"] | null;
+            hold_reason: components["schemas"]["OwnerHoldNotice"] | null;
             /** @description A check before the first publication; HOMI's own listings answer `false` (DEC-73). */
             review: boolean;
-            /** @description The code to show in the video the check asks for. */
+            /** @description The code to show in the video the check asks for; `null` in a review once the video has come. */
             review_code: string | null;
+            /** @description The check refused the listing: it is not published; HOMI's own listings answer `false` (DEC-73). */
+            refused: boolean;
             published_at: string | null;
             photos: components["schemas"]["OwnerPhotoResource"][];
             form: {
@@ -1541,11 +1544,13 @@ export interface components {
             status: components["schemas"]["OwnerListingStatus"];
             withdrawn: boolean;
             held: boolean;
-            hold_reason: components["schemas"]["OwnerHoldReason"] | null;
+            hold_reason: components["schemas"]["OwnerHoldNotice"] | null;
             /** @description A check before the first publication; HOMI's own listings answer `false` (DEC-73). */
             review: boolean;
-            /** @description The code to show in the video the check asks for. */
+            /** @description The code to show in the video the check asks for; `null` in a review once the video has come. */
             review_code: string | null;
+            /** @description The check refused the listing: it is not published; HOMI's own listings answer `false` (DEC-73). */
+            refused: boolean;
             published_at: string | null;
             photos: components["schemas"]["OwnerPhotoResource"][];
             form: components["schemas"]["OwnerListingFormResource"];
@@ -1754,6 +1759,7 @@ export interface components {
             };
             radars_enabled: boolean;
             owner_enabled: boolean;
+            rich_cards_enabled: boolean;
             meta_ads: boolean;
             rates: {
                 usd_uzs: number;
@@ -2026,8 +2032,7 @@ export interface components {
             locale?: components["schemas"]["Locale"];
             currency?: components["schemas"]["Currency"];
             theme?: components["schemas"]["Theme"];
-            /** @enum {string} */
-            city?: "tashkent" | "tashkent_region" | "andijan";
+            city?: string;
             quiet_hours?: {
                 from?: number;
                 to?: number;

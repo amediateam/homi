@@ -4,13 +4,14 @@ import type { Locale } from "@homi/config";
 import { formatKm } from "@homi/i18n/format";
 import { Button, X } from "@homi/ui";
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { LocateButton } from "@/features/map/LocateButton";
 import { MapAttribution } from "@/features/map/MapAttribution";
 import { attributionOf } from "@/features/map/tiles";
 import { useDocumentLook } from "@/features/map/useDocumentLook";
 import { type LocateFailure, useLocate } from "@/features/map/useLocate";
+import { useLayerFocus } from "@/features/shell/useCoveringLayer";
 import { useReference } from "@/lib/reference/useReference";
 import { tg } from "@/lib/telegram";
 
@@ -34,7 +35,8 @@ export interface SpotMapFullscreenProps {
  * fits the spot and the user and reads `listing.mapFromYou` with the distance to one decimal; `denied` and `fail`
  * (the 12 s cap included) read `map.locateDenied` and `map.locateFail`. The position stays in this component's state:
  * it is drawn on the map only, never stored or sent (TMA-035), and the route remounts this component on every
- * opening, so a closed map forgets it. The dialog takes the focus on open and gives it back on close.
+ * opening, so a closed map forgets it. The dialog takes the focus on open and gives it back on close
+ * (`useLayerFocus`); its `RouteOverlay` makes the listing below inert (KI-41).
  */
 export function SpotMapFullscreen({ spot, place, onClose }: SpotMapFullscreenProps) {
   const t = useTranslations();
@@ -66,15 +68,7 @@ export function SpotMapFullscreen({ spot, place, onClose }: SpotMapFullscreenPro
     }
   }, [me, showUser, fitSpotAndUser]);
 
-  useLayoutEffect(() => {
-    const before = document.activeElement;
-    rootRef.current?.focus({ preventScroll: true });
-    return () => {
-      if (before instanceof HTMLElement && before !== document.body && before.isConnected) {
-        before.focus({ preventScroll: true });
-      }
-    };
-  }, []);
+  useLayerFocus(rootRef);
 
   let line = t("listing.mapApprox");
   if (failure !== null) {

@@ -1,14 +1,15 @@
 name: frontend-e2e
 
-# End-to-end tests of the frontend (WP-03): Playwright against a production build of `app` on :3001, with the fake
-# Telegram of `@homi/testing`. Its guard fails a test that sends a request to an external host. The app signs in
-# through the API on stubs, started here on SQLite with PHP's built-in server (WP-21; CI only — developer machines
-# use the API behind nginx). A second run takes only the `@radars-off` tests, against a second API with radars switched
-# off (WP-30). Every run has two projects (WP-33, `frontend/playwright.config.ts`): cookie mode over every spec and
-# header mode over every test that does not name its mode (DEC-101). The manual run (`workflow_dispatch` with `full`,
-# no schedule: DEC-100) adds WebKit, desktop, Telegram 6.0, the uz/en render, the dark theme and the throttled `perf`
-# project of the performance budget; the first run and the analytics run are each followed by the budget's check
-# (WP-33).
+# End-to-end tests of the frontend (WP-03): Playwright against production builds of `app` on :3001, with the fake
+# Telegram of `@homi/testing`, and of `landing` on :3000 (WP-61). Its guard fails a test that sends a request to an
+# external host. The app signs in through the API on stubs, started here on SQLite with PHP's built-in server (WP-21;
+# CI only — developer machines use the API behind nginx). A second run takes only the `@radars-off` tests, against a
+# second API with radars switched off (WP-30), and a third only the `@analytics` tests, against builds with a fake
+# PostHog key (WP-32). Every run has two projects of the app (WP-33, `frontend/playwright.config.ts`): cookie mode
+# over every spec and header mode over every test that does not name its mode (DEC-101), and two of the landing,
+# desktop and phone. The manual run (`workflow_dispatch` with `full`, no schedule: DEC-100) adds WebKit for the app
+# and the landing, desktop, Telegram 6.0, the uz/en render, the dark theme and the throttled `perf` project of the
+# performance budget; the first run and the analytics run are each followed by the budget's check (WP-33).
 on:
   pull_request:
     paths:
@@ -78,7 +79,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
 
-      # WebKit only for the manual run's `miniapp-ios` project.
+      # WebKit only for the manual run's `miniapp-ios` and `landing-ios` projects.
       - name: Install the browsers and their system libraries
         env:
           BROWSERS: ${{ inputs.full && 'chromium webkit' || 'chromium' }}
@@ -112,6 +113,8 @@ jobs:
           ACCESS_MODE: open
           # The owner cabinet is on for the default run (WP-81); the second API keeps it unset for `@owner-off`.
           OWNER_CABINET_ENABLED: 'true'
+          # The card styles are offered in the default run (WP-66, SCR-048); the second API keeps the switch unset.
+          BOT_RICH_CARDS: 'true'
         run: |
           composer install --no-interaction --prefer-dist --no-progress
           cp .env.example .env
@@ -127,8 +130,8 @@ jobs:
           cat "$RUNNER_TEMP/api.log"
           exit 1
 
-      # The default selection includes landing-desktop and landing-phone on port 3000; the landing's web server in
-      # `frontend/playwright.config.ts` sets its own bot (`homi_ci_bot`, WP-61 D19).
+      # The default selection includes landing-desktop and landing-phone on port 3000, the manual run landing-ios too; the
+      # landing's web server in `frontend/playwright.config.ts` sets its own bot (`homi_ci_bot`, WP-61 D19).
       - name: End-to-end tests
         run: pnpm test:e2e
         env:
@@ -199,9 +202,10 @@ jobs:
           NEXT_PUBLIC_APP_ENV: ci
           NEXT_PUBLIC_API_URL: https://api.homi.loc/api/v1
 
-      # Only the tests tagged `@analytics` (WP-32, `E2E_ANALYTICS`, `frontend/playwright.config.ts`): the web server builds
-      # the app again with a fake PostHog key and an unroutable host the specs answer themselves. A step of this job,
-      # not a job of its own (developer's choice of 2026-11-21, Actions minutes). It runs after the two green runs.
+      # Only the tests tagged `@analytics` (WP-32, `E2E_ANALYTICS`, `frontend/playwright.config.ts`): the web servers build
+      # the app and the landing again with a fake PostHog key and an unroutable host the specs answer themselves; the
+      # landing's spec proves what its privacy page promises (WP-61 D54). A step of this job, not a job of its own
+      # (developer's choice of 2026-11-21, Actions minutes). It runs after the two green runs.
       - name: End-to-end tests of analytics
         run: pnpm test:e2e
         env:

@@ -160,7 +160,7 @@ const nextFrames = (page: Page) =>
  */
 async function scrollMiniBelow(page: Page, number: number, gap: number): Promise<void> {
   await mini(page, number).evaluate((box, below) => {
-    const scroller = box.closest('[data-slot="route-overlay"]');
+    const scroller = box.closest('[data-slot="route-overlay-scroller"]');
     if (!(scroller instanceof HTMLElement)) {
       throw new Error("the mini map is not inside the listing layer");
     }
@@ -171,7 +171,7 @@ async function scrollMiniBelow(page: Page, number: number, gap: number): Promise
 }
 
 /** The scroll offset of the listing layer that holds the mini map. */
-const layerScroll = (page: Page, number: number) => mini(page, number).evaluate((box) => box.closest('[data-slot="route-overlay"]')?.scrollTop ?? -1);
+const layerScroll = (page: Page, number: number) => mini(page, number).evaluate((box) => box.closest('[data-slot="route-overlay-scroller"]')?.scrollTop ?? -1);
 
 /**
  * Brings the mini map into view and waits for its map (the first map of a page loads the library: 15 s). A listing

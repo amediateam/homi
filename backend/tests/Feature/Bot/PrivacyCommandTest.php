@@ -8,9 +8,12 @@ use App\Services\Access\AccessGate;
 use App\Telegram\Rendering\BotText;
 use App\Telegram\Rendering\Html;
 use App\Telegram\Rendering\PrivacyText;
+use Illuminate\Support\HtmlString;
 use Laravel\Pennant\Feature;
+use Tests\Support\AdFixtures;
 use Tests\Support\Telegram\Catalogue;
 use Tests\Support\Telegram\FakeBotApi;
+use Tests\Support\Telegram\SupportFlow;
 use Tests\Support\Telegram\UpdateFactory;
 
 /*
@@ -19,7 +22,7 @@ use Tests\Support\Telegram\UpdateFactory;
  * (`texts.ru.json`, decided Q-SEC-021); a text longer than 4 096 characters is cut between paragraphs into several
  * messages; a placeholder value is escaped; the policy is answered for a user the access gate refuses — an operator's
  * block included (security review S2: `/privacy` is `blockFree`) — and while radars are off; no language names the
- * legacy product or its vendor; the three texts are listed as pending legal review. The tests run with the EU PostHog
+ * legacy product or its vendor; every variant of the policy fits two messages. The tests run with the EU PostHog
  * host, so the policy names «серверы в ЕС» (S4; the other hosts are row 6 of `PrivacyPromisesTest`). The four states of the language-model sentence are row 4 of
  * `PrivacyPromisesTest`.
  */
@@ -82,9 +85,9 @@ it('sends the ru policy as its oracle, without a language model, with the delete
     $sent = privacyAsk($this->api);
     $oracle = Catalogue::fixture('texts.ru.json')['texts']['TXT-BOT-083'];
 
-    expect($sent)->toHaveCount(1)
+    expect($sent)->toHaveCount(2)
         ->and($oracle['decided'])->toBe('Q-SEC-021')
-        ->and(Catalogue::normalise($sent[0]['text']))->toBe(Catalogue::normalise($oracle['samples'][0]['text']))
+        ->and(Catalogue::normalise(implode("\n\n", array_column($sent, 'text'))))->toBe(Catalogue::normalise($oracle['samples'][0]['text']))
         ->and($sent[0]['text'])->toContain(BotText::get('privacy.llm_none'))
         ->and($sent[0]['chat_id'])->toBe(UpdateFactory::FIRST_USER_ID);
     $this->api->assertNoViolations();
@@ -124,6 +127,20 @@ it('cuts only between paragraphs and truncates a single paragraph over the limit
         ->and(array_map(fn ($part): string => $part->toHtml(), $long))->toBe(['aaaa…', 'b'])
         ->and(array_map(fn ($part): string => $part->toHtml(), PrivacyText::split('short')))->toBe(['short']);
 });
+
+it('closes the policy with the privacy page of the reader\'s language', function (string $locale, string $page): void {
+    config(['brand.privacy_url' => null]);
+    $sent = privacyAsk($this->api, $locale);
+
+    expect($sent[array_key_last($sent)]['text'])->toEndWith(' — '.$page);
+
+    config(['brand.privacy_url' => 'https://example.org/legal']);
+    expect(app(PrivacyText::class)->full($locale))->toEndWith(' — https://example.org/legal');
+})->with([
+    'ru' => ['ru', 'https://homi.test/privacy/'],
+    'uz' => ['uz', 'https://homi.test/uz/privacy/'],
+    'en' => ['en', 'https://homi.test/en/privacy/'],
+]);
 
 it('escapes a placeholder value: the vendor name and the privacy address', function (): void {
     privacyProvider('Vendor <b>&</b>');
@@ -168,9 +185,9 @@ it('answers a user an operator blocked, whose other commands get nothing (S2)', 
     $factory->post($factory->command('/privacy'))->assertOk();
 
     $sent = privacySent($this->api);
-    expect($sent)->toHaveCount(1)
-        ->and($sent[0]['text'])->toBe(app(PrivacyText::class)->full('ru'))
-        ->and($sent[0]['reply_markup']['inline_keyboard'][0][0]['callback_data'])->toBe('k1:pv:dl');
+    expect($sent)->toHaveCount(2)
+        ->and(implode("\n\n", array_column($sent, 'text')))->toBe(app(PrivacyText::class)->full('ru'))
+        ->and($sent[1]['reply_markup']['inline_keyboard'][0][0]['callback_data'])->toBe('k1:pv:dl');
 });
 
 it('counts /privacy of a blocked user against the limits: past the window it is dropped silently (S2)', function (): void {
@@ -185,14 +202,20 @@ it('counts /privacy of a blocked user against the limits: past the window it is 
     }
 
     $texts = array_column(privacySent($this->api), 'text');
-    expect(array_count_values($texts)[app(PrivacyText::class)->full('ru')] ?? 0)->toBe(3)
-        ->and(count($texts))->toBeLessThanOrEqual(4);
+    $counts = array_count_values($texts);
+    $policy = app(PrivacyText::class)->messages('ru');
+
+    foreach ($policy as $message) {
+        expect($counts[$message->toHtml()] ?? 0)->toBe(3);
+    }
+
+    expect(count($texts))->toBeLessThanOrEqual(3 * count($policy) + 1);
 });
 
 it('answers while radars are switched off: /privacy is no radar entry', function (): void {
     config(['radar.creation_enabled' => false]);
 
-    expect(privacyAsk($this->api))->toHaveCount(1)
+    expect(privacyAsk($this->api))->toHaveCount(2)
         ->and(array_column($this->api->calls(), 1))->each->not->toHaveKey('text', BotText::get('radar.soon'));
 });
 
@@ -212,16 +235,52 @@ it('names neither the legacy product nor a fixed vendor in any language, in any 
     'voice' => ['OpenAI', true],
 ]);
 
-it('lists the policy texts of all three languages as pending legal review', function (): void {
-    $review = Catalogue::fixture('translation-status.json')['legal_review']['pending'];
+it('sends every variant of the policy in at most two messages, the longest Uzbek one in three, whole, with the longest support name Telegram allows', function (string $locale, array $llm, string $host, string $analytics, bool $ads, bool $supportBot): void {
+    config([
+        'brand.support_username' => str_repeat('s', 32),
+        'brand.site_url' => 'https://staging.homi.uz',
+        // Blank, so the address is the page of the language, the longest one (`/uz/privacy/`); it is counted as text.
+        'brand.privacy_url' => null,
+        'analytics.posthog.host' => $host,
+    ]);
 
-    expect(array_keys($review))->toBe(['ru', 'uz', 'en']);
-
-    foreach ($review as $locale => $keys) {
-        expect($keys)->toContain('bot.privacy.text', 'bot.privacy.llm', 'bot.privacy.llm_none', 'bot.privacy.llm_voice', 'bot.privacy.analytics_eu', 'bot.privacy.analytics', 'bot.privacy.analytics_none');
-
-        foreach ($keys as $key) {
-            expect(BotText::has($key, $locale))->toBeTrue("{$locale} {$key}");
-        }
+    if (in_array('llm', $llm, true)) {
+        config(['ai.default' => 'openai', 'ai.text_model' => 'model-a', 'ai.providers.openai.key' => 'test-key-a', 'brand.llm_vendor' => 'OpenAI GPT']);
     }
-});
+
+    if (in_array('llm_voice', $llm, true)) {
+        config(['ai.default_for_transcription' => 'whisperhost', 'ai.transcription_model' => 'whisper-a', 'ai.providers.whisperhost.key' => 'test-key-w']);
+        Feature::globally()->activate(LlmVoiceQueries::class);
+    }
+
+    if ($ads) {
+        AdFixtures::on();
+    }
+
+    if ($supportBot) {
+        SupportFlow::configure();
+    }
+
+    $full = app(PrivacyText::class)->full($locale);
+    $messages = array_map(fn (HtmlString $message): string => $message->toHtml(), app(PrivacyText::class)->messages($locale));
+    $sentences = ['llm' => ['llm' => 'OpenAI GPT'], 'llm_voice' => ['llm' => 'whisperhost'], 'llm_none' => [], 'analytics_eu' => [], 'analytics' => [], 'analytics_none' => [], 'ads' => [], 'support' => [], 'support_bot' => []];
+    $shown = array_keys(array_filter($sentences, fn (array $params, string $key): bool => str_contains($full, BotText::get('privacy.'.$key, $params, $locale)), ARRAY_FILTER_USE_BOTH));
+
+    expect($shown)->toBe([...$llm, $analytics, ...($ads ? ['ads'] : []), $supportBot ? 'support_bot' : 'support'])
+        ->and(count($messages))->toBeLessThanOrEqual($locale === 'uz' && $ads && count($llm) === 2 ? 3 : 2)
+        ->and(implode("\n\n", $messages))->toBe($full)
+        ->and($full)->toEndWith('https://staging.homi.uz'.['ru' => '', 'uz' => '/uz', 'en' => '/en'][$locale].'/privacy/');
+
+    foreach ($messages as $message) {
+        expect(Html::length($message))->toBeLessThanOrEqual(Html::TEXT_LIMIT);
+    }
+})->with(['ru', 'uz', 'en'])->with([
+    'no language model' => [['llm_none']],
+    'text' => [['llm']],
+    'voice' => [['llm_voice']],
+    'text and voice of two providers' => [['llm', 'llm_voice']],
+])->with([
+    'EU analytics' => ['https://eu.i.posthog.com', 'analytics_eu'],
+    'other analytics' => ['https://us.i.posthog.com', 'analytics'],
+    'no analytics' => ['', 'analytics_none'],
+])->with(['ads off' => [false], 'ads on' => [true]])->with(['ordinary support account' => [false], 'support bot' => [true]]);

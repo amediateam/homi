@@ -37,6 +37,7 @@ afterEach(() => {
 });
 
 const layer = () => screen.getByTestId("overlay");
+const scroller = () => layer().querySelector<HTMLElement>('[data-slot="route-overlay-scroller"]')!;
 
 describe("RouteOverlay (the listing layer)", () => {
   it("is a fixed layer of its own above the shell, marked with its presentation", () => {
@@ -48,8 +49,7 @@ describe("RouteOverlay (the listing layer)", () => {
     expect(layer().getAttribute("data-slot")).toBe("route-overlay");
     expect(layer().getAttribute("data-presentation")).toBe("layer");
     expect(layer().className).toMatch(/(?:^|\s)z-\(--z-overlay\)(?:\s|$)/);
-    expect(layer().className).toMatch(/(?:^|\s)overflow-y-auto(?:\s|$)/);
-    expect(screen.getByText("Listing")).toBeTruthy();
+    expect(scroller().contains(screen.getByText("Listing"))).toBe(true);
 
     rerender(<RouteOverlay data-testid="overlay" presentation="standalone" className="z-100" />);
     expect(layer().getAttribute("data-presentation")).toBe("standalone");
@@ -80,6 +80,30 @@ describe("RouteOverlay (the listing layer)", () => {
     swipeRight(layer(), 150);
     act(() => vi.advanceTimersByTime(SWIPE_BACK_SETTLE_MS));
     expect(state.back).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * KI-67: a transform makes an element the containing block of its fixed children, and one that scrolls carries them
+   * along with its scroll. jsdom has no layout: what the bars do in a browser is `e2e/listing-open.spec.ts`.
+   */
+  it("a swipe moves the layer, which does not scroll, and leaves the scroller inside it untouched (KI-67)", () => {
+    render(<RouteOverlay data-testid="overlay" swipeBack />);
+    expect(layer().className).not.toMatch(/overflow-/);
+    expect(scroller().className).toMatch(/(?:^|\s)overflow-y-auto(?:\s|$)/);
+
+    swipeRight(scroller(), 150);
+
+    expect(layer().style.transform).toBe("translateX(300px)");
+    expect(scroller().getAttribute("style")).toBeNull();
+    // Nothing that would hold the fixed bars or give the scroller a place of its own in the layer's z-order.
+    expect(scroller().className).not.toMatch(/transform|translate|will-change|contain-|isolate|filter|glass|(?:^|\s)z-/);
+  });
+
+  it("content that never scrolls the layer gets a scroller without a scroll", () => {
+    render(<RouteOverlay data-testid="overlay" scrolls={false} />);
+
+    expect(scroller().className).toMatch(/(?:^|\s)overflow-hidden(?:\s|$)/);
+    expect(scroller().className).not.toMatch(/overflow-y-auto/);
   });
 
   it("has no swipe back unless the content turns it on", () => {
@@ -146,6 +170,7 @@ describe("RouteOverlay (the listing layer)", () => {
       render(inIntl(<RouteOverlay data-testid="overlay" onClose={onClose} />));
 
       expect(cross()?.getAttribute("aria-label")).toBe("Закрыть");
+      expect(scroller().contains(cross())).toBe(false);
       act(() => cross()!.click());
 
       expect(onClose.mock.calls).toEqual([["leave"]]);

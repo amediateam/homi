@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# homi-metrics — export HOMI's Redis, queue, Horizon and Laravel-log metrics to
-# node_exporter's textfile collector on the app host.
+# homi-metrics — export HOMI's Redis, queue, Horizon and Laravel-log metrics, and the
+# application's own ones, to node_exporter's textfile collector on the app host.
 #
 #   Reviewed source: infra/production/bin/homi-metrics (this file)
 #   Installed copy:  /usr/local/sbin/homi-metrics (root, 0755)
@@ -11,8 +11,11 @@
 #
 # Read-only towards everything it measures:
 # - redis-cli INFO / LLEN / ZCARD / ZREVRANGEBYSCORE / HGET on the shared instance;
-# - the tail of storage/logs/laravel-*.log.
-# It never reads a .env file. It writes /var/lib/prometheus/node-exporter/homi.prom
+# - the tail of storage/logs/laravel-*.log;
+# - GET /api/internal/metrics of each environment, on this host's loopback, with the bearer
+#   token of a root-only file (TOKEN_DIR). The API must allow 127.0.0.1 (METRICS_ALLOWED_IPS).
+# It never reads a .env file. The application's metrics go to homi_app.prom, each name with the
+# prefix homi_app_ and the label env. It writes /var/lib/prometheus/node-exporter/homi.prom
 # atomically, and the file always carries homi_metrics_last_run_timestamp_seconds,
 # so a stale file is visible.
 
@@ -23,8 +26,10 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 TEXTFILE_DIR=/var/lib/prometheus/node-exporter
 OUT=$TEXTFILE_DIR/homi.prom
+APP_OUT=$TEXTFILE_DIR/homi_app.prom
+TOKEN_DIR=/root/.homi-secrets # metrics-<env>.token (root, 0600): METRICS_TOKEN of that environment
 # The queues of the Horizon supervisors in backend/config/horizon.php.
-QUEUES=(default notifications telegram media ingest)
+QUEUES=(default notifications telegram telegram-support radar media ingest llm)
 HORIZON_PREFIX=homi_horizon: # config('horizon.prefix'), on the default Redis connection
 HORIZON_MASTER_TTL=14        # seconds; MasterSupervisorRepository::names() treats older masters as gone
 ERROR_WINDOW_SECONDS=900
@@ -33,6 +38,7 @@ LOG_TAIL_BYTES=20000000
 declare -A ROOT=([production]=/var/www/homi.uz [staging]=/var/www/staging.homi.uz)
 declare -A REDIS_DB=([production]=3 [staging]=5)
 declare -A PREFIX=([production]=homi-production- [staging]=homi-staging-)
+declare -A API_HOST=([production]=api.homi.uz [staging]=api.staging.homi.uz)
 
 lines=()
 metric() { lines+=("$1"); }
@@ -130,6 +136,65 @@ log_metrics() {
     done
 }
 
+# The answer of one environment. The token is written by a shell builtin into curl's standard input, so it is in no
+# argument list, and an error names the environment only.
+fetch_app_metrics() {
+    local env=$1 host=${API_HOST[$1]} token=
+    IFS= read -r token <"$TOKEN_DIR/metrics-$env.token" || [[ -n $token ]] || return 1
+    printf 'header = "Authorization: Bearer %s"\n' "$token" |
+        curl --config - --silent --fail --max-time 10 --resolve "$host:443:127.0.0.1" "https://$host/api/internal/metrics"
+}
+
+# Both environments in one file, because a metric may be described only once: every name gets the prefix homi_app_,
+# every sample the label env. The series _bucket, _sum and _count of a histogram stay under its one description. A line
+# of another shape is dropped, since one bad line spoils the whole file.
+app_metrics() {
+    local env body all= tmp
+    metric '# HELP homi_app_metrics_up 1 if GET /api/internal/metrics of the environment answered 200.'
+    metric '# TYPE homi_app_metrics_up gauge'
+    for env in production staging; do
+        [[ -r $TOKEN_DIR/metrics-$env.token ]] || continue # not set up yet
+        if body=$(fetch_app_metrics "$env"); then
+            metric "homi_app_metrics_up{env=\"$env\"} 1"
+            all+=$(sed "s/^/$env /" <<<"$body")$'\n'
+        else
+            metric "homi_app_metrics_up{env=\"$env\"} 0"
+            echo "homi-metrics: /api/internal/metrics of $env did not answer 200" >&2
+        fi
+    done
+    tmp=$(mktemp "$TEXTFILE_DIR/.homi_app.XXXXXX")
+    awk '
+        { env = $1; line = substr($0, length($1) + 2) }
+        line ~ /^# HELP [a-z][a-z0-9_]* / {
+            name = $4
+            if (!(name in help)) help[name] = substr(line, length("# HELP ") + length(name) + 2)
+            next
+        }
+        line ~ /^# TYPE [a-z][a-z0-9_]* (counter|gauge|histogram)$/ { type[$4] = $5; next }
+        line ~ /^[a-z][a-z0-9_]*([{][^{}]*[}])? -?[0-9][0-9.eE+-]*$/ {
+            match(line, /^[a-z][a-z0-9_]*/)
+            name = substr(line, 1, RLENGTH)
+            rest = substr(line, RLENGTH + 1)
+            label = "env=\"" env "\""
+            rest = substr(rest, 1, 1) == "{" ? "{" label "," substr(rest, 2) : "{" label "}" rest
+            family = name
+            sub(/_(bucket|sum|count)$/, "", family)
+            if (!(family in type) || type[family] != "histogram") family = name
+            if (!(family in rows)) order[++n] = family
+            rows[family] = rows[family] "homi_app_" name rest "\n"
+        }
+        END {
+            for (i = 1; i <= n; i++) {
+                name = order[i]
+                if (name in help) print "# HELP homi_app_" name " " help[name]
+                if (name in type) print "# TYPE homi_app_" name " " type[name]
+                printf "%s", rows[name]
+            }
+        }' <<<"$all" >"$tmp"
+    chmod 0644 "$tmp"
+    mv -f -- "$tmp" "$APP_OUT"
+}
+
 main() {
     local tmp
     [[ -d $TEXTFILE_DIR ]] || {
@@ -140,6 +205,7 @@ main() {
         queue_metrics
     fi
     log_metrics
+    app_metrics
     metric '# HELP homi_metrics_last_run_timestamp_seconds Unix time homi-metrics last wrote this file.'
     metric '# TYPE homi_metrics_last_run_timestamp_seconds gauge'
     sample homi_metrics_last_run_timestamp_seconds "$(date +%s)"

@@ -14,9 +14,9 @@ migration lands.
 
 ## HOMI context (verified 2026-11-08)
 
-- PostgreSQL 18 locally and in CI (`postgres:18` service); staging/production DB host is separate from
-  the web host. PostGIS is **not installed yet** — enabling the extension is an infrastructure change the
-  developer approves. Tests run on in-memory SQLite (`phpunit.xml`): PostgreSQL-only features need a
+- PostgreSQL 19 on the servers and in CI (`postgis/postgis:19-3.7`), 18 locally; the staging/production DB host is
+  separate from the web host. PostGIS 3.7 is in both server databases since 2026-12-24.
+  Tests run on in-memory SQLite (`phpunit.xml`): PostgreSQL-only features need a
   PG-backed suite or `markTestSkipped` guards.
 - Existing tables (Phase 3 WIP): `media_files`, `telegram_updates`, `sources`, `source_listings`,
   `intake_requests`, `intake_events`. Canonical `listings`, `districts` and matching tables are not

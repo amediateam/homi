@@ -1,7 +1,9 @@
 "use client";
 
+import { isLocale } from "@homi/config";
 import { findCity } from "@homi/search";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useLocale } from "next-intl";
 import { useEffect, useRef } from "react";
 
 import { gateState } from "@/features/gates/gateState";
@@ -12,12 +14,14 @@ import { fetchRadarList } from "@/features/radars/useRadars";
 import { track } from "@/lib/analytics/events";
 import { consumeLaunch, launchForRedirect, launchGate, launchPending, launchTarget, trackLaunchTarget, useLaunchGate } from "@/lib/deeplinks/launch";
 import { ownerLaunchFrom } from "@/lib/deeplinks/parse";
-import { normaliseAddress } from "@/lib/navigation/history";
+import { depth, normaliseAddress } from "@/lib/navigation/history";
 import { nav } from "@/lib/navigation/nav";
 import { matchRoute, routes } from "@/lib/navigation/routes";
 import { useReference } from "@/lib/reference/useReference";
 import { useSession } from "@/lib/session/SessionProvider";
 import { lastSearchHref } from "@/lib/ui/shellState";
+
+import { isLayerAddress } from "./shellVariant";
 
 const LAUNCH_PARAMS = ["listing", "news", "owner", "radar", "from"];
 
@@ -59,9 +63,13 @@ function cleanedLaunchAddress(url: URL): string | null {
  * no listing, a radar launch can replace the address with the matching radar's feed after the pickers. A lookup without
  * a match falls through to the owner or news target. Launch parameters leave the address by a replace.
  * Each push waits for the preceding address to appear because two history changes in one tick collapse into one.
+ * All of it waits until the page has the saved language: a layer pushed while `LocaleGuard` moves the page would keep
+ * the address of the old locale (`isLayerAddress`). A layer the user opened meanwhile stays in the old language, so
+ * nothing is waited for there.
  */
 export function LaunchRedirector(): null {
   const { status, me } = useSession();
+  const locale = useLocale();
   const gateVersion = useLaunchGate();
   const { loaded, settled, ownerEnabled, cities } = useReference();
   const radarsEnabled = useRadarsEnabled();
@@ -72,6 +80,11 @@ export function LaunchRedirector(): null {
 
   useEffect(() => {
     if (status !== "ready" || !launchGate()) {
+      return;
+    }
+    const saved = me?.locale ?? "";
+    const moves = isLocale(saved) && saved !== locale;
+    if (moves && !(depth() > 0 && isLayerAddress(normaliseAddress(pathname)))) {
       return;
     }
     const launch = launchForRedirect();
@@ -154,7 +167,7 @@ export function LaunchRedirector(): null {
       return;
     }
     openLaunchTarget();
-  }, [status, gateVersion, loaded, settled, ownerEnabled, radarsEnabled, me, cities]);
+  }, [status, gateVersion, loaded, settled, ownerEnabled, radarsEnabled, me, cities, locale, pathname]);
 
   useEffect(() => {
     const next = pending.current[0];

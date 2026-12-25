@@ -87,7 +87,7 @@ beforeEach(() => {
   state.confirm.mockResolvedValue(true);
   state.reads = 0;
   state.search = "";
-  state.list = listOf([item(1, "draft"), item(3, "active", {}, pendingStats), item(5, "paused"), item(8, "rented"), item(9, "rejected"), item(6, "paused", { held: true, hold_reason: "votes_agent" }), item(7, "active", { withdrawn: true })], { can_add: false, past: 3 });
+  state.list = listOf([item(1, "draft"), item(3, "active", {}, pendingStats), item(5, "paused"), item(8, "rented"), item(9, "rejected"), item(6, "paused", { held: true, hold_reason: "on_hold" }), item(7, "active", { withdrawn: true })], { can_add: false, past: 3 });
   resetResources();
   fake = fakeTelegram({ version: "8.0" });
 });
@@ -135,6 +135,26 @@ describe("«Мои объявления» (WP-82, SCR-057)", () => {
     expect(card(4)?.querySelector("[data-owner-note]")?.textContent).toContain("с кодом 4821");
     expect(card(4)?.querySelector("[data-action]")).toBeNull();
     expect(card(4)?.children).toHaveLength(1);
+  });
+
+  it("a refused listing says so in place of the hold and offers the support alone (WP-95)", async () => {
+    state.list = listOf([item(4, "paused", { held: true, refused: true, published_at: null })]);
+    await mount();
+    expect(card(4)?.querySelector("[data-owner-status]")?.getAttribute("data-owner-status")).toBe("refused");
+    expect(card(4)?.querySelector("[data-owner-status]")?.textContent).toBe("Не опубликовано");
+    expect(card(4)?.querySelector("[data-owner-note]")?.textContent).toMatch(/^Объявление не прошло проверку/);
+    expect([...card(4)!.querySelectorAll("[data-action]")].map((node) => node.getAttribute("data-action"))).toEqual(["support"]);
+  });
+
+  it("a change the bot asked about in the chat keeps the card and says where to answer (WP-95, LB-APP-105)", async () => {
+    state.setStatus.mockResolvedValueOnce({ ok: false, error: "conflict", status: 409, code: "owner_answer_in_bot", method: "PUT", path: "p" } as never);
+    await mount();
+    await act(async () => fireEvent.click(action(3, "rented")!));
+
+    expect(state.setStatus).toHaveBeenCalledWith({ id: id(3), status: "rented" });
+    expect(state.toast.mock.calls).toEqual([[{ key: "own.feeInBot" }]]);
+    expect(card(3)?.querySelector("[data-owner-status]")?.getAttribute("data-owner-status")).toBe("active");
+    expect(action(3, "rented")?.disabled).toBe(false);
   });
 
   it("a tap on a draft opens the form, on a published listing its page; a tap on a button is not a tap on the card", async () => {

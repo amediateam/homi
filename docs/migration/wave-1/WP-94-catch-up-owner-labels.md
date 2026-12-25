@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B (the Mini App) |
-| Status | WAITING (#269; production track: the deploy, then the pass inside Telegram; product owner: the words of `owner.selfSource`) |
+| Status | WAITING (#269; production track: the deploy, then the pass inside Telegram; product owner: the Uzbek words of `owner.selfSource`, the Russian ones are accepted, DEC-149) |
 | Depends on | intake `index-BQ21TiYL` ([baseline.md](baseline.md#built-code-behind-the-pin), rows 78–83), WP-26, WP-80, WP-81, WP-82, WP-83, WP-93 |
 | Size | about 1000 changed lines with tests, M |
 | Behaviour reference | `03` SCR-007, SCR-013, SCR-018, SCR-042, SCR-050, SCR-056, SCR-057, SCR-059, SCR-062, SCR-064, BR-APP-026, BR-APP-100 … BR-APP-103, BR-APP-137 … BR-APP-139, LB-APP-101 and LB-APP-102; `05` TMA-012, TMA-028, TMA-046; `08` API-003, API-004, API-008, API-034, API-037, API-039, API-045; `02` BR-API-108, BR-API-111, BR-API-189, BR-API-201, Q-API-095, Q-API-096; `24` Q-SYS-010; WP-33's eighteen r54 scenarios |
@@ -91,7 +91,8 @@ Review before publication:
 - **L10 — Status and actions.** The status «На проверке» comes after `withdrawn` and before the others; a listing in
   review has no actions on its card or panel, whatever its `status` (legacy keeps the actions for `active` without
   `held`: not taken over, LB-APP-102), and counts as locked. The panel's note is `own.reviewNote` with the code;
-  without a code `own.reviewText` (legacy leaves a gap in the sentence: not taken over, LB-APP-101).
+  without a code `own.reviewText` (legacy leaves a gap in the sentence: not taken over, LB-APP-101). *Since the intake
+  of `index-cC-e-lty.js` it is `own.reviewGot`, on the done step too: L6 of [WP-95](WP-95-catch-up-owner-refusal.md).*
 
 News launch:
 
@@ -345,7 +346,8 @@ In cookie and header modes, against the API on stubs, with `launchApp` and `stub
   brand: fixed in `ListingDetailsTranslator::ownerLabel()`. `waitingRequests` (`features/owner/status.ts`) counts no
   requests on a listing in review, and a done step whose review has ended shows the celebration only for a published
   listing (HOMI's server never sends a review). Open, for the bot's owner: `ListingCardKeyboard::agentShown` reads
-  `owner_verified` only, so a listing read from legacy with `owner_self` alone keeps the button «Это риелтор».
+  `owner_verified` only, so a listing read from legacy with `owner_self` alone would keep the button «Это риелтор». It has
+  no effect while `bot.dev010` is off (today): the button then stands on every card.
 - **News launch.** `Launch.owner.from` (`greeting` | `news`) replaces WP-93's boolean.
 - **Backend.** `owner_self` through `ListingSummary`, the two listing drivers and the realtor overlay; `review` and
   `review_code` on both owner answers, `false` and `null` from HOMI's own service; the scenarios `review` and
@@ -355,5 +357,6 @@ In cookie and header modes, against the API on stubs, with `launchApp` and `stub
   contact, form and map specs: 55 passed. One map scenario, "2.5 s on the list warms the map up",
   failed there because the worktree had no `backend/.env` (KI-82, fixed since) and passes in CI.
 - **Left to people.** The uz and en words of `owner.selfSource` and `owner.info.selfSourceText`, and the ru ones, are the
-  package's own: the product owner approves them. The privacy page still speaks of the mark of a verified owner
-  («отметки проверенного хозяина», WP-70).
+  package's own: the Russian ones are accepted, the Uzbek ones are read before the launch, the English after it (DEC-149).
+  The privacy page speaks of the mark of a verified owner («отметки проверенного хозяина»): the mark still exists for a
+  confirmed number, and the text is approved (DEC-141).

@@ -15,6 +15,7 @@ use App\Models\VoteDecision;
 use App\Services\Listings\ListingNumber;
 use App\Services\Listings\ListingPointer;
 use App\Services\Listings\ListingRefs;
+use App\Services\Telegram\Metrics\BotMetrics;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
@@ -35,7 +36,8 @@ use InvalidArgumentException;
  *   one weight per user, his heaviest vote, however many of the author's listings he reported — marks
  *   `author_marks.realtor_marked_at`; on a native number `fraud` per listing number crosses for the operators (WP-84
  *   holds the owner listing; here it is the audit row alone, and the subject's latest `vote_decisions` row says
- *   whether it is crossed). `wrong_data` and `fraud` on a legacy number count for nothing.
+ *   whether it is crossed). `wrong_data` and `fraud` on a legacy number count for nothing: an
+ *   operator reads them with `reports:list`, and every new `fraud` vote is counted in `fraud_reports_total`.
  *
  * Every crossing writes one `vote_decisions` row with its inputs, `marked` or `unmarked`. The recount is serialised
  * per subject: inside the transaction it first inserts the subject's mark row without a time (`insertOrIgnore`) and
@@ -63,13 +65,14 @@ final readonly class VoteService
     private const int MAX_WEIGHT = 9999;
 
     /** The outcome of a decision an operator took: the votes up to it are judged. */
-    private const string RELEASED = 'released';
+    public const string RELEASED = 'released';
 
     public function __construct(
         private HiddenService $hidden,
         private ListingResolver $resolver,
         private ListingRefs $refs,
         private VoteDetectors $detectors,
+        private BotMetrics $metrics,
     ) {}
 
     /**
@@ -84,7 +87,9 @@ final readonly class VoteService
             throw new InvalidArgumentException('A report detail goes only with wrong_data.');
         }
 
-        $author = $this->authorOf($pointer->number);
+        // Only an `agent` vote counts per author. The key of a phone author outlives his erasure in this row, so no other
+        // reason stores it: the privacy texts name the realtor marks and the blocks alone.
+        $author = $reason === ReportReason::Agent ? $this->authorOf($pointer->number) : null;
         $subject = $this->subjectOf($pointer->number, $reason, $author);
         $detecting = $subject !== null && $this->detecting($reason);
         $hiding = match ($reason) {
@@ -93,13 +98,17 @@ final readonly class VoteService
             default => null,
         };
 
-        [$before, $after, $voters, $cents, $changed] = DB::transaction(function () use ($user, $pointer, $reason, $detail, $author, $hiding, $subject, $detecting): array {
+        [$before, $after, $voters, $cents, $cast, $hidden] = DB::transaction(function () use ($user, $pointer, $reason, $detail, $author, $hiding, $subject, $detecting): array {
             $cast = $this->cast($user, $pointer, $reason, $detail, $author);
             $hidden = $hiding !== null && $this->hidden->record($user, $pointer, $hiding);
             $counts = $subject !== null ? $this->recount($subject, $detecting, mark: true) : [false, false, 0, 0];
 
-            return [...$counts, $cast || $hidden];
+            return [...$counts, $cast, $hidden];
         });
+
+        if ($cast && $reason === ReportReason::Fraud) {
+            $this->metrics->increment('fraud_reports_total');
+        }
 
         $this->afterCommit($pointer, $subject, $before, $after);
 
@@ -110,7 +119,7 @@ final readonly class VoteService
         $agentMarked = $subject !== null && $subject->isAuthor() && $detecting
             && ($after && (! $before || self::alreadyMarkedCounts()));
 
-        return new ReportOutcome($hiding !== null, $agentMarked, $changed);
+        return new ReportOutcome($hiding !== null, $agentMarked, $cast || $hidden);
     }
 
     /**
@@ -226,23 +235,32 @@ final readonly class VoteService
 
     /**
      * An operator gave a held native listing back to the feed (`OwnerModeration::release()`): the crossings of its
-     * number, `rented` and `fraud`, are settled inside the caller's transaction, each with a `released` decision. The
-     * mark goes, so the listing is in the feed again, and the votes he judged count no more (`tally()`), so the next
-     * vote does not bring the mark back and new voters can hold the listing again. The author's realtor mark is not
-     * touched: it covers every listing with the number, the legacy ones too.
+     * number, `rented` and `fraud`, and the realtor mark of its author (DEC-135) are settled inside the caller's
+     * transaction, each with a `released` decision. The marks go, so the listing is in the feed again and its owner is
+     * no realtor any more, on every listing with the number, the legacy ones too. The votes the operator judged count no
+     * more (`tally()`), so the next vote does not bring a mark back, and new voters can cross again. The author is
+     * locked before the listing, in the order of `forgetVoter()`.
      */
-    public function settleListing(int $number): void
+    public function settleListing(int $number, ?string $authorKey): void
     {
-        foreach ([ReportReason::Rented, ReportReason::Fraud] as $reason) {
-            $subject = VoteSubject::listing($number, $reason);
+        $subjects = [
+            ...($authorKey === null ? [] : [VoteSubject::author($authorKey)]),
+            VoteSubject::listing($number, ReportReason::Rented),
+            VoteSubject::listing($number, ReportReason::Fraud),
+        ];
 
+        foreach ($subjects as $subject) {
             if (! $this->lockAndRead($subject)) {
                 continue;
             }
 
             [$voters, $cents] = $this->tally($subject);
             $this->write($subject, false);
-            $this->decide($subject, $voters, $cents, $this->thresholdCents($reason), self::RELEASED);
+            $this->decide($subject, $voters, $cents, $this->thresholdCents($subject->reason), self::RELEASED);
+
+            if ($subject->isAuthor()) {
+                DB::afterCommit(fn () => Cache::forget(EloquentOverlayData::REALTOR_KEYS));
+            }
         }
     }
 
@@ -272,9 +290,9 @@ final readonly class VoteService
     }
 
     /**
-     * The vote row, or the first one again: a repeat after a withdrawal counts it anew, and a repeat of a vote stored
-     * without an author key — cast before `listing_refs` filed the author — takes the key filed now, so it counts for
-     * that author; a stored key is never overwritten.
+     * The vote row, or the first one again: a repeat after a withdrawal counts it anew, and a repeat of an `agent` vote
+     * stored without an author key — cast before `listing_refs` filed the author — takes the key filed now, so it
+     * counts for that author; a stored key is never overwritten.
      */
     private function cast(User $user, ListingPointer $pointer, ReportReason $reason, ?ReportDetail $detail, ?string $author): bool
     {
@@ -405,7 +423,7 @@ final readonly class VoteService
 
     /**
      * The live votes of the subject: how many distinct users, and the sum of their weights in hundredths — per author
-     * key one weight per user, his heaviest. The votes an operator judged when he released the listing do not count.
+     * key one weight per user, his heaviest. The votes an operator judged when he released a listing do not count.
      *
      * @return array{0: int, 1: int}
      */
@@ -413,7 +431,7 @@ final readonly class VoteService
     {
         $query = ListingVote::query()->where('reason', $subject->reason->value)->whereNull('withdrawn_at');
         $query = $subject->isAuthor() ? $query->where('author_key', $subject->authorKey) : $query->where('listing_number', $subject->number);
-        $released = $subject->isAuthor() ? null : self::decisionsOf($subject)->where('outcome', self::RELEASED)->max('created_at');
+        $released = self::decisionsOf($subject)->where('outcome', self::RELEASED)->max('created_at');
 
         if ($released !== null) {
             $query->where('created_at', '>', $released);

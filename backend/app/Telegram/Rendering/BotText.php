@@ -13,7 +13,7 @@ use Illuminate\Support\HtmlString;
  *
  * - the catalogue line is escaped, and so is every parameter unless it is an `HtmlString` (`Html::raw()`, `Html::bold()`
  *   …); numbers are passed as text, formatted by the caller with `BotFormat`;
- * - `:brand`, `:bot`, `:support` and `:site` are filled from the brand layer on every call; a parameter of the same name
+ * - `:brand`, `:bot`, `:support`, `:site` and `:operator` are filled from the brand layer on every call; a parameter of the same name
  *   is ignored;
  * - `choice()` picks the plural form of the language (three in `ru`, one in `uz`, two in `en`) and fills `:count` with
  *   the grouped number;
@@ -23,7 +23,7 @@ use Illuminate\Support\HtmlString;
 final class BotText
 {
     /** The brand placeholders and the `Brand` method that fills each. */
-    private const array BRAND = ['brand' => 'name', 'bot' => 'bot', 'support' => 'support', 'site' => 'site'];
+    private const array BRAND = ['brand' => 'name', 'bot' => 'bot', 'support' => 'support', 'site' => 'site', 'operator' => 'operator'];
 
     /** @var array<string, true> the keys reported missing in this process */
     private static array $warned = [];

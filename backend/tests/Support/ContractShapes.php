@@ -41,6 +41,7 @@ final class ContractShapes
             'limits' => ['radars' => 'int', 'owner_listings' => 'int', 'owner_photos' => 'int', 'requests' => ['day' => 'int', 'week' => 'int', 'pause_minutes' => 'int']],
             'radars_enabled' => 'bool',
             'owner_enabled' => 'bool',
+            'rich_cards_enabled' => 'bool',
             'meta_ads' => 'bool',
             'rates' => ['usd_uzs' => 'float|int'],
             'map' => ['tiles_url' => 'null'],
@@ -197,7 +198,7 @@ final class ContractShapes
     /** The owner listing object (WP-80): the show answer and the owner's writes. */
     public const array OWNER_LISTING = [
         'id' => 'string', 'number' => 'int', 'status' => 'string', 'withdrawn' => 'bool', 'held' => 'bool', 'hold_reason' => 'string',
-        'review' => 'bool', 'review_code' => 'string', 'published_at' => 'string', 'photos' => ['*' => ['id' => 'string', 'url' => 'string']], 'form' => self::OWNER_FORM,
+        'review' => 'bool', 'review_code' => 'string', 'refused' => 'bool', 'published_at' => 'string', 'photos' => ['*' => ['id' => 'string', 'url' => 'string']], 'form' => self::OWNER_FORM,
         'stats' => [
             'pending' => 'int', 'requests' => 'int', 'given' => 'int', 'sent' => 'int', 'opened' => 'int', 'favorites' => 'int',
             'days_listed' => 'int', 'daily' => ['*' => 'int'], 'price_delta' => 'float|int', 'price_tone' => 'string',

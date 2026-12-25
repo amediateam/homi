@@ -63,7 +63,7 @@ use Throwable;
  * warning of ids only and dispatches the job again 5 s later — no failed job.
  *
  * While `radar.matching_enabled` is off (the one switch that stops the radars, their delivery included) or
- * `NullRadarSender` is bound (until WP-57) it returns before reading anything, so nothing is claimed and the items wait
+ * `NullRadarSender` is bound (tests only) it returns before reading anything, so nothing is claimed and the items wait
  * untouched. It carries the internal user id, not the model, and stops when the user is gone (an erased user leaves no
  * job that recreates rows, `15` §3.6 row 9). Queue `notifications`: outbound sends must not wait behind incoming
  * updates on `telegram`. Unique per user only until it is processed (`ShouldBeUniqueUntilProcessing`): with plain

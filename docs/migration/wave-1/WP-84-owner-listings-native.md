@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | C |
-| Status | TODO |
+| Status | WAITING (merged in #156 and #158 on 2026-12-04; what remains is in the queue) |
 | Depends on | WP-40, WP-42, WP-44, WP-46, WP-47; WP-90 (its exported price table, DEC-119, DEC-120; *added by the intake of `index-BWBs2Kjq.js`*) |
 | Size | about 3 600 changed lines with tests, L — above the guide: two PRs, part A = tables, drafts, form, photos, boundaries and the place lookup, the shown point; part B = the phone window and number, publish and checks, statuses, limits, the operators' commands, the waitlist, the harvester and the demand method, erasure entries, the switch |
 | Behaviour reference | `02` §12a (BR-API-159 … BR-API-178, BR-API-182), LB-API-056; `08` API-037 … API-046, API-050 … API-053; `03` LB-APP-054, LB-APP-061, LB-APP-063; `07` §2.5 (BR-API-057, BR-API-059, BR-API-060); `16` SEC-036, SEC-037, SEC-040, SEC-REQ-051, SEC-REQ-052, SEC-REQ-045 |
@@ -460,7 +460,8 @@ cards for every reason except `paused` (WP-89, "Sent cards of a native listing t
 - A release settles the votes on the listing (*added by WP-70's review, 2026-12-24*): `OwnerModeration::release()` calls
   `VoteService::settleListing()`, which takes the mark «сдано» off and writes a `vote_decisions` row `released` for each
   of `rented` and `fraud` that had crossed. Votes older than that row count no more, so the listing is in the feed again
-  and new voters can hold it again. The realtor mark of the number stays (KI-84).
+  and new voters can hold it again. The realtor mark of the owner's number goes the same way, for every listing with the
+  number (DEC-135).
 
 ### Waitlist and `GET /me` (part B)
 
@@ -498,7 +499,7 @@ cards for every reason except `paused` (WP-89, "Sent cards of a native listing t
   BR-API-060's per-m² comparison does not apply to the flats of the cabinet's rooms 1 … 5 by rooms). WP-86's
   presenter uses the same class for `market`, `comparison` and the `deal` sort.
 - Usual price of `GET /owner/demand`: `usual_low_usd` = median × 0.9, `usual_high_usd` = median × 1.1, rounded to
-  whole USD (BR-API-059); both `null` without a median.
+  whole USD (BR-API-059); both `null` without a median, and for a room ("Closeout").
 - `count` of `GET /owner/demand`: the active radars (WP-45) whose filter set (`radar_filter_sets` of WP-46) matches
   the flat by `DemandMatcher::matches(SearchFilters, OwnerListingForm, GeoPoint $shown)`, the in-memory rule that
   WP-86's `NativeListingFilter` must agree with (WP-86 runs one table against both); `0` while
@@ -976,7 +977,7 @@ unaffected). The requests are WP-85's. Points decided in the code (rule 6):
 
 1. **Five migrations, and PostGIS before them**: the migrations run on the next deploy whatever the switch says, and
    the `geography`/`geometry` columns fail without PostGIS, so PostGIS 3.7 must exist in the database before that
-   deploy (staging has it since DEC-09; `homi_db` needs its own go). `2026_12_03_231834_enable_postgis_extension`
+   deploy (done: both databases have it on 2026-12-24). `2026_12_03_231834_enable_postgis_extension`
    (`CREATE EXTENSION IF NOT EXISTS postgis`) needs a role that may create the extension, or the extension created
    beforehand; `…231835_create_owner_listings_table` (with the sequence
    `owner_listing_numbers` from 10 000 000), `…231837_create_owner_listing_photos_table`,
@@ -984,8 +985,9 @@ unaffected). The requests are WP-85's. Points decided in the code (rule 6):
 2. **`SHOWN_POINT_SECRET`** per environment (`docs/infrastructure/environments.md`), before the cabinet stores a point.
 3. **Boundaries**: `php artisan geo:load-boundaries <file> --source=… --licence=… --attribution=…` once per environment
    from the boundaries dataset of DEC-79 (a GeoJSON FeatureCollection with `kind` `country` / `city` / `district`,
-   `code`, `city_code` for a district; codes must be those of `GET /reference`). The repository holds only the
-   synthetic test file. Without boundaries every point is refused and one error line an hour is logged.
+   `code`, `city_code` for a district; codes must be those of `GET /reference`). The file and the exact
+   command: `docs/infrastructure/geo-boundaries.md`. Without boundaries every point is refused and one error line an
+   hour is logged.
 4. **CDN and CSP**: the public bucket serves `owner/<token>/<n>.jpg` and `.s.jpg` under the existing rule for "any
    other key"; the Mini App's `img-src` must allow the host of the private disk's temporary addresses (WP-81's
    staging check).
@@ -994,7 +996,7 @@ unaffected). The requests are WP-85's. Points decided in the code (rule 6):
 6. **Memory**: GD decodes an accepted image of up to `media.max_pixels` (40 MP) into about 160 MB, and the re-encode
    can double that. The PHP-FPM pool of the API host and the `media` workers need a `memory_limit` of at least 512 MB,
    or `media.max_pixels` comes down (about 24 MP) in a shared-file PR; otherwise such an upload is a fatal error, not
-   a clean `422`.
+   a clean `422`. The PHP 8.6 pools of `infra/` set 512M for both environments; they are not installed on the servers yet.
 
 ### Part B — production track (item 1 with the deploy that carries part B; the rest before `OWNER_CABINET_ENABLED`)
 
@@ -1007,7 +1009,8 @@ unaffected). The requests are WP-85's. Points decided in the code (rule 6):
 3. **`ERASURE_SUBJECT_KEY`** must be set (WP-47) before the cabinet opens: without it `owner:purge` refuses and an
    owner's draft delete answers `503`.
 4. **Scheduler**: `owner:remind-holds` hourly, `owner:purge` daily at 04:45 and `owner:reprice` daily at 05:00
-   (Asia/Tashkent), all on one server; the scheduler already runs every minute (WP-46).
+   (Asia/Tashkent), all on one server. The scheduler does not run yet: its units are installed on the servers and not
+   enabled.
 5. **Restore procedure**: `privacy:replay-erasures --since=<the dump's time>` now also deletes and purges the owner
    listings of the ledger; it still exits non-zero on an entry it cannot replay.
 6. **Queue**: `HarvestMedian` runs on `default`; no new supervisor.
@@ -1015,3 +1018,36 @@ unaffected). The requests are WP-85's. Points decided in the code (rule 6):
    slow and failed statements off (`log_parameter_max_length = 0`, `log_parameter_max_length_on_error = 0`), or the
    confirmation's `UPDATE` of `owner_listings` writes the owner's number into the server log.
 8. **`OWNER_CABINET_ALLOWED_IDS`** (part A) is now read fail-closed: a set value without a valid id refuses everybody.
+
+## Closeout (2026-12-24)
+
+Decided by the lead on the developer's word; where it differs from the text above, this section counts. Merged
+with its tests in #285 on 2026-12-25, after a green CI; no server has it.
+
+- **One neutral hold reason.** The owner API answers `hold_reason: on_hold` (`App\Enums\OwnerHoldNotice`) for every held
+  listing. The five reasons (`App\Enums\OwnerHoldReason`) stay in `owner_listings.hold_reason`, the action log and the
+  operators' notices.
+- **A block holds the listings.** `access:block` calls `OwnerModeration::holdAccount()`: under a lock on the account every
+  counted listing not held yet goes on hold (`moderator`) through `hold()`, with its event and its action-log row, and
+  the open phone windows close. The block is committed first, so it stands when a hold fails; a second run holds what is
+  left. `OwnerPublisher` asks for the block again after it locked the account, so a publish in flight cannot slip past.
+  `access:unblock` publishes nothing and prints the numbers that stay on hold. `owner:release` of a held listing is
+  refused while its owner is blocked, whatever it was held for; it locks the account before the listing, so it cannot
+  pass a block. A rejected listing still returns to a draft, which publishes nothing.
+- **`owner:restore {listing} --reason= --by=`** (WP-89, R30) takes back a mistaken `owner:withdraw` and asks before it
+  acts (without a terminal the answer is no). It clears the withdrawal and the takedown mark, writes the public copies
+  again and a `restore` row; a listing that was on hold stays on hold, a paused one paused. Refused: content purged,
+  owner blocked, number on the deny list, listing not withdrawn, and a number that `delivery:withdraw` took down as well,
+  before or after: both write the one mark `listing_marks.taken_down_at`, so the command asks the audit
+  (`operator_actions`). The two-listing limit is not asked. Bot messages edited at the withdrawal stay edited.
+- **A room has no market verdict** in the owner's statistics (`price_delta`, `tone` are `null`), see WP-86, and no usual
+  price: `GET /owner/demand` answers `usual_low_usd` and `usual_high_usd` `null` for `room=1`, on the stub too, and the
+  form shows no «≈ обычная цена» line. Both fields were nullable already.
+- **Closed on 2026-12-25:** a `delivery:withdraw` of an owner listing had no way back, because its own `--restore` refuses
+  native numbers and `owner:restore` refuses the number. The command now refuses such a number and names `owner:hold` and
+  `owner:withdraw`, which have one.
+- **For the operator, since 2026-12-25:** `owner:deny-phone` says how many listings it withdraws and asks first (`--force`:
+  it does not); `owner:allow-phone` is its way back; `owner:holds` lists the listings on hold and `owner:show {listing}` shows
+  one of them.
+- **A published listing keeps its city and its rooms** (2026-12-25): a save that empties one of them is refused with `422`, by the
+  same exception to DEC-80 as an implausible price (DEC-119); a draft may lose both.

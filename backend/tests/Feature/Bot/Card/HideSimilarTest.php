@@ -76,13 +76,13 @@ function hideRules(): array
     return RadarHideRule::query()->orderBy('id')->get()->map(static fn (RadarHideRule $rule): array => [$rule->radar_id, $rule->kind->value, $rule->target])->all();
 }
 
-it('answers «Что скрыть?» and turns the pressed copy\'s keyboard into the submenu, without the realtor row by default', function (): void {
+it('answers «Что скрыть?» and turns the pressed copy\'s keyboard into the submenu, with the realtor row by default', function (): void {
     pressHide($this->factory, 'hs');
 
     expect($this->api->methods())->toBe(['answerCallbackQuery', 'editMessageReplyMarkup'])
         ->and($this->api->calls()[0][1]['text'])->toBe(BotText::plain('card.hide.prompt'))
         ->and($this->api->calls()[1][1]['message_id'])->toBe(300)
-        ->and(hideLabels($this->api->calls()[1][1]))->toBe([['📢 Канал @stub_channel_a'], ['📍 Район Юнусабад'], ['✖️ Отмена']]);
+        ->and(hideLabels($this->api->calls()[1][1]))->toBe([['📢 Канал @stub_channel_a'], ['📍 Район Юнусабад'], ['👤 Этого риелтора'], ['✖️ Отмена']]);
 });
 
 it('shows the realtor row only for a phone author while author rules are on', function (bool $rules, ?string $kind, bool $shown): void {
@@ -282,6 +282,7 @@ it('treats a forged radar key as an outdated button', function (): void {
 });
 
 it('answers a rule button the card no longer offers with the outdated alert and the card keyboard back', function (): void {
+    config(['radar.author_hide_rules' => false]);
     radarOf($this->user);
 
     pressHide($this->factory, 'ha');

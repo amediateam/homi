@@ -14,6 +14,7 @@ use App\Services\Owner\OwnerPhone;
 use App\Services\Sources\Data\GeoPoint;
 use Carbon\CarbonImmutable;
 use Database\Factories\OwnerListingFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -166,6 +167,38 @@ class OwnerListing extends Model
     public function listed(): bool
     {
         return $this->status === OwnerListingStatus::Active && $this->held_at === null && $this->withdrawn_at === null;
+    }
+
+    /**
+     * Whether a stranger may learn that its number exists: published once and neither held, withdrawn nor purged. Any
+     * other listing answers everybody but its owner exactly as an unknown number does (`404 not_found`), because the
+     * numbers are sequential. `whereKnown()` is the same rule as a query.
+     */
+    public function known(): bool
+    {
+        return $this->number !== null && $this->published_at !== null && $this->held_at === null && $this->withdrawn_at === null
+            && $this->purged_at === null && in_array($this->status->value, [...self::COUNTED, ...self::GONE], true);
+    }
+
+    /**
+     * Only the listings that are `known()`, in SQL.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWhereKnown(Builder $query): void
+    {
+        $query->whereNotNull('number')->whereNotNull('published_at')->whereNull('held_at')->whereNull('withdrawn_at')
+            ->whereNull('purged_at')->whereIn('status', [...self::COUNTED, ...self::GONE]);
+    }
+
+    /**
+     * Only the listings on hold that wait for an operator: neither withdrawn nor let or removed since.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeWhereOnHold(Builder $query): void
+    {
+        $query->whereNotNull('held_at')->whereNull('withdrawn_at')->whereIn('status', self::COUNTED);
     }
 
     /** Whether its public photo copies may exist: in the feed, or paused by its owner (WP-84, "Photos"). */

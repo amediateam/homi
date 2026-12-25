@@ -6071,7 +6071,7 @@
             },
             "delete": {
                 "operationId": "v1.listings.reports.destroy",
-                "summary": "`DELETE /listings/{number}/reports`: withdraws the caller's `rented` report on the listing and nothing else.\nIdempotent: `204` also when there is nothing to withdraw; the listing must exist (`404`)",
+                "summary": "`DELETE /listings/{number}/reports`: withdraws the caller's `rented` report on the listing and nothing else.\nIdempotent: `204` also when there is nothing to withdraw; the listing must exist (`404`), unless the caller\nreported it",
                 "tags": [
                     "Report"
                 ],
@@ -8792,17 +8792,13 @@
                 ],
                 "title": "OwnerFilter"
             },
-            "OwnerHoldReason": {
+            "OwnerHoldNotice": {
                 "type": "string",
-                "description": "Why a listing is on hold (WP-80): the realtor check at publish, a vote threshold, or an operator. The client shows every hold as \u00ab\u041d\u0430 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0435\u00bb.\n",
+                "description": "Why a listing is on hold, as its owner is told (WP-86): one neutral value for every hold, so the answer never says whether HOMI's check, the users' votes or an operator took the listing out of the feed. The client shows \u00ab\u041d\u0430 \u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0435\u00bb.\n",
                 "enum": [
-                    "check_agent",
-                    "votes_agent",
-                    "votes_fraud",
-                    "votes_rented",
-                    "moderator"
+                    "on_hold"
                 ],
-                "title": "OwnerHoldReason"
+                "title": "OwnerHoldNotice"
             },
             "OwnerListingFormResource": {
                 "type": "object",
@@ -8949,7 +8945,7 @@
                     "hold_reason": {
                         "anyOf": [
                             {
-                                "$ref": "#/components/schemas/OwnerHoldReason"
+                                "$ref": "#/components/schemas/OwnerHoldNotice"
                             },
                             {
                                 "type": "null"
@@ -8965,7 +8961,11 @@
                             "string",
                             "null"
                         ],
-                        "description": "The code to show in the video the check asks for."
+                        "description": "The code to show in the video the check asks for; `null` in a review once the video has come."
+                    },
+                    "refused": {
+                        "type": "boolean",
+                        "description": "The check refused the listing: it is not published; HOMI's own listings answer `false` (DEC-73)."
                     },
                     "published_at": {
                         "type": [
@@ -9141,6 +9141,7 @@
                     "hold_reason",
                     "review",
                     "review_code",
+                    "refused",
                     "published_at",
                     "photos",
                     "form",
@@ -9177,7 +9178,7 @@
                     "hold_reason": {
                         "anyOf": [
                             {
-                                "$ref": "#/components/schemas/OwnerHoldReason"
+                                "$ref": "#/components/schemas/OwnerHoldNotice"
                             },
                             {
                                 "type": "null"
@@ -9193,7 +9194,11 @@
                             "string",
                             "null"
                         ],
-                        "description": "The code to show in the video the check asks for."
+                        "description": "The code to show in the video the check asks for; `null` in a review once the video has come."
+                    },
+                    "refused": {
+                        "type": "boolean",
+                        "description": "The check refused the listing: it is not published; HOMI's own listings answer `false` (DEC-73)."
                     },
                     "published_at": {
                         "type": [
@@ -9272,6 +9277,7 @@
                     "hold_reason",
                     "review",
                     "review_code",
+                    "refused",
                     "published_at",
                     "photos",
                     "form",
@@ -9938,6 +9944,9 @@
                     "owner_enabled": {
                         "type": "boolean"
                     },
+                    "rich_cards_enabled": {
+                        "type": "boolean"
+                    },
                     "meta_ads": {
                         "type": "boolean"
                     },
@@ -10059,6 +10068,7 @@
                     "limits",
                     "radars_enabled",
                     "owner_enabled",
+                    "rich_cards_enabled",
                     "meta_ads",
                     "rates",
                     "map",
@@ -10797,12 +10807,7 @@
                         "$ref": "#/components/schemas/Theme"
                     },
                     "city": {
-                        "type": "string",
-                        "enum": [
-                            "tashkent",
-                            "tashkent_region",
-                            "andijan"
-                        ]
+                        "type": "string"
                     },
                     "quiet_hours": {
                         "type": [

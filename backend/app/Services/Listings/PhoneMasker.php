@@ -12,7 +12,11 @@ use Closure;
  *   included) or the old area code `371` (`AREA_CODES`) alone; its digits grouped as code, three and two and two (or
  *   four) — becomes `+998 ** *** ** NN`. Each gap allows up to three `SEPARATORS` (spaces, the no-break and thin
  *   spaces, hyphens and dashes, the minus sign, dots, underscores and brackets). A literal `+998` also accepts three
- *   groups of three national digits and allows up to five separators per gap, including slash and comma.
+ *   groups of three national digits and allows up to five separators per gap, including slash and comma. `998` without
+ *   the plus accepts three groups of three too (`998 901 234 567`, `998901 234 567`), but only behind a known code of
+ *   `CODES` and never with a last group of `000`: that is a price behind a house or post number of 998
+ *   (`дом 998 950 000 000 сум`). Three groups alone (`901 234 567`) stay, since prices, areas and post numbers are
+ *   written so (KI-80).
  * - A ten-digit national number after the trunk `8` (`8 916 123 45 67`, `89161234567`, `8 (701) …`): Tashkent's old
  *   `8 371 …` becomes `+998 ** *** ** NN`, any other `+** *** ** NN`.
  * - Any other number written with `+` and 10 to 15 digits becomes `+** *** ** NN`.
@@ -130,22 +134,24 @@ final class PhoneMasker
     }
 
     /**
-     * The four patterns of a number: with `+998`, `998` or `8`; the trunk `8` of a ten-digit national number; another
-     * country's with `+`; a bare code.
+     * The four patterns of a number: with `+998`, `998` or `8` (`998` with a known code in triplets too); the
+     * trunk `8` of a ten-digit national number; another country's with `+`; a bare code.
      *
      * @param  list<string>  $codes
      * @return array{prefixed: string, trunk: string, foreign: string, bare: string}
      */
     private static function patterns(array $codes): array
     {
-        $bareCodes = implode('|', array_map(fn (string $code): string => preg_quote($code, '/'), [...self::AREA_CODES, ...$codes]));
+        $quoted = array_map(fn (string $code): string => preg_quote($code, '/'), $codes);
+        $bareCodes = implode('|', [...self::AREA_CODES, ...$quoted]);
         $national = self::SEPARATOR.'\d{2}'.self::SEPARATOR.self::SUBSCRIBER;
         $plus998Separator = '['.self::SEPARATORS.'\/,]{0,5}';
         $plus998National = str_replace(self::SEPARATOR, $plus998Separator, $national);
         $plus998Triplets = '(?:'.$plus998Separator.'\d{3}){3}';
+        $triplets = '998'.self::SEPARATOR.'(?:'.implode('|', $quoted).')\d'.self::SEPARATOR.'\d{3}'.self::SEPARATOR.'(?!000)\d{3}';
 
         return [
-            'prefixed' => '/(?:\+998(?:'.$plus998National.'|'.$plus998Triplets.')|'.self::NOT_AFTER_DIGIT.'(?:998|8)'.$national.')(?!\d)/u',
+            'prefixed' => '/(?:\+998(?:'.$plus998National.'|'.$plus998Triplets.')|'.self::NOT_AFTER_DIGIT.'(?:(?:998|8)'.$national.'|'.$triplets.'))(?!\d)/u',
             'trunk' => '/'.self::NOT_AFTER_DIGIT.'8'.self::SEPARATOR.'\(?\d{3}\)?'.self::SEPARATOR.'\d{3}'.self::SEPARATOR.'\d{2}'.self::SEPARATOR.'\d{2}(?!\d)/u',
             'foreign' => '/\+(?!998)\d(?:'.self::SEPARATOR.'\d){9,14}(?!\d)/u',
             'bare' => '/'.self::NOT_AFTER_DIGIT.'\(?(?:'.$bareCodes.')\)?'.self::SEPARATOR.self::SUBSCRIBER.'(?!\d)/u',

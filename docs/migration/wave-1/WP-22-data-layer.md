@@ -583,8 +583,8 @@ outside the allow-list answers 404.
 - **Open for the reviewer:** should the collapsed title (`filtersSummary`) also read «{city} целиком» (today only
   `filtersAreaSummary` prints it)? The uz and en wording of the whole-city label (`Butun {city}`, `All of {city}`)
   are proposals. Input parsing is strict (`$1200`, `-5`, `1e5` → no value; legacy stripped other characters), and a
-  USD input that rounds to 0 is no value. ESLint does not lint `packages/*` (no root config; the packages' `lint`
-  scripts are placeholders) — the new code was linted with the app's config.
+  USD input that rounds to 0 is no value. ESLint did not lint `packages/*` then, so the new code was linted with the
+  app's config; the packages are linted since #70 (KI-29).
 - **Shared files:** `CLAUDE.md` "Layout" (the new package `@homi/search`, `@homi/i18n/format`) follows in the
   follow-up docs PR after the merge, as for WP-20 and WP-21. `.github/workflows/frontend.yml` (the `Asia/Tashkent`
   run gains `@homi/i18n`), `frontend/vitest.config.mts` (the `@homi/search` project), `frontend/app/package.json` and

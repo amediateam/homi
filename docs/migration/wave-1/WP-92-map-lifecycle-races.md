@@ -110,11 +110,22 @@ The picker hook holds one pending location and applies it through the attached i
 
 ### Found by the review, not fixed here
 
-Both issues predate WP-92.
+Both issues predate WP-92. Both are fixed in #292 (merged 2026-12-25; `usePickerMap.ts`, `pickGL.ts`, `pickLeaflet.ts`,
+`PlacePicker.tsx`), with the cases listed below.
 
-- During Leaflet's 800 ms Locate flight, «Готово» can save an intermediate point with
-  `located=true` because confirmation does not wait for the flight to end. A product decision is needed between
-  disabling «Готово» while the camera moves and setting `located` at the end of the flight.
-- A theme or basemap change rebuilds the picker at its original start and clears the dot and `located`. The address
-  label still shows the previous centre until the next move. Fix this by restyling the live map in place or by
-  restoring the camera on a style-only rebuild.
+- **The Locate flight.** «Готово» could save an intermediate point with `located=true` during the 800 ms flight.
+  Decision: `located` becomes true when the map stops at the found position, and «Готово» is disabled while the flight
+  runs (`flying`), on both engines. A drag or a tap on the map ends the flight and leaves `located` false, and so does a
+  stop anywhere else. The button cannot stay disabled: a flight that arrives inside the `flyTo` call (reduced motion) is
+  recognised, an engine failure drops the flight, and `FLIGHT_LIMIT_MS` (1.5 s) ends the wait when the engine reports
+  nothing, as Leaflet does after a touch that cancels its flight without a drag.
+- **The rebuild for the look.** A theme, basemap or lite-graphics change rebuilt the picker at its original start and
+  cleared the dot and `located` under the old address label. The camera, the dot, `located` and an unfinished flight are
+  now carried over to the new map, on Leaflet too when GL fails during that rebuild. A new start, and the picker hidden
+  and shown again, still open at the start. A live GL failure without a look change still opens Leaflet at the view the
+  GL map was created with.
+
+Tests (`tests/owner/usePickerMap.test.tsx`, `tests/owner/PlacePicker.test.tsx`): the button disabled during a flight and
+enabled at its end; a move end away from the target, a drag and a
+tap during the flight (`located` false); a flight that never ends (the limit); a rebuild on a scheme change and on
+`onVectorError` with the camera, the dot and `located` kept, also in the middle of a flight and with a failing GL.

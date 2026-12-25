@@ -3,8 +3,8 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B |
-| Status | WAITING (parts 1 to 4 merged in #111, #112, #113 and #121; the five runs on `main`, the manual run of DEC-103 and steps 14 to 17 remain: see "Handoff") |
-| Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*), WP-90 (*added by the intake of `index-BWBs2Kjq.js`*), WP-65 (*added by the intake of `index-BUU2_cHg.js`*), WP-91 (remaining acceptance for `index-Bu4n8zm5.js`), WP-93 (*added by the intake of `index-iUBzVnPW.js`*), WP-94 (*added by the intake of `index-BQ21TiYL.js`*) |
+| Status | WAITING (parts 1 to 4 merged in #111, #112, #113 and #121; the five runs on `main` are done, 927 passed each time (WP-40, "As built"); the manual run of DEC-103 and steps 14 to 17 remain: see "Handoff") |
+| Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*), WP-90 (*added by the intake of `index-BWBs2Kjq.js`*), WP-65 (*added by the intake of `index-BUU2_cHg.js`*), WP-91 (remaining acceptance for `index-Bu4n8zm5.js`), WP-93 (*added by the intake of `index-iUBzVnPW.js`*), WP-94 (*added by the intake of `index-BQ21TiYL.js`*), WP-95 (*added by the intake of `index-cC-e-lty.js`*) |
 | Size | ≈ 2 600 changed lines (specs, fixtures, check scripts, the pass record; product code only as fixes), L |
 | Behaviour reference | `25` §9 (acceptance, test layers, definition of done), §14; `24` §8.3 (RK-27, RK-30, RK-31); `03` §2, §4, §5, §5b and `data/screens.json`; `05` §1, §3.2; the specifications WP-20 … WP-32; task files KV-FE-170 (suite shape, fake Telegram, version matrix), KV-FE-173 (budgets), KV-FE-174 and KV-QA-022 (device pass) — test ideas and constants only. KV-FE-171 (pixel comparison with legacy) and KV-FE-172 (request comparison with the legacy client) are not carried: DEC-46 asks for functional parity and no legacy client ever talks to HOMI |
 | Needs from the production track | (1) Deploy of the merged stage B to staging and to production. (2) The Mini App address attached to the staging bot and the production bot, so the app opens inside Telegram on both. (3) The app vhosts without `X-Frame-Options`, so Telegram Web can frame the app (Q-SEC-012, requested by WP-21). (4) `NEXT_PUBLIC_APP_ENV=staging` on staging (the stub scenario cookie and the gallery work there, not on production). (5) The PostHog keys of WP-32 on staging. (6) One test account per client for the pass |
@@ -459,8 +459,11 @@ the legacy branch is what the checklist sees and the other branch is proven by a
 | 57 | LB-APP-098 | map-local error replaces its source | WP-91 | HOMI propagation per lead decision L3 |
 | 58 | LB-APP-099 | the share strip counted on the own listing | WP-93 | checked before the count per lead decision L4 |
 | 59 | LB-APP-100 | an ignored share tap silences the strip | WP-93 | only a started share counts (WP-93, "Design") |
-| 60 | LB-APP-101 | a gap in the panel's note of a review without a code | WP-94 | the general text of the check, lead decision L10 |
+| 60 | LB-APP-101 | a gap in the panel's note of a review without a code | WP-94 | the general text of the check, lead decision L10; legacy fixed it in `index-cC-e-lty.js`, and since WP-95 both say that the video has come |
 | 61 | LB-APP-102 | a listing in review that is not held keeps its actions | WP-94 | no actions in review, lead decision L10 |
+| 62 | LB-APP-103 | a refused listing that is not held keeps its actions and shows no text; with a review besides, the status of one and the note of the other | WP-95 | one order of the states, lead decisions L2 and L3 |
+| 63 | LB-APP-104 | the celebration haptic on a refused publish | WP-95 | the error haptic, lead decision L5 |
+| 64 | LB-APP-105 | «Мои объявления» does not know the question in the bot's chat | WP-95 | one toast in the list and on the panel, lead decision L7 |
 
 For the original 53 rows, 39 are fixed, 13 flagged and 1 kept as legacy (LB-APP-053). Four more flags exist without a client defect behind
 them — off, except the five that legacy adopted (DEC-58): of these four `dev051RentedUndo`, of the 13 above
@@ -856,6 +859,26 @@ publication (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:941-968` at r54). The
 
 The rows are ticked when WP-94 is merged with its evidence.
 
+### Scenarios of legacy release `index-cC-e-lty.js` (8)
+
+Seven new scenarios of the owner cabinet, and `owner-form-review-bot` with another text
+(`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs` at r61). The
+[WP-95 tests](WP-95-catch-up-owner-refusal.md#tests) say which of them run in the browser and which are unit tests.
+*Added by the intake of `index-cC-e-lty.js`.*
+
+| # | Screens | Legacy scenario | WP-95 test | What to tick |
+| - | ------- | --------------- | ---------- | ------------ |
+| 1 | SCR-056 | `owner-form-review-bot` | `e2e/owner-form.spec.ts`, `tests/owner/steps.test.tsx` | without a code: «Кружок получили — проверяем.» under the text of the check |
+| 2 | SCR-056 | `owner-form-refused` | `e2e/owner-form.spec.ts`, `tests/owner/steps.test.tsx` | «Не опубликовано» with its text, no confetti |
+| 3 | SCR-056 | `owner-form-refused-mine` | `e2e/owner-form.spec.ts` | the one button opens «Мои объявления» |
+| 4 | SCR-057 | `owner-mine-refused` | `tests/owner/{OwnerListingsPage.test.tsx,status.test.ts}` | the status, the note and the support alone; the received video; a listing in review again is in review; refused without `held` the same as with it |
+| 5 | SCR-059 | `owner-listing-mine-refused` | `tests/owner/OwnerPanel.test.tsx` | the status and the note, no fill hints |
+| 6 | SCR-059 | `owner-listing-mine-review-got` | `tests/owner/OwnerPanel.test.tsx` | «Кружок получили — проверяем.» |
+| 7 | SCR-059 | `owner-listing-mine-fee` | `tests/owner/{OwnerPanel,OwnerListingsPage}.test.tsx` | the toast about the bot's chat; the status stays |
+| 8 | SCR-059 | `owner-listing-mine-status-fail` | `tests/owner/OwnerPanel.test.tsx` | «Не получилось сохранить»; the status stays |
+
+The rows are ticked when WP-95 is merged with its evidence.
+
 ### Statements
 
 - [ ] Rows 1–48 are ticked in ru, uz and en and in light and dark, with staging screenshots; the reviewer signed.
@@ -877,6 +900,8 @@ The rows are ticked when WP-94 is merged with its evidence.
       `index-iUBzVnPW.js`*).
 - [ ] The 18 scenarios of `index-BQ21TiYL.js` are ticked; rows 1, 2 and 14 – 18 on a local stack with the cabinet on
       (*added by the intake of `index-BQ21TiYL.js`*).
+- [ ] The 8 scenarios of `index-cC-e-lty.js` are ticked on a local stack with the cabinet on (*added by the intake of
+      `index-cC-e-lty.js`*).
 - [ ] Every line of the acceptance checklists of WP-20 … WP-32 is ticked in its own PR or re-ticked here.
 - [ ] Every spec runs in cookie mode and in header mode in every PR (DEC-101): `miniapp-header` runs every test that
       does not name its mode, and a test that names it loops over both modes. A spec cannot opt out of a mode.
@@ -1028,7 +1053,9 @@ Part 2:
   screen. The locale guard moved the address to `/ru` before sign-in and back to `/en` after it; while the address was
   already `/en/…` and the page's locale still `ru`, next-intl left the `/en` segment in the pathname and the second
   move built `/en/en/…`. `LocaleGuard` now makes no second move while one to the wanted locale is underway and drops
-  any locale segment from the path it hands the router, with a test that fails without the fix.
+  any locale segment from the path it hands the router, with a test that fails without the fix. On the address of a
+  layer that move never ended: it is an intercepted route, which keeps the page's locale. Since 2026-12-25 such an
+  address is loaded anew in `me.locale` (KI-92, `e2e/locale-layers.spec.ts`).
 - **Found while drafting journey 8 and fixed:** the demo marker showed on `/outside`. The layout's reference read
   reports `stub` on every pathname, and the screen outside Telegram shows no data. `DemoDataMarker` now renders nothing
   there, with a unit test.
@@ -1261,7 +1288,7 @@ Updated on 2026-11-23, when part 4 was finished.
 inline.
 
 **Next, in this order.**
-1. **Five runs in a row on `main`** after part 4 is merged, of the pull-request projects on the local stack
+1. **Done on 2026-11-26** on `main` `cabee17`: 927 passed each time (WP-40). **Five runs in a row on `main`** after part 4 is merged, of the pull-request projects on the local stack
    (`scripts/dev/e2e-local.sh`; `HOMI_E2E_API_PORT` when 8080 is taken). One whole run took 25.3 minutes for 919
    tests (#113). Record the result in the next PR of the queue.
 2. **Rows 7 to 9 on GitHub's runner** (DEC-103), with the manual run before the pass inside Telegram: `gh workflow
@@ -1271,17 +1298,20 @@ inline.
    the runner's p75 of rows 7 and 8 with the rule's headroom, keeps row 9 under 20 %, and drops `provisional`. A
    runner that cannot keep row 9 under 20 % is a finding for the developer, not a limit to raise. Rows 1 and 2 should
    match the local values; a difference means the builds differ.
-3. **Steps 14 and 15** with the production track: staging, then the pass inside Telegram, recorded in
+3. **Steps 14 and 15**, on servers that the development track deploys until the launch (DEC-146); one person walks the clients
+   (DEC-143). Before them: `X-Frame-Options` gone from the app's vhosts (merged in #298, not on the servers yet), the
+   bots `@shaharbot`
+   on staging and `@homiuzbot` on production with their tokens (DEC-144), the PostHog key of staging (DEC-148) for the
+   modes of iOS, Android and Desktop. First staging, then the pass inside Telegram, recorded in
    `docs/testing/wave-1-telegram-pass.md` and the verification log. What they find comes back as step 16, and step 17
    closes the package.
 4. **The nine class-D interceptions** of "As built", part 4: a small follow-up PR.
 5. **The lows of part 4's second review**, for any small PR of the development track:
-   - `scripts/migration/collect_ids.py` matches `DEC-` and `RK-` with two digits only, so DEC-100 … DEC-103 are
-     neither indexed in `ids.csv` nor checked; `\d{2,3}` fixes it (tried on a copy: `--check` exits 0).
-   - `check-budgets.mjs` has no test of its entry point: a guard that evaluated false would exit 0 with no output.
-     A test that runs it through a symlink, or a CI step that requires the `check-budgets:` line, closes it.
-   - The proof of the second map engine in `perf/chunks.spec.ts` counts markers from both launches, so its `pmtiles`
-     is satisfied by the GL chunks; count only the scripts after the relaunch.
+   - Done 2026-12-16 (KI-74): `scripts/migration/collect_ids.py` matches `DEC-` and `RK-` with two or three digits.
+   - Done 2026-12-25: `tests/scripts/checkBudgets.test.ts` starts `check-budgets.mjs` with node, directly and through
+     symbolic links, and asks for its printed line, so a guard that evaluated false no longer passes in silence.
+   - Done 2026-12-25: the proof of the second map engine in `perf/chunks.spec.ts` counts only the scripts asked for
+     after the relaunch.
 
 **WP-40 starts right after part 4 is merged (DEC-102).** It does not wait for steps 14 to 17, although rule 1 of the
 queue and "Exit to stage C" would make it wait until this package is `DONE`. A defect that the pass inside Telegram

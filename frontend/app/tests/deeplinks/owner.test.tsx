@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/session/SessionProvider", () => ({ useSession: () => ({ status: state.status, me: state.me }) }));
 vi.mock("@/lib/navigation/nav", () => ({ nav: { push: state.push, replace: state.replace } }));
+vi.mock("next-intl", () => ({ useLocale: () => "ru" }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search), usePathname: () => window.location.pathname }));
 
 const ID = "01JF0000000000000000000004";

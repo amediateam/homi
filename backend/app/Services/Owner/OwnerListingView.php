@@ -3,6 +3,7 @@
 namespace App\Services\Owner;
 
 use App\Enums\MediaVisibility;
+use App\Enums\OwnerHoldNotice;
 use App\Enums\OwnerListingStatus;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
@@ -38,10 +39,12 @@ final class OwnerListingView
             status: self::held($listing) ? OwnerListingStatus::Paused : $listing->status,
             withdrawn: $listing->withdrawn_at !== null,
             held: self::held($listing),
-            holdReason: $listing->hold_reason,
+            // One neutral value: the owner never learns which check, votes or operator held it (WP-86).
+            holdReason: self::held($listing) ? OwnerHoldNotice::OnHold : null,
             // No check before the first publication on HOMI (DEC-73).
             review: false,
             reviewCode: null,
+            refused: false,
             publishedAt: $listing->published_at?->toIso8601String(),
             photos: $this->photos($listing),
             form: self::form($listing),

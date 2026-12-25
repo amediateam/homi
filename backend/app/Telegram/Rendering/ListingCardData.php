@@ -24,6 +24,8 @@ use Throwable;
  * them; raw values feed the rows the bot composes. It holds no phone number of the author: `summary` and `originalText`
  * arrive masked (`PhoneMasker`, WP-12), and `hasPhone` only says that `📞 Показать номер` can give one (DEC-52).
  *
+ * `ownerSelf` (the owner placed the listing himself) is read by the rich card only (WP-66).
+ *
  * The answer's contract carries no deposit value, so `deposit` is always `Unknown` from the source (the gap is named in
  * the PR); the renderer prints its row for the two other states.
  */
@@ -69,6 +71,7 @@ final readonly class ListingCardData
         public ?string $authorKind,
         public ?bool $isOwner,
         public bool $ownerVerified,
+        public bool $ownerSelf,
         public bool $hasPhone,
         public bool $favorite,
         public bool $rentedByViewer,
@@ -126,6 +129,7 @@ final readonly class ListingCardData
             authorKind: $card->authorKind,
             isOwner: $preview->isOwner,
             ownerVerified: $preview->ownerVerified,
+            ownerSelf: $preview->ownerSelf,
             hasPhone: $card->hasPhone,
             favorite: $preview->favorite,
             rentedByViewer: $rented,

@@ -16,7 +16,7 @@ Purpose: the one page that explains how HOMI is put together. Details live in AD
                            Laravel 13 API + Horizon workers (Redis)
                            │            │              │
                            ▼            ▼              ▼
-                     PostgreSQL 18   MinIO (S3)     AI provider (via laravel/ai, TBD)
+                     PostgreSQL 19   MinIO (S3)     AI provider (via laravel/ai, TBD)
                                      cdn.homi.uz
 
    Collectors (outside this repo) ──push──▶ api.homi.uz /api/v1/intake/* (ADR-0009):
@@ -36,7 +36,7 @@ HOMI **owns its listing database**. It does not scrape or read other systems' da
 | `arm` | Next.js 16 | `arm.homi.uz` | moderation, sources, stats, users |
 | `api` | Laravel 13 / PHP 8.6, php-fpm behind nginx | `api.homi.uz`, `hook.homi.uz` | `/api/v1`, webhooks, intake |
 | `worker` | Horizon (Redis) | same host | ingest, media, notifications, bot queues |
-| `db` | PostgreSQL 18 | `5.45.127.98` | `timestamptz`, `jsonb` translations |
+| `db` | PostgreSQL 19 | `5.45.127.98` | `timestamptz`, `jsonb` translations |
 | `object storage` | MinIO via `s3.hc.uz` | `31.220.104.38` | public bucket → `cdn.homi.uz`; private bucket → presigned URLs |
 | `cache/queue` | Redis | app host | ADR-0005 |
 
@@ -70,7 +70,7 @@ Modules are namespaces inside one Laravel app (no microservices). A module may d
 ## Cross-cutting rules
 
 - API: `/api/v1`, success/error envelope, opaque ids, Resources only (ADR-0007).
-- Time UTC / display `Asia/Tashkent`; locales ru/uz/en; prices in minor units with explicit currency, default UZS (ADR-0006).
+- Time UTC / display `Asia/Tashkent`; locales ru/uz/en; prices in minor units with explicit currency, shown in USD by default (ADR-0006, amended 2026-12-24).
 - Secrets only in server-side `.env`; agents read `.env.example` (master prompt §15.4).
 - Observability baseline: Pulse, Telescope (non-prod), structured logs with request id, Horizon metrics (master prompt §17).
 

@@ -76,6 +76,12 @@ it('changes the status: active ↔ paused, to rented or removed; a held listing 
     $this->putJson('/api/v1/owner/listings/'.OWNER_ACTIVE.'/status', ['status' => 'draft'])->assertStatus(422)->assertJsonValidationErrors(['status']);
 });
 
+it('answers 409 owner_answer_in_bot to every change of status the bot has asked about, by scenario (WP-95)', function (string $status): void {
+    $this->putJson('/api/v1/owner/listings/'.OWNER_ACTIVE.'/status', ['status' => $status], ['X-Stub-Scenario' => 'owner_answer_in_bot'])
+        ->assertStatus(409)->assertJsonPath('code', 'owner_answer_in_bot');
+    $this->getJson('/api/v1/owner/listings/'.OWNER_ACTIVE, ['X-Stub-Scenario' => 'owner_answer_in_bot'])->assertOk()->assertJsonPath('data.status', 'active');
+})->with(['active', 'paused', 'rented', 'removed']);
+
 it('needs app:read to read and app:write to write', function (): void {
     Sanctum::actingAs(User::factory()->create(), ['app:read']);
 

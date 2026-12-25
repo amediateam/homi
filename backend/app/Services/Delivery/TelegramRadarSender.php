@@ -265,6 +265,9 @@ final readonly class TelegramRadarSender implements RadarSender
                 $this->pacer->succeeded($attempt->decision);
             }
 
+            // One observation per message, a digest's from its oldest match.
+            $matched = min(array_map(static fn (OutboxItem $item): int => $item->matchedAt->getTimestamp(), $items));
+            $this->metrics->observe('delivery_match_to_push_seconds', CarbonImmutable::now()->getTimestamp() - $matched, ['type' => $kind]);
             $this->metrics->gauge('delivery_release_lag_seconds', max(0, CarbonImmutable::now()->getTimestamp() - $items[0]->releaseAt->getTimestamp()));
             $event = 'bot_alert_sent';
 

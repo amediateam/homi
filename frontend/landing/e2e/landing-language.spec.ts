@@ -1,6 +1,8 @@
 import { expect, test } from "@homi/testing/playwright";
 import type { Page } from "@playwright/test";
 
+import { hydrated } from "./hydration";
+
 async function languagePreferences(page: Page, languages: string[], stored?: string) {
   await page.addInitScript(({ languages, stored }) => {
     Object.defineProperty(navigator, "languages", { get: () => languages });
@@ -70,6 +72,23 @@ test("a prefix beats stored language and an invalid query leaves the saved root 
   await expect(page.locator("html")).toHaveAttribute("lang", "uz");
 });
 
+test("the footer languages work before the scripts have loaded, also back to Russian", async ({ page }) => {
+  await languagePreferences(page, ["en-US"], "uz");
+  await page.route("**/_next/static/**/*.js", (route) =>
+    route.fulfill({ contentType: "application/javascript", body: "" }));
+  const language = (name: string) => page.getByRole("contentinfo").getByRole("link", { name });
+  await page.goto("/uz/");
+  await language("English").click();
+  await expect(page).toHaveURL(/\/en\/$/);
+  await language("Русский").click();
+  await expect(page).toHaveURL(/\/\?lang=ru$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+
+  await page.goto("/uz/privacy/");
+  await language("Русский").click();
+  await expect(page).toHaveURL(/\/privacy\/\?lang=ru$/);
+});
+
 test("the menu and footer keep attribution and hash, persist the selection and set no cookie", async ({ page }) => {
   await languagePreferences(page, ["en-US"]);
   await page.goto("/?lang=ru&s=Insta_1#main");
@@ -81,11 +100,12 @@ test("the menu and footer keep attribution and hash, persist the selection and s
   await expect(page.locator(hint)).toBeHidden();
   expect(await page.evaluate(() => localStorage.getItem("homi-landing-lang"))).toBe("uz");
 
-  const english = page.getByRole("contentinfo").getByRole("button", { name: "English" });
-  await expect(english).toHaveAttribute("aria-pressed", "false");
+  const english = page.getByRole("contentinfo").getByRole("link", { name: "English" });
+  await expect(english).not.toHaveAttribute("aria-current");
+  await hydrated(english);
   await english.click();
   await expect(page).toHaveURL(/\/en\/\?s=Insta_1#main$/);
-  await expect(page.getByRole("contentinfo").getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("contentinfo").getByRole("link", { name: "English" })).toHaveAttribute("aria-current", "true");
   expect(await page.evaluate(() => localStorage.getItem("homi-landing-lang"))).toBe("en");
   expect(await page.context().cookies()).toEqual([]);
 });

@@ -541,15 +541,18 @@ test.describe("map on Leaflet (cookie mode)", { annotation: [{ type: "screen", d
 
     await swipeLeft(page, TRACK);
     await expect(header(page)).toHaveText(`2 из ${STACK_SIZE}`);
-    // A tap during the swipe's snap is undone by the snap (map.spec): wait for it to end.
     await trackSettled(page, 1);
     await expect.poll(() => activeSpread(page)).toBe(numbers[1]);
     await expect(slot(page, 2)).toHaveAttribute("data-status", "success");
 
-    // A spread pin moves the track to its listing; the stack stays spread.
+    // A spread pin moves the track to its listing and leaves the stack spread, also while the next swipe still snaps
+    // (KI-60). The header reads «3 из 11» already during the drag, so the tap follows the finger's release at once.
     const index = await tappableSpreadIndex(page, 3);
     expect(index, "no spread pin is clear of the card and the top bar").toBeGreaterThan(2);
+    await swipeLeft(page, TRACK);
+    await expect(header(page)).toHaveText(`3 из ${STACK_SIZE}`);
     await spread(page).nth(index).click();
+    await trackSettled(page, index);
     await expect(header(page)).toHaveText(`${index + 1} из ${STACK_SIZE}`);
     await expect.poll(() => activeSpread(page)).toBe(numbers[index]);
     await expect(slot(page, index)).toHaveAttribute("data-status", "success");

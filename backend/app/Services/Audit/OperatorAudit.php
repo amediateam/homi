@@ -7,8 +7,9 @@ use InvalidArgumentException;
 
 /**
  * Writes the operator audit (WP-57, G6): one append-only `operator_actions` row per state-changing operator command —
- * `delivery:withdraw` and the state-changing actions of `telegram:broadcast`. A row names the action, its subject (a
- * listing number, a broadcast id), the operator and an optional reason; never a user id or any user's data.
+ * `delivery:withdraw`, `delivery:pause` and the state-changing actions of `telegram:broadcast`. A row names the action,
+ * its subject (a listing number, a broadcast id, `delivery`), the operator and an optional reason; never a user id or any
+ * user's data.
  */
 final class OperatorAudit
 {

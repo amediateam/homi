@@ -34,9 +34,12 @@ renumbers nothing. The three releases after it add no method: the registry still
   three inline CSP hashes. `$KVADRO_ROOT/docs/api.md:17`. The intake of `index-iUBzVnPW.js` (2026-12-24, SVN r53;
   `$KVADRO_ROOT/docs/api.md:19-22`) found the same 56 pairs and fields, three journal events, `src` on `listing_shared` and
   the source `share_bot`; "Doc r53:" cites `$KVADRO_ROOT/docs/api.md` at r53. The intake of `index-BQ21TiYL.js` (the same
-  day, SVN r54; Doc r54:5, :21-23) pins that release: the same 56 pairs, the new fields `review` and `review_code` of
+  day, SVN r54; Doc r54:5, :21-23) found the same 56 pairs, the new fields `review` and `review_code` of
   `OwnerListing`, `owner_self` and `deal_type` read from `ListingPreview` too, and `src: news` of `owner_entry`; "Doc
-  r54:" cites `$KVADRO_ROOT/docs/api.md` at r54. In older notes, "Doc:" line numbers are
+  r54:" cites `$KVADRO_ROOT/docs/api.md` at r54. The intake of `index-cC-e-lty.js` (2026-12-25, SVN r61; Doc r61:5,
+  :23-25) pins that release: the same 56 pairs, the new field `refused` of `OwnerListing`, a meaning for `review` without
+  `review_code`, and `detail: "fee"` of API-046; "Doc r61:" cites `$KVADRO_ROOT/docs/api.md` at r61.
+  In older notes, "Doc:" line numbers are
   those of the audited tree, "current Doc:" and "at the pin" those of SVN r27. "Doc r31:" cites
   `$KVADRO_ROOT/docs/api.md` at r31, the state of release `index-CBlEKxdL.js`. The intake of `index-BnFvC-Ft.js` cites
   the same state, because `api.md` of r29 cannot be read, and client files at r29 when they have not changed since. Text
@@ -385,6 +388,9 @@ listing once it is published), `photos: {id, url}[]`! (at most 10, the first is 
 `shown_point?: {lat, lon, radius_m}` (the circle seekers see instead of the exact point). Since release
 `index-BQ21TiYL.js` also `review?: boolean` (in a check before the publication) and `review_code?: string|null` (the code
 of the video message the owner sends to the bot) (Doc r54:1685-1688; `02` BR-API-201, `03` BR-APP-138; Q-API-095).
+Since release `index-cC-e-lty.js` also `refused?: boolean` (the check refused the listing; expected with `paused` and
+`held`, without `review`), and `review` without `review_code` means that the video has come (Doc r61:1700-1705; `02`
+BR-API-202, `03` BR-APP-140; Q-API-097). HOMI's v1 answers carry `refused` too, `false` from its own server (WP-95, L1).
 
 **`OwnerListingForm`** (Doc r31:1373-1391): `city`, `district_code`, `landmark`, `lat`, `lon` (5 decimals), `room`,
 `rooms` (1…5), `area_m2`, `floor`, `floors_total`, `price`, `currency: "USD"|"UZS"`, `renovation` (a code from
@@ -1797,7 +1803,8 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
 - **DB Changes:** none.
 - **Side Effects:** none.
 - **Response:** `200 OwnerListingsResponse` (§1.8): `{items, max, can_add, past?}`. Since release `index-BQ21TiYL.js` an
-  item in review carries `review: true` and its `review_code` (Doc r54:1574-1576).
+  item in review carries `review: true` and its `review_code` (Doc r54:1574-1576); since `index-cC-e-lty.js` a refused
+  one carries `refused: true`, and one whose video has come keeps `review` without the code (Doc r61:1579-1583).
 - **Errors:** the settings screen ignores every error silently; «Мои объявления» shows an error state with a retry.
 - **Since release `index-YX9bFVws.js`:** a fourth reader, the owner invitations «Сдаёте квартиру? Разместите
   бесплатно» under the search feed loaded to its end, under the empty search feed and on a listing card with
@@ -1868,7 +1875,8 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
 - **Side Effects:** none.
 - **Response:** `200 OwnerListing` (§1.8). During the phone poll the client watches `phone_set`, `status: "rejected"`
   and, on a draft, a `reject_reason` of `not_uz` or `not_own` (Doc r31:1436-1438). Since release `index-BQ21TiYL.js` the
-  owner panel also reads `review` and `review_code` (`03` SCR-059, BR-APP-138; Doc r54:1574-1576, :1685-1688).
+  owner panel also reads `review` and `review_code` (`03` SCR-059, BR-APP-138; Doc r54:1574-1576, :1685-1688), and since
+  `index-cC-e-lty.js` `refused` (`03` BR-APP-140; Doc r61:1579-1583, :1700-1705).
 - **Errors:** in the form → an error state with a retry; in the poll → retried on the next tick; on the panel → an
   error state inside the panel's island.
 - **Legacy Source:** Doc r31:142-158 (registry #37 – #53), Doc r31:1436-1438, :1346-1348; client
@@ -2070,7 +2078,8 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
   names **no check of photos or description** before a listing goes live; `withdrawn` (after complaints) and `held`
   (by support) are the only later controls (`02` BR-API-174, BR-API-177; Q-API-071). Since release `index-BQ21TiYL.js`
   that is no longer the whole picture: the answer may say `review: true`, and the listing then waits for a check before
-  it is published (`02` BR-API-201; Q-API-095). — DOCUMENTED_ONLY; the feed and
+  it is published (`02` BR-API-201; Q-API-095). Since `index-cC-e-lty.js` the check may also refuse the listing:
+  `refused: true` (`02` BR-API-202; Q-API-097). — DOCUMENTED_ONLY; the feed and
   radar part UNVERIFIED (Q-API-071)
 - **DB Changes:** on a first publish `status: "active"`, `published_at` and `listing_id` (`inferred`). — UNVERIFIED
   (Q-API-070)
@@ -2080,7 +2089,9 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
   (`inferred`). Since release `index-BQ21TiYL.js` possibly with `review: true` and `review_code`, for a new listing and
   for the saved edit of one still in review: the client then shows «На проверке» instead of «Готово», and without
   `review` it says the listing is live (Doc r54:1574-1576, :1791-1792; `03` SCR-056). Its `status` and `held` in that
-  state are not documented (Q-API-095).
+  state are not documented (Q-API-095). Since release `index-cC-e-lty.js` possibly with `refused: true`: without
+  `review` the client then shows «Не опубликовано», and `review` without a code reads «Кружок получили — проверяем.»
+  (Doc r61:1579-1583, :1808-1811). HOMI's server answers `review: false` and `refused: false` (DEC-73; WP-95, L1).
 - **Errors:** `detail` `missing:<fields>`; `status:…` with `409` → the listing can no longer be edited;
   `rejected:<reason>` with `agent`, `fraud` or `limit` (Doc r31:1450-1454). What the client shows for each is `03`
   BR-APP-087.
@@ -2092,7 +2103,8 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
   `rejected:agent` and `status: "rejected"`; publishing a listing that is already published saves the edits and keeps
   `published_at`; a paused listing → per Q-API-070; auth.
 - **Status:** Contract `CONFIRMED`; server logic `DOCUMENTED_ONLY`. Related: `02` BR-API-174, BR-API-175,
-  BR-API-177, BR-API-201; `03` SCR-055, SCR-056, BR-APP-087, BR-APP-138; Q-API-070, Q-API-071, Q-API-095.
+  BR-API-177, BR-API-201, BR-API-202; `03` SCR-055, SCR-056, BR-APP-087, BR-APP-138, BR-APP-140; Q-API-070, Q-API-071,
+  Q-API-095, Q-API-097.
 
 ### API-046 — `POST /api/owner/listings/:id/status`
 
@@ -2116,16 +2128,23 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
 - **Side Effects:** with `rented`, a bot message to the seekers whose requests still wait (`04` BOT-090; not
   observed). — UNVERIFIED (Q-BOT-048 in `04`)
 - **Response:** `200 OwnerListing`. In «Мои объявления» a removed draft leaves the list.
-- **Errors:** an error haptic and the toast `own.actionOffline` or `common.saveFailed` (`03` BR-APP-088).
+- **Errors:** an error haptic and the toast `own.actionOffline` or `common.saveFailed` (`03` BR-APP-088). Since release
+  `index-cC-e-lty.js` also `detail: "fee"`: the status is not changed, the bot asked the owner a question in the chat.
+  The owner panel shows the toast `own.feeInBot`; «Мои объявления» does not know the code and shows `common.saveFailed`
+  (`03` LB-APP-105). The client compares `detail` alone, so the HTTP code is open; the parity mock has `409` (Doc
+  r61:1584-1585, :1827-1831; `src/features/owner/OwnerPanel.jsx:116-125`, `src/features/owner/OwnerListings.jsx:380-382`
+  at r61; `02` BR-API-202; Q-API-097).
 - **Legacy Source:** Doc r31:142-158 (registry #37 – #53), Doc r31:1455-1457, :1358-1359; client
   `src/lib/api/owner.js`, `src/features/owner/OwnerListings.jsx:322-361`, `src/features/owner/OwnerPanel.jsx:87-113`.
 - **Migration Target:** `PUT /api/v1/owner/listings/{id}/status`; a draft or a rejected listing is deleted with `DELETE
-  …/{id}` (DEV-056).
+  …/{id}` (DEV-056). `fee` becomes the error code `409 owner_answer_in_bot`, with its toast in the list and on the
+  panel; HOMI's own server never answers it (WP-95, L7).
 - **Tests:** `active` on a `held` listing → refused; `rented` closes the waiting requests and tells those seekers
   through the bot; `removed` on a draft deletes it; the transitions out of `rented` and `removed` → refused (record
   legacy for all four, Q-API-070); auth.
 - **Status:** Contract `CONFIRMED`; server logic `DOCUMENTED_ONLY` (the effect of each status is `UNVERIFIED`,
-  Q-API-070). Related: `02` BR-API-176, BR-API-177; `03` SCR-057, SCR-059, BR-APP-088, LB-APP-059; Q-API-070.
+  Q-API-070). Related: `02` BR-API-176, BR-API-177, BR-API-202; `03` SCR-057, SCR-059, BR-APP-088, BR-APP-140,
+  LB-APP-059, LB-APP-105; Q-API-070, Q-API-097.
 
 ### API-047 — `GET /api/owner/pending`
 

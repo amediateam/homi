@@ -787,7 +787,7 @@
     "phoneNotOwn": "Boshqa odamning kontakti keldi. Oʻz raqamingiz kerak — shu Telegram akkauntidagi raqam: «Raqamni ulashish»ni yana bosing.",
     "rejectedTitle": "Qabul qilib boʻlmadi",
     "rejected": {
-      "agent": "Bu raqam turli kvartiralar eʼlonlarida uchraydi — maklerlarda shunday boʻladi. «Ijaraga berish» hozircha faqat uy egalari uchun. Xato boʻlsa, qoʻllab-quvvatlashga yozing.",
+      "agent": "Bu raqam bizda maklerlar roʻyxatida. «Ijaraga berish» hozircha faqat uy egalari uchun. Xato boʻlsa, qoʻllab-quvvatlashga yozing.",
       "fraud": "Bu raqamni qabul qila olmaymiz. Xato boʻlsa, qoʻllab-quvvatlashga yozing.",
       "limit": "Bu raqam bilan allaqachon 2 ta kvartira ijaraga berilmoqda. Bittasini «Ijaraga berildi» deb belgilang yoki «Mening eʼlonlarim»da olib tashlang — keyin yangisini qoʻshing."
     },
@@ -830,7 +830,8 @@
       "removed": "Olib tashlandi",
       "withdrawn": "Shikoyatlardan keyin olib tashlandi",
       "rejected": "Qabul qilinmadi",
-      "review": "Tekshiruvda"
+      "review": "Tekshiruvda",
+      "refused": "Chop etilmadi"
     },
     "withdrawnNote": "Eʼlon odamlarning shikoyatlaridan keyin olib tashlandi. Xato boʻlsa, qoʻllab-quvvatlashga yozing.",
     "tab": {
@@ -888,6 +889,8 @@
     "reviewCode": "Buning uchun ushbu kvartiradan {code} kodi bilan dumaloq video (video xabar) kerak. Nimani koʻrsatish botda yozilgan — oʻsha yerga yuboring.",
     "reviewBot": "Botni ochish",
     "reviewNote": "Chop etilishidan oldin odatiy tekshiruvda. Kvartiradan {code} kodi bilan dumaloq video kerak — botga yuboring.",
+    "refused": "Eʼlon tekshiruvdan oʻtmadi, shuning uchun uni chop etmaymiz. Agar bu xato boʻlsa, qoʻllab-quvvatlashga yozing.",
+    "reviewGot": "Videoni oldik — tekshiryapmiz.",
     "held": "Qoʻllab-quvvatlash qarori bilan pauzada — qoʻllab-quvvatlashga yozing.",
     "addAnother": "Yana bitta kvartirani ijaraga berish",
     "confirmRented": "«Ijaraga berildi» deb belgilansinmi? Eʼlon lentadan chiqadi, javob kutayotganlarga kvartira ijaraga berilganini aytamiz.",
@@ -900,6 +903,7 @@
       "removed": "Eʼlon olib tashlandi",
       "draftRemoved": "Qoralama oʻchirildi"
     },
+    "feeInBot": "Bot chatiga savol yubordik — oʻsha yerda bitta tugma bilan javob bering",
     "requests": "Soʻrovlar",
     "noRequests": "Hozircha soʻrov yoʻq.",
     "someone": "Ismsiz",

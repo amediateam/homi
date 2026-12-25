@@ -13,6 +13,7 @@ import {
   type SdkOutcome,
 } from "@/lib/telegram";
 
+import { takeLaunchGoesOn } from "./localeLoad";
 import { clearAuth, getAuth, setCookieAuth, setHeaderAuth, tokenExpiry } from "./store";
 import { accessReason, type AccessReason, type Me } from "./types";
 
@@ -259,9 +260,10 @@ function prepare(): Promise<SdkOutcome> {
     const outcome = await waitForSdk(SDK_WAIT_MS, () => {
       initTelegramApp();
       // SCR-002: a late SDK that brings launch data starts the session the outside page waits for. Earlier, while the
-      // bootstrap still prepares, `run()` finds the launch data itself.
+      // bootstrap still prepares, `run()` finds the launch data itself. The restore below ran without an SDK, so it is
+      // repeated first (KI-35).
       if (state.status === "outside" && tg.hasInitData()) {
-        void attempt();
+        void attempt(restoreFromDeviceStorage());
       }
     });
     await restoreFromDeviceStorage();
@@ -294,16 +296,20 @@ async function run(): Promise<void> {
   }
   if (launch === null) {
     launch = parseLaunch(tg.initData(), typeof window === "undefined" ? "" : window.location.search);
-    track("app_launch", {
-      entry: launch.entry,
-      ...(launch.filter?.source === "web" ? { source: "web" } : {}),
-      ms: Math.round(performance.now()),
-      v: BUILD_VERSION,
-      sdk: outcome,
-      js: String(jsStart),
-      platform: tg.platform(),
-      tg: tg.version(),
-    });
+    // The journal has this launch already when the locale of the address made the document anew.
+    opened = takeLaunchGoesOn();
+    if (!opened) {
+      track("app_launch", {
+        entry: launch.entry,
+        ...(launch.filter?.source === "web" ? { source: "web" } : {}),
+        ms: Math.round(performance.now()),
+        v: BUILD_VERSION,
+        sdk: outcome,
+        js: String(jsStart),
+        platform: tg.platform(),
+        tg: tg.version(),
+      });
+    }
   }
   const recheck = state.status === "denied";
   update(recheck ? { prepared: true, error: null, retryAfter: null } : { status: "booting", prepared: true, error: null, retryAfter: null });
@@ -339,13 +345,16 @@ async function run(): Promise<void> {
 let started: Promise<void> | null = null;
 let inFlight: Promise<void> | null = null;
 
-/** Runs one attempt with `pending` set; while one is in flight every caller gets its promise. */
-function attempt(): Promise<void> {
+/**
+ * Runs one attempt with `pending` set, after `first` when given (it never rejects); while one is in flight every caller
+ * gets its promise.
+ */
+function attempt(first?: Promise<void>): Promise<void> {
   if (inFlight !== null) {
     return inFlight;
   }
   update({ pending: true });
-  inFlight = run().finally(() => {
+  inFlight = (first === undefined ? run() : first.then(run)).finally(() => {
     inFlight = null;
     update({ pending: false });
   });

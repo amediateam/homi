@@ -53,7 +53,8 @@ export interface StatusActionDone {
  * success haptic and the toast, writes the answer into the store (`onDone` lets the list drop or replace the card),
  * then `invalidateOwner()`; failure gives the error haptic and «Не получилось — проверьте интернет…» or «Не получилось
  * сохранить», `409 owner_listing_locked` reads the list again (`onLocked`), `403 owner_disabled` (a resume while the
- * cabinet is off) says so. Nothing leads out of `rented` or `removed` (default 20).
+ * cabinet is off) says so, and `409 owner_answer_in_bot` (WP-95) that the bot asked a question in the chat first.
+ * Nothing leads out of `rented` or `removed` (default 20).
  */
 export function useStatusAction(options: { onDone?: (done: StatusActionDone) => void; onLocked?: () => void } = {}) {
   const t = useTranslations();
@@ -71,6 +72,10 @@ export function useStatusAction(options: { onDone?: (done: StatusActionDone) => 
       }
       if (failure.code === "owner_disabled") {
         showToast({ key: "own.disabled" });
+        return;
+      }
+      if (failure.code === "owner_answer_in_bot") {
+        showToast({ key: "own.feeInBot" });
         return;
       }
       showToast({ key: failure.error === "offline" || failure.error === "timeout" ? "own.actionOffline" : "common.saveFailed" });

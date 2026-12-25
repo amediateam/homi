@@ -208,13 +208,13 @@ describe("the legacy layer", () => {
   const layers = { ru: legacyRu, uz: legacyUz, en: legacyEn } as Record<string, Tree>;
 
   it("matches the key list of the pinned release, which keeps the legacy names", () => {
-    expect(keyList.release).toBe("index-BQ21TiYL.js");
+    expect(keyList.release).toBe("index-cC-e-lty.js");
     // 601 keys of the main dictionary (the seven `sheet.narrow*` names of `index-BUU2_cHg.js` and the three `share.*`
-    // names of `index-iUBzVnPW.js` among them; `index-BQ21TiYL.js` brought five and took five) and the 216 of the owner
-    // dictionary (WP-81; the three price hints of `index-B8IA72mi.js` and the six review texts of `index-BQ21TiYL.js`
-    // among them), which keep their legacy names.
-    expect(keyList.keys).toHaveLength(817);
-    expect(keyList.owner?.keys).toHaveLength(216);
+    // names of `index-iUBzVnPW.js` among them; `index-BQ21TiYL.js` brought five and took five) and the 220 of the owner
+    // dictionary (WP-81; the three price hints of `index-B8IA72mi.js`, the six review texts of `index-BQ21TiYL.js` and the
+    // four of `index-cC-e-lty.js` among them), which keep their legacy names.
+    expect(keyList.keys).toHaveLength(821);
+    expect(keyList.owner?.keys).toHaveLength(220);
     expect(keyList.owner?.keys.every((key) => key.startsWith("own.") && keyList.keys.includes(key))).toBe(true);
     for (const layer of Object.values(layers)) {
       expect(Object.keys(flatten(layer)).map(legacyName).sort()).toEqual([...keyList.keys].sort());

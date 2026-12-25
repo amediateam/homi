@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Owner;
 
+use App\Exceptions\Owner\OwnerAnswerInBot;
 use App\Exceptions\Owner\OwnerCabinetDisabled;
 use App\Exceptions\Owner\OwnerLimitReached;
 use App\Exceptions\Owner\OwnerRejected;
@@ -24,6 +25,7 @@ final class OwnerErrors
             'owner_limit' => fn (): OwnerLimitReached => new OwnerLimitReached('account', Config::integer('owner.limits.listings')),
             'rejected_denied' => fn (): OwnerRejected => new OwnerRejected('denied'),
             'rejected_limit' => fn (): OwnerRejected => new OwnerRejected('limit'),
+            'owner_answer_in_bot' => fn (): OwnerAnswerInBot => new OwnerAnswerInBot,
             'request_answer_closed' => fn (): RequestAnswerClosed => new RequestAnswerClosed,
         ];
 

@@ -11,12 +11,12 @@ use Illuminate\Support\Facades\DB;
 /*
  * WP-47, stage A1: the partition commands and their schedule. This suite runs on SQLite locally and on PostgreSQL in
  * the backend CI, inside the transaction of `RefreshDatabase`. On SQLite the action log has no partitions and
- * `partitions:drop-expired` deletes the rows older than 180 days; on PostgreSQL a row 180 days old has no partition
- * to land in, and a drop cannot run inside a transaction, so there the tests check that the migration's partitions
+ * `partitions:drop-expired` deletes the rows older than `retention_days` (145); on PostgreSQL a row that old has no
+ * partition to land in, and a drop cannot run inside a transaction, so there the tests check that the migration's partitions
  * are all there and nothing is dropped, on the real clock (the migration made the partitions of the real month). The partitions themselves are tested in `tests/Pgsql/ActionLogPartitionTest`.
  */
 
-it('deletes the action log rows older than 180 days on SQLite and keeps the younger ones', function (): void {
+it('deletes the action log rows older than 145 days on SQLite and keeps the younger ones', function (): void {
     if (DB::getDriverName() === 'pgsql') {
         $row = ActionLogEntry::factory()->create();
 
@@ -30,8 +30,8 @@ it('deletes the action log rows older than 180 days on SQLite and keeps the youn
 
     Date::setTestNow('2026-11-29 04:20:00');
     $now = CarbonImmutable::now();
-    $expired = ActionLogEntry::factory()->at($now->subDays(180)->subSecond())->create();
-    $kept = ActionLogEntry::factory()->at($now->subDays(180)->addSecond())->create();
+    $expired = ActionLogEntry::factory()->at($now->subDays(145)->subSecond())->create();
+    $kept = ActionLogEntry::factory()->at($now->subDays(145)->addSecond())->create();
 
     $this->artisan('partitions:drop-expired')->expectsOutputToContain('user_action_log: deleted 1 rows.')->assertSuccessful();
 

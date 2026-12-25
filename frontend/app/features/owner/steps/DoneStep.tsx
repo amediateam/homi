@@ -29,8 +29,9 @@ function openBot(): void {
  * `own.doneTextNoRadar` with radars off), the demand line and `own.doneNext`; an edit — «Сохранили» and «Объявление
  * обновлено.», confetti only after a mascot tap; a held publish — «На проверке» and its text, no confetti, no haptics,
  * no demand line and never a reason. Footer «Мои объявления» and «Готово»; «Готово», Back and the swipe close the form.
- * A listing in review before publication (WP-94) shows «На проверке» with the code of the video when there is one, and
- * «Открыть бот» in place of «Готово».
+ * A listing in review before publication (WP-94) shows «На проверке» with the code of the video, or that the video has
+ * come (WP-95), and «Открыть бот» in place of «Готово». A listing that review refused (WP-95) shows «Не опубликовано» with
+ * its text and «Мои объявления» alone.
  */
 export function DoneStep() {
   const t = useTranslations();
@@ -61,12 +62,26 @@ export function DoneStep() {
     </div>
   );
 
+  if (kind === "refused") {
+    const mine = (
+      <Button data-action="mine" onClick={() => void openMyListings()}>
+        {t("own.mine")}
+      </Button>
+    );
+    return (
+      <StepFrame onClose={() => void closeOwnerForm()} step="done" title={t("own.status.refused")} footer={mine}>
+        <p data-done="refused" className="text-[15px] leading-[1.45] text-text">
+          {t("own.refused")}
+        </p>
+      </StepFrame>
+    );
+  }
   if (inReview) {
     return (
       <StepFrame onClose={() => void closeOwnerForm()} step="done" title={t("own.reviewTitle")} footer={footer}>
         <div data-done="review" className="flex flex-col gap-3 text-[15px] leading-[1.45] text-text">
           <p>{t("own.reviewText")}</p>
-          {listing.reviewCode === null ? null : <p data-review-code="">{t("own.reviewCode", { code: listing.reviewCode })}</p>}
+          {listing.reviewCode === null ? <p data-review-got="">{t("own.reviewGot")}</p> : <p data-review-code="">{t("own.reviewCode", { code: listing.reviewCode })}</p>}
         </div>
       </StepFrame>
     );

@@ -20,6 +20,21 @@ function loadTestBoundaries(?string $path = null): int
     ])->run();
 }
 
+/**
+ * The synthetic boundaries without some codes, as a new file.
+ *
+ * @param  list<string>  $codes
+ */
+function boundariesWithout(array $codes): string
+{
+    $collection = json_decode((string) file_get_contents(resource_path('fixtures/geo/boundaries.test.geojson')), true);
+    $collection['features'] = array_values(array_filter($collection['features'], fn (array $feature): bool => ! in_array($feature['properties']['code'], $codes, true)));
+    $file = (string) tempnam(sys_get_temp_dir(), 'homi-geo-');
+    file_put_contents($file, json_encode($collection));
+
+    return $file;
+}
+
 beforeEach(function (): void {
     expect(loadTestBoundaries())->toBe(0);
 });
@@ -53,6 +68,20 @@ it('stores the dataset\'s source, licence and attribution with every row, and re
         ->and(GeoBoundary::query()->count())->toBe(5)
         ->and(GeoBoundary::query()->distinct()->pluck('attribution')->all())->toBe(['HOMI tests'])
         ->and(GeoBoundary::query()->where('kind', 'district')->pluck('city_code')->unique()->values()->all())->toBe(['tashkent']);
+});
+
+it('lists the reference cities and districts that have no boundary after a load, and exits 0', function (): void {
+    $options = ['path' => boundariesWithout(['andijan', 'chilonzor']), '--source' => 's', '--licence' => 'l', '--attribution' => 'a'];
+
+    try {
+        test()->artisan('geo:load-boundaries', $options)
+            ->expectsOutputToContain('3 boundaries loaded.')
+            ->expectsOutputToContain('Reference cities without a boundary, whose owners cannot place a point: tashkent_region, andijan')
+            ->expectsOutputToContain('tashkent/chilonzor')
+            ->assertSuccessful();
+    } finally {
+        @unlink($options['path']);
+    }
 });
 
 it('loads nothing when a code is not in the reference, and keeps the rows it had', function (): void {

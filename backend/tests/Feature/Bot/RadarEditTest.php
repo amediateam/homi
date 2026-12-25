@@ -4,17 +4,21 @@ use App\Enums\Delivery\DeliveryOrigin;
 use App\Enums\Telegram\ConversationKind;
 use App\Models\Radar;
 use App\Models\RadarDelivery;
+use App\Models\TelegramUpdate;
 use App\Services\Radar\RadarWriteLimit;
 use App\Services\Search\SearchFilters;
 use App\Services\Sources\Data\FlowEstimate;
 use App\Telegram\Callbacks\CallbackCodec;
 use App\Telegram\Rendering\BotText;
+use App\Telegram\Updates\UpdateRouter;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Tests\Support\Bot\Conversation;
 use Tests\Support\Bot\RadarScreens;
 use Tests\Support\Bot\WizardHarness;
 use Tests\Support\Bot\WizardReferenceFixture;
 use Tests\Support\FakeListingSource;
+use Tests\Support\Telegram\UpdateFactory;
 
 /*
  * WP-55 step 8, feature test 4: the edit of a saved radar (BOT-066, BOT-067, BTN-055, BTN-056, TXT-BOT-011,
@@ -311,6 +315,130 @@ it('refuses to save when the source returns the city without districts, until th
     WizardHarness::then($chat, 'bot.review.edit.area', 'Готово (0)');
     $chat->press('bot.radar.edit_save')->expectToast('TXT-BOT-075');
     expect(Radar::query()->sole()->filters['districts'])->toBe([]);
+});
+
+/**
+ * The conversation with the card open of the user's radar in a city the reference data does not have, its area drawn in
+ * that city; `$chosen` is the city of the user's settings.
+ */
+function goneCityCard(?string $chosen = null, string $locale = 'ru'): Conversation
+{
+    $user = RadarScreens::user(locale: $locale);
+    $user->settings()->update(['city' => $chosen]);
+    $radar = RadarScreens::radar($user, [
+        'city' => 'samarkand', 'districts' => ['samarkand_01'], 'zones' => ['samarkand_center'], 'polygon' => [[39.64, 66.94], [39.68, 66.99], [39.65, 67.02]],
+        'near_metro' => true, 'below_median' => true, 'rooms_min' => 2, 'rooms_max' => 2,
+    ]);
+    $chat = conversation(locale: $locale);
+    $chat->send('/subs');
+    WizardHarness::skip($chat);
+    $chat->pressData(CallbackCodec::encode('sb', $radar->id, 'op'));
+    WizardHarness::skip($chat);
+
+    return $chat;
+}
+
+/** The sentence that says why the city of the edited radar changed. */
+function goneCityNotice(): string
+{
+    return BotText::plain('radar.retired.city', [], 'ru');
+}
+
+it('opens a radar whose city left the reference in the default city, without the old city\'s area, and stores nothing', function (?string $chosen, string $city, bool $marketAndMetro): void {
+    $chat = goneCityCard($chosen);
+    $before = Radar::query()->sole()->filters;
+
+    WizardHarness::then($chat, 'bot.subs.buttons.edit');
+
+    expect(WizardHarness::filters())->toMatchArray([
+        'city' => $city, 'districts' => [], 'zones' => [], 'polygon' => null, 'near_metro' => $marketAndMetro, 'below_median' => $marketAndMetro,
+        'rooms_min' => 2, 'rooms_max' => 2, 'price_max' => 800,
+    ])
+        ->and(WizardHarness::lastText($chat))->toContain(goneCityNotice())
+        ->not->toContain(BotText::plain('radar.retired.area', [], 'ru'))
+        ->and(Radar::query()->sole()->filters)->toBe($before);
+})->with([
+    'the city of the settings, without a metro and a market median' => ['andijan', 'andijan', false],
+    'the first city when the settings name none' => [null, 'tashkent', true],
+    'the first city when the settings name a city that is gone too' => ['samarkand', 'tashkent', true],
+]);
+
+it('says why the city changed in the user\'s language', function (string $locale, string $sentence): void {
+    $chat = goneCityCard(locale: $locale);
+
+    WizardHarness::then($chat, 'bot.subs.buttons.edit');
+
+    expect(WizardHarness::lastText($chat))->toContain($sentence);
+})->with([
+    'ru' => ['ru', 'Город этого радара больше не поддерживается'],
+    'uz' => ['uz', 'Bu radardagi shahar endi qoʻllab-quvvatlanmaydi'],
+    'en' => ['en', 'This radar’s city is no longer supported'],
+]);
+
+it('stores the default city of a radar whose city is gone only on «Сохранить»', function (): void {
+    $chat = goneCityCard('andijan');
+    WizardHarness::then($chat, 'bot.subs.buttons.edit');
+
+    $chat->press('bot.radar.edit_save')->expectToast('TXT-BOT-075');
+
+    $radar = Radar::query()->sole();
+    expect($radar->city)->toBe('andijan')
+        ->and($radar->filters)->toMatchArray(['city' => 'andijan', 'districts' => [], 'zones' => [], 'polygon' => null, 'rooms_max' => 2, 'price_max' => 800]);
+});
+
+it('leaves a radar whose city is gone as it was on cancel', function (): void {
+    $chat = goneCityCard('andijan');
+    $before = Radar::query()->sole()->filters;
+    WizardHarness::then($chat, 'bot.subs.buttons.edit');
+
+    $chat->press('bot.wizard.cancel')->expectSilent()->expectEdit('TXT-BOT-026', [])->expectNothing();
+
+    expect(Radar::query()->sole()->filters)->toBe($before);
+});
+
+it('keeps the sentence about the city through other steps and Back, and drops it once the area is answered', function (): void {
+    $chat = goneCityCard();
+    WizardHarness::then($chat, 'bot.subs.buttons.edit', 'bot.review.edit.rooms', '2–3');
+    expect(WizardHarness::lastText($chat))->toContain(goneCityNotice());
+
+    WizardHarness::then($chat, 'bot.review.edit.area', 'Юнусабад', 'bot.buttons.back');
+    expect(WizardHarness::lastText($chat))->toContain(goneCityNotice());
+
+    WizardHarness::then($chat, 'bot.review.edit.area', 'Готово (0)');
+    expect(WizardHarness::lastText($chat))->toContain('Радар — что изменить?')->not->toContain(goneCityNotice());
+});
+
+it('answers a retry of the row that opened the edit in the default city with the same screen', function (): void {
+    $chat = goneCityCard();
+    $api = $chat->api();
+    $card = collect($api->calls())->last(fn (array $call): bool => $call[0] === 'editMessageText')[1]['message_id'];
+    $update = (new UpdateFactory(900_000_301))->callback(CallbackCodec::encode('sb', Radar::query()->sole()->id, 'ed'), $card);
+    $row = (new TelegramUpdate)->forceFill(['id' => 9301, 'update_id' => $update['update_id']]);
+    $from = count($api->calls());
+
+    app(UpdateRouter::class)->process($update, $row);
+    $first = array_slice($api->calls(), $from);
+    Cache::forget('bot:replies:9301');
+    app(UpdateRouter::class)->process($update, $row);
+    $second = array_slice($api->calls(), $from + count($first));
+    WizardHarness::skip($chat);
+
+    $edits = static fn (array $calls): array => array_values(array_filter($calls, static fn (array $call): bool => $call[0] === 'editMessageText'));
+    expect($edits($first))->toHaveCount(1)
+        ->and($edits($first)[0][1]['text'])->toContain('Город этого радара больше не поддерживается')
+        ->and($edits($second))->toBe($edits($first))
+        ->and(array_column($second, 0))->not->toContain('sendMessage');
+});
+
+it('answers «source unavailable» and opens no edit when the reference has no city to put in place of the one that is gone', function (): void {
+    WizardReferenceFixture::bind()->noCities = true;
+    $chat = goneCityCard();
+    $before = Radar::query()->sole()->filters;
+
+    $chat->press('bot.subs.buttons.edit')->expectToast('bot.common.source_unavailable')->expectNothing();
+
+    expect(WizardHarness::store()->current())->toBeNull()
+        ->and(Radar::query()->sole()->filters)->toBe($before);
 });
 
 it('answers the outdated alert and shows the list when the radar was deleted during the edit', function (): void {

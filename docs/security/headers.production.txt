@@ -19,8 +19,8 @@ GET https://homi.uz/ 200
   none X-Robots-Tag
 
 # --- Mini App: a nonce per request (ADR-0020), framed by Telegram Web and therefore without X-Frame-Options (Q-SEC-012).
-# The media host is NEXT_PUBLIC_CDN_URL. The tile host is the default raster map's; with a hosted map file put its
-# origin (CSP_TILE_HOSTS) here. The PostHog host is the EU cloud's (CSP_ANALYTICS_HOSTS).
+# The media host is NEXT_PUBLIC_CDN_URL. The tile hosts are the raster map's and,
+# for HOMI's own map file, the media host again (CSP_TILE_HOSTS). The PostHog host is the EU cloud's (CSP_ANALYTICS_HOSTS).
 GET https://app.homi.uz/ru 200
   same Strict-Transport-Security: max-age=31536000; includeSubDomains
   same X-Content-Type-Options: nosniff
@@ -32,7 +32,7 @@ GET https://app.homi.uz/ru 200
   csp script-src 'self' 'nonce-* 'strict-dynamic' https://telegram.org
   nocsp script-src 'unsafe-eval' 'unsafe-inline'
   csp img-src 'self' https://cdn.homi.uz https://tile.openstreetmap.org
-  csp connect-src 'self' https://tile.openstreetmap.org https://eu.i.posthog.com
+  csp connect-src 'self' https://tile.openstreetmap.org https://cdn.homi.uz https://eu.i.posthog.com
   csp object-src 'none'
   csp base-uri 'none'
   csp frame-ancestors https://web.telegram.org

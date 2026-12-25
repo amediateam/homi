@@ -8,6 +8,8 @@ Copies of the staging files on the same web host `159.253.19.121` (ADR-0011: sta
 | `homi.uz`, `app.`, `arm.`, `api.`, `hook.homi.uz` | `staging.homi.uz`, `app.`, `arm.`, `api.`, `hook.staging.homi.uz` — no `www`; **`X-Robots-Tag: noindex, nofollow` on every staging host** |
 | Next SSR on `127.0.0.1:3100–3102` | `127.0.0.1:3200–3202` |
 | `horizon-homi.service`, `homi-next-{landing,app,arm}.service` | `horizon-homi-staging.service`, `homi-staging-next-{landing,app,arm}.service` |
+| `homi-schedule.{service,timer}` | `homi-staging-schedule.{service,timer}` |
+| FPM pool `homi`, 20 workers, `/run/php/php8.6-fpm-homi.sock` | `homi-staging`, 6 workers, `/run/php/php8.6-fpm-homi-staging.sock` |
 | database `homi_db` | `homi_staging_db` (password only in `/root/.homi-secrets/staging-db.password` on the host) |
 | `REDIS_DB=3`, `REDIS_CACHE_DB=4`, prefix `homi-production-` | `REDIS_DB=5`, `REDIS_CACHE_DB=6`, prefix `homi-staging-` |
 | `APP_ENV=production` | `APP_ENV=staging` (`APP_DEBUG=false` in both) |

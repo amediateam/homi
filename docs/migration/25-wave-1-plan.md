@@ -27,23 +27,23 @@ The legacy product is the description of the behaviour, not a source of code (DE
 | Surface | Inventory | Where it is described |
 | ------- | --------- | --------------------- |
 | Mini App screens, sheets, overlays, states | 64 (SCR-001 … SCR-064) | `03` §2, `data/screens.json` |
-| Client business rules | 139 (`BR-APP`) | `03` §4 |
-| Client defects and decisions | 102 (`LB-APP`) | `03` §5, §5b |
+| Client business rules | 140 (`BR-APP`) | `03` §4 |
+| Client defects and decisions | 105 (`LB-APP`) | `03` §5, §5b |
 | Telegram integration points | 49, of which 44 in use (TMA-001 … TMA-049) | `05` |
 | API methods the client uses | 56 (API-001 … API-056) | `08` §2 |
 | Bot handlers, buttons, texts | 91, 76, 88 | `04`, `data/bot-handlers.json` |
 | Landing items | 47 of the 72 `LND` items at landing release `d82e3a08283c` (44 of 69 at `d9bbbc696337`, 39 of 64 at the audit); the other 25 are SEO pages (Wave 3) | `03b` |
-| Texts | 607 keys per locale at the baseline `index-BQ21TiYL.js` and at `index-iUBzVnPW.js` (604 at `index-BUU2_cHg.js` and `index-Bu4n8zm5.js`, 597 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`), and 216 of the owner cabinet's dictionary (210 before `index-BQ21TiYL.js`; `03` §3.1); the bot catalogue of `04` | `$KVADRO_ROOT/demo/app/src/i18n/locales/` |
+| Texts | 607 keys per locale at the baseline `index-cC-e-lty.js`, at `index-BQ21TiYL.js` and at `index-iUBzVnPW.js` (604 at `index-BUU2_cHg.js` and `index-Bu4n8zm5.js`, 597 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`), and 220 of the owner cabinet's dictionary (216 at `index-BQ21TiYL.js`, 210 before it; `03` §3.1); the bot catalogue of `04` | `$KVADRO_ROOT/demo/app/src/i18n/locales/` |
 
-The audit describes legacy release `index-BQ21TiYL.js`, pinned in `wave-1/baseline.md` by its intake of 2026-12-24
-(before it `index-iUBzVnPW.js`, `index-Bu4n8zm5.js`, `index-BUU2_cHg.js`, `index-BWBs2Kjq.js`, `index-YX9bFVws.js`, `index-CIa0Ldj2.js`,
+The audit describes legacy release `index-cC-e-lty.js`, pinned in `wave-1/baseline.md` by its intake of 2026-12-25
+(before it `index-BQ21TiYL.js`, `index-iUBzVnPW.js`, `index-Bu4n8zm5.js`, `index-BUU2_cHg.js`, `index-BWBs2Kjq.js`, `index-YX9bFVws.js`, `index-CIa0Ldj2.js`,
 `index-CBlEKxdL.js` and `index-BnFvC-Ft.js`; the pin of WP-02, `index-DY_DH7h-.js`, answered Q-APP-024). Each later
 release is read into the audit as described in section 8.
 
 The owner cabinet «Сдать квартиру» and the contact request to an owner arrived with `index-CBlEKxdL.js`: SCR-049 …
 SCR-062, BR-APP-075 … BR-APP-103, LB-APP-054 … LB-APP-078, TMA-046, API-037 … API-054 and BOT-086 … BOT-091. The
-developer put the cabinet into Wave 1 (DEC-69); the packages WP-80 … WP-89 build it, and section 14 counts all 63
-screens.
+developer put the cabinet into Wave 1 (DEC-69); the packages WP-80 … WP-89 build it, and section 14 counts all
+screens (64 since SCR-064 of `index-iUBzVnPW.js`).
 
 ## 2. Scope and rules
 
@@ -216,7 +216,7 @@ Both engines (DEC-44): MapLibre GL with supercluster and PMTiles as the main eng
 protomaps-leaflet as the fallback. Both are client-only and loaded on demand. WP-27 defines the initial engine
 choice and [WP-91](wave-1/WP-91-catch-up-gl-failure.md) defines live recovery and pending construction at r52.
 Tiles: the address comes from the reference data; until HOMI hosts its own PMTiles file (KV-INF-021, production
-track) the value is `null` and both engines use the raster fallback the legacy client already has. That fallback is
+track; `MAP_TILES_URL` on `chore/launch-shared-files`) the value is `null` and both engines use the raster fallback the legacy client already has. That fallback is
 the public OpenStreetMap tile server, which is not meant to carry a product's traffic: hosting the tile file is a
 condition of the launch package (WP-70), not an option. The vector path cannot be tested before the file exists.
 The owner's place picker uses the same two engines (WP-81).
@@ -305,7 +305,7 @@ frontend/
 | `GET /me` | user part of meta (API-001) | native; carries the owner's pending count (fix of LB-APP-066) |
 | `GET /settings`, `PATCH /settings` | API-024, API-025 | native |
 | `POST /settings/card-sample` | API-036 (since legacy release `index-BnFvC-Ft.js`) | native (HOMI's bot sends the sample card; stub until WP-53 and WP-57) |
-| `GET /reference` | shared part of meta and the bot names (API-001, API-003) | legacy, cached; bot name, support name, limits and `radars_enabled` always from HOMI's configuration; `owner_enabled` and the cabinet's limits from HOMI's configuration |
+| `GET /reference` | shared part of meta and the bot names (API-001, API-003) | legacy, cached; bot name, support name, limits and `radars_enabled` always from HOMI's configuration; `owner_enabled`, `rich_cards_enabled` (WP-66) and the cabinet's limits from HOMI's configuration |
 | `GET /cities` | API-002 | legacy, cached |
 | `GET /listings` | feed (API-004) | legacy + overlay + owner listings (DEC-70) |
 | `GET /listings/count`, `GET /listings/flow` | API-005, API-006 | legacy + owner listings |
@@ -472,17 +472,18 @@ its number is HOMI's.
 `OWNER_CABINET_ENABLED` off (DEC-81). Seven gates stand between them and real owners. The developer named the bot
 and the legal gate (answer 14), put the consent text into the legal gate (DEC-87) and let staging go on before it
 with staff accounts (DEC-88); the other gates are the plan's (*integrator defaults, listed for the reviewer*), gates
-5 – 7 from the security review of the plan:
+5 – 7 from the security review of the plan. Since 2026-12-24 the cabinet and the relay are part of the launch (DEC-139),
+and the head of HOMITECH approves what gate 1 gave to a lawyer (DEC-141):
 
 | # | Gate | Blocks | Buildable before it |
 | - | ---- | ------ | ------------------- |
-| 1 | **The legal basis** (Q-SEC-021) and the privacy text for the owner's number in plain text, the photos and the true location, the form, the requests with the seeker's first name, and the relay to the operator; the owner's consent text approved by the lawyer (DEC-87) | The switch-on of DEC-81 on production (on staging the checks of WP-89 run before this gate, by DEC-88: only staff accounts, limited by `OWNER_CABINET_ALLOWED_IDS`, with the written consent of each, their data erased after the checks, and gate 5 first); the final texts of WP-56, WP-61 and WP-70; the relay's switch (WP-87) | WP-80 … WP-83 on stubs; WP-84 … WP-86, WP-88, WP-89 merged with the switch off; the texts marked "pending legal review" as WP-56 does |
-| 2 | **The operator's answers** (points 14 – 21 of `decisions/2026-11-14-operator-request.md`) | WP-87 only | The request sheet for a legacy `gate` listing on stubs (`100024`, scenario `relay_on`); the neutral bar of DEC-75 |
+| 1 | **The legal basis** (Q-SEC-021) and the privacy text for the owner's number in plain text, the photos and the true location, the form, the requests with the seeker's first name, and the relay to the operator; the owner's consent text approved by the head of HOMITECH (DEC-87, DEC-141; no lawyer). The Russian texts of the bot and the landing were approved on 2026-12-24; their publication is owed, and so is the approval of the consent text, which that approval does not name | The switch-on of DEC-81 on production (on staging the checks of WP-89 run before this gate, by DEC-88: only staff accounts, limited by `OWNER_CABINET_ALLOWED_IDS`, with the written consent of each, their data erased after the checks, and gate 5 first); the final texts of WP-56, WP-61 and WP-70; the relay's switch (WP-87) | WP-80 … WP-83 on stubs; WP-84 … WP-86, WP-88, WP-89 merged with the switch off; the texts marked "pending legal review" as WP-56 does |
+| 2 | **The operator's answers** (points 14 – 21 of `decisions/2026-11-14-operator-request.md`; sent, no answer on 2026-12-24) | WP-87, and with it the launch (DEC-139) | The request sheet for a legacy `gate` listing on stubs (`100024`, scenario `relay_on`); the neutral bar of DEC-75 |
 | 3 | **The bot can confirm a phone and deliver requests** (WP-88, WP-89) | The switch-on | Everything; it is why the switch exists |
-| 4 | **Infrastructure**: PostGIS in `homi_db` (`docs/infrastructure/deployment.md:140`); the boundary file loaded (Q-DATA-051); the `owner/` path of the public disk served by the CDN host; `SHOWN_POINT_SECRET`, `OWNER_MODERATOR_IDS` set | The deploy of WP-84 to production (PostGIS); the switch-on (the rest) | Everything else |
+| 4 | **Infrastructure**: PostGIS in `homi_db` (`docs/infrastructure/deployment.md:140`); the boundary file loaded (Q-DATA-051; OpenStreetMap, DEC-136, the candidate is on `feat/wp-84-boundaries` and no database has it); the `owner/` path of the public disk served by the CDN host; `SHOWN_POINT_SECRET`, `OWNER_MODERATOR_IDS` set | The deploy of WP-84 to production (PostGIS); the switch-on (the rest) | Everything else |
 | 5 | **No number in the observability tools** (default 28; on staging too, DEC-88): the leak protections of WP-84 and WP-88 deployed — Telescope hides the phone, `init_data` and the contact fields, the number's masking cast, an exception reporter that drops the query bindings and messages that carry it — and Telescope records none of the cabinet's requests and jobs with their values. Whether `TELESCOPE_RECORD_ALL` changes on the servers is the production track's to answer | The switch-on of DEC-81, on staging too | Everything else |
-| 6 | **Hardening and a way to contest**: WP-70 merged and deployed (Telescope off on production, `RedactSecrets`, the leak scans and `security:check` green); a working contact for an owner to contest a hold or a rejection — the support bot of WP-59 (DEC-56) or another channel named in the rejection, hold and privacy texts | The switch-on on production (on staging a team contact in the texts is enough) | Everything else |
-| 7 | **The disclosure quota**: DEC-19's soft and hard thresholds and the daily cap of Q-API-085 are numbers in the production env, not blank, so that no account can walk the native numbers and collect every `phone`-mode owner's number | The switch-on on production | Everything else |
+| 6 | **Hardening and a way to contest**: WP-70 merged and deployed (Telescope off on production, `RedactSecrets`, the leak scans and `security:check` green); a working contact for an owner to contest a hold or a rejection — the support bot of WP-59 (DEC-56) or another channel named in the rejection, hold and privacy texts. At the launch it is the ordinary account @homisupport (DEC-142) | The switch-on on production (on staging a team contact in the texts is enough) | Everything else |
+| 7 | **The disclosure quota**: DEC-19's soft and hard thresholds and the daily cap of Q-API-085 are numbers in the production env, not blank (30 and 60, DEC-138; decided, not set), so that no account can walk the native numbers and collect every `phone`-mode owner's number | The switch-on on production | Everything else |
 
 ## 6. The bot
 
@@ -503,7 +504,8 @@ with the hint that leads to the wizard.
 relays the message to the private chats of the operators (Telegram ids from configuration) and relays their replies
 back. It stores who talks to whom and when, not the text of the messages. The support buttons of the Mini App, the
 bot and the landing lead to it; they stay hidden while no support bot is configured. Legacy's support bot was not
-audited (GAP-026), so this is HOMI's own design, not a parity item; its package is WP-59.
+audited (GAP-026), so this is HOMI's own design, not a parity item; its package is WP-59. It is built and stays off at the launch: the
+support links lead to the ordinary Telegram account @homisupport (DEC-142).
 
 **The cabinet in the bot.** A contact the user shares with the bot while the phone window of his draft is open is the
 owner's number for that draft and is stored with it in plain text (DEC-72); any other contact goes to `/owner`, which
@@ -559,7 +561,10 @@ photos and the requests with the seeker's first name, and the relay to the opera
    change). Then `index-BQ21TiYL.js` on the same day (the release of 22 Dec 2026: who placed a listing instead of
    «Проверенный хозяин», the deposit note, the check of a new owner listing before its publication, the news mark of an
    owner launch; the catch-up package WP-94 with the fields `owner_self`, `review` and `review_code`, no new method;
-   DEC-73 and DEC-77 stay in force). The legacy landing has its own changelog and pin: its
+   DEC-73 and DEC-77 stay in force). Then `index-cC-e-lty.js` on 2026-12-25 (the release of 24 Dec 2026: the refusal of
+   a new owner listing, the received video, the question of the bot about a change of status; the catch-up package WP-95
+   with the field `refused` and the error code `owner_answer_in_bot`, no new method; DEC-73 stays in force). The legacy
+   landing has its own changelog and pin: its
    intake on 2026-11-20 read four landing releases (`67b3942a8340` … `d9bbbc696337`; three decisions DEC-95 …
    DEC-97, the package WP-62, the `showcase` counts and a nullable pin `floor` on stubs; `wave-1/baseline.md`, "The
    landing pin"); its intake on 2026-12-03 read three more (`1f7feec3b575` … `d82e3a08283c`: the call to owners,
@@ -646,14 +651,14 @@ needs from that track, and a migration reaches production only with that track's
 
 ## 12. The queue in outline
 
-Seventy-one work packages in seven stages (0, A … F), worked strictly in order by whoever holds the relay (DEC-45). The
+Seventy-two work packages in seven stages (0, A … F), worked strictly in order by whoever holds the relay (DEC-45). The
 table of record with statuses is `wave-1/README.md`.
 
 | Stage | Packages | Content |
 | ----- | -------- | ------- |
 | 0 Start | WP-00 … WP-03 | Media ownership fix; ADRs and shared files; operator request and baseline pin; dependencies and test tooling |
 | A Contract | WP-10 … WP-13 | Source drivers, flags, stubs, OpenAPI, generated types; the stub contract of every method |
-| B Mini App on stubs | WP-20 … WP-39, WP-80 … WP-83, WP-90, WP-65, WP-91 … WP-94 | Foundation, Telegram layer and session, data layer, gates and shell, feed, filters, listing, both map engines, saved, radars, settings, analytics, acceptance on stubs; the legacy intakes and the catch-up packages WP-34 … WP-39, WP-90, WP-65, WP-91, WP-93 and WP-94 that bring merged screens up to the pin; the map lifecycle races (WP-92); the owner cabinet on stubs: contract, owner form, owner lists and signals, seeker side |
+| B Mini App on stubs | WP-20 … WP-39, WP-80 … WP-83, WP-90, WP-65, WP-91 … WP-95 | Foundation, Telegram layer and session, data layer, gates and shell, feed, filters, listing, both map engines, saved, radars, settings, analytics, acceptance on stubs; the legacy intakes and the catch-up packages WP-34 … WP-39, WP-90, WP-65, WP-91, WP-93, WP-94 and WP-95 that bring merged screens up to the pin; the map lifecycle races (WP-92); the owner cabinet on stubs: contract, owner form, owner lists and signals, seeker side |
 | C API | WP-40 … WP-48, WP-84 … WP-87 | Sign-in and users, legacy driver, listings, contact and share, personal lists, radars, matching, action log, stubs off; owner listings, contact requests, the mixed feed, the relay |
 | D Bot | WP-50 … WP-59, WP-64, WP-66, WP-88, WP-89 | Webhook and client, router and texts, commands, cards, wizard, radar screens, settings and privacy, sending, profile and tests, the support bot; the owner's phone, requests and answers, the cabinet's switch-on |
 | E Landing | WP-60 … WP-63 | Landing data, landing pages, the Mini App launch with a search filter, Meta ads |
@@ -679,7 +684,7 @@ state.
 
 1. Every work package is done by its definition (section 9).
 2. No method answers from a stub on production; `meta.source` is `legacy` or `native` everywhere.
-3. All 63 screens and all bot scenarios have a signed checklist.
+3. All 64 screens (SCR-001 … SCR-064) and all bot scenarios have a signed checklist.
 4. The Mini App works in iOS, Android, Desktop and Web clients of Telegram, in cookie mode and header mode.
 5. Radars deliver: an instant card, a digest and a quiet-hours release were each observed on production.
    `RADAR_CREATION_ENABLED` is on.

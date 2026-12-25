@@ -181,7 +181,7 @@ for names; if a name differs from the text here, use theirs and do not create a 
 | `support_username` | `config('telegram.support.username')`, env `TELEGRAM_SUPPORT_USERNAME` (both created by WP-11; no second env name) | `:support` → `@<username>`; empty string and one warning when unset |
 | `site_url` | `BRAND_SITE_URL`, default `https://homi.uz` | `:site` → the host, for example `homi.uz` |
 | `miniapp_url` | `TELEGRAM_MINIAPP_URL`, default in `.env.example` `https://app.homi.loc/` | — (buttons, WP-52) |
-| `privacy_url` | `BRAND_PRIVACY_URL`; blank means `<site_url>/privacy` (WP-61 is authoritative for the path) | — |
+| `privacy_url` | `BRAND_PRIVACY_URL`; blank means the site's page of the reader's language: `<site_url>/privacy/`, `/uz/privacy/`, `/en/privacy/` (since 2026-12-25; WP-61 is authoritative for the path) | — |
 
 `App\Support\Brand` gives typed access (`name()`, `bot()`, `support()`, `site()`, `miniAppUrl()`, `privacyUrl()`).
 

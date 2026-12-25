@@ -3,13 +3,14 @@
 import type { Locale } from "@homi/config";
 import { Button, House, LocateFixed, useSwipeBack } from "@homi/ui";
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { MapAttribution } from "@/features/map/MapAttribution";
 import { attributionOf } from "@/features/map/tiles";
 import { useDocumentLook } from "@/features/map/useDocumentLook";
 import { useLocate } from "@/features/map/useLocate";
+import { useCoveringLayer, useLayerFocus } from "@/features/shell/useCoveringLayer";
 import { useReference } from "@/lib/reference/useReference";
 import { tg } from "@/lib/telegram";
 
@@ -27,9 +28,11 @@ export type PickerNote = "pickDenied" | "pickFailed" | "pickFarMe" | "pickRough"
 /**
  * The place picker (WP-81, SCR-051, BR-APP-076 … BR-APP-078, BR-APP-097): a full-screen map portalled at
  * `--z-backdrop` with a fixed pin (lifted while the map moves), the label under it, «Найти меня» when Telegram can
- * locate, and a glass panel with «Где квартира?», the hint, «Готово» (disabled until the map is there) and «Указать
- * вручную» or «Отмена». Both engines failing shows `own.pickFailed` instead of a blank map. A swipe from the left
- * edge cancels; the map takes every other touch.
+ * locate, and a glass panel with «Где квартира?», the hint, «Готово» (disabled until the map is there and while it
+ * flies to a found position) and «Указать вручную» or «Отмена». Both engines failing shows `own.pickFailed` instead of
+ * a blank map. A swipe from the left edge cancels; the map takes every other touch. It is a dialog named by «Где
+ * квартира?»: Escape is its Back, it takes the focus and gives it back, and the whole shell below it is inert
+ * (`useLayerFocus`, `useCoveringLayer`, KI-41).
  */
 export function PlacePicker({
   start,
@@ -44,7 +47,7 @@ export function PlacePicker({
   onDone: (point: GeoPoint, located: boolean) => void;
   onManual: () => void;
   onCancel: () => void;
-  /** The edge swipe: `closeOwnerForm` at step «where», else `onCancel`. */
+  /** The edge swipe and Escape: `closeOwnerForm` at step «where», else `onCancel`. */
   onSwipe: () => void;
 }) {
   const t = useTranslations();
@@ -52,6 +55,9 @@ export function PlacePicker({
   const { reference } = useReference();
   const container = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useCoveringLayer(layer);
+  useLayerFocus(layer);
   const { scheme, lite } = useDocumentLook();
   const map = usePickerMap(container, start, { tiles: reference.map?.tiles_url, scheme, locale, lite });
   const label = usePlaceLabel(map.center, map.moving);
@@ -105,7 +111,24 @@ export function PlacePicker({
   const labelText = label.kind === "reading" ? "…" : label.kind === "none" ? t("own.pickNoAddr") : label.text;
 
   const picker = (
-    <div ref={layer} data-owner-picker="" className="fixed inset-0 z-(--z-backdrop) flex flex-col bg-bg text-text">
+    <div
+      ref={layer}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      data-owner-picker=""
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          // A held key repeats, and each call is one step back.
+          if (!event.repeat) {
+            onSwipe();
+          }
+        }
+      }}
+      className="fixed inset-0 z-(--z-backdrop) flex flex-col bg-bg text-text outline-none"
+    >
       <div className="relative flex-1">
         <div ref={container} data-no-swipe="" data-map="" className="absolute inset-0 isolate" />
         {map.status === "failed" ? (
@@ -151,14 +174,14 @@ export function PlacePicker({
         )}
       </div>
       <div className="glass flex flex-col gap-2 px-(--gutter) pt-4 pb-[calc(12px+var(--bottom-inset))]">
-        <h2 className="text-[20px] font-bold">{t("own.whereTitle")}</h2>
+        <h2 id={titleId} className="text-[20px] font-bold">{t("own.whereTitle")}</h2>
         <p className="text-[13px] leading-[1.4] text-hint">{t("own.pickHint")}</p>
         {shownNote === null ? null : (
           <p data-picker-note={shownNote} role="status" className="text-[13px] leading-[1.4] text-warn">
             {t(`own.${shownNote}`)}
           </p>
         )}
-        <Button data-action="pick-done" disabled={map.status !== "ready"} onClick={done}>
+        <Button data-action="pick-done" disabled={map.status !== "ready" || map.flying} onClick={done}>
           {t("own.pickDone")}
         </Button>
         <Button variant="text" data-action={first ? "pick-manual" : "pick-cancel"} className="self-center" onClick={first ? onManual : onCancel}>

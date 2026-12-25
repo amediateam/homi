@@ -8,6 +8,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { MapAttribution } from "@/features/map/MapAttribution";
 import { attributionOf } from "@/features/map/tiles";
 import { useDocumentLook } from "@/features/map/useDocumentLook";
+import { ROUTE_OVERLAY_SCROLLER } from "@/features/shell/overlayScroller";
 import { useRouter } from "@/i18n/navigation";
 import { routes } from "@/lib/navigation/routes";
 import { useReference } from "@/lib/reference/useReference";
@@ -21,8 +22,8 @@ export const NEAR_MARGIN = "300px";
 
 /**
  * `true` from the first time `ref` comes within `NEAR_MARGIN` of the listing layer's visible box, and from then on. The
- * listing scrolls inside its `RouteOverlay`, not the window, so that scroller is the observer's root: a margin on the
- * viewport would not reach past the scroller's clip. Without `IntersectionObserver` the box never counts as near.
+ * listing scrolls inside its `RouteOverlay`, not the window, so the layer's scroller is the observer's root: a margin
+ * on the viewport would not reach past the scroller's clip. Without `IntersectionObserver` the box never counts as near.
  */
 function useNearViewport(ref: RefObject<HTMLElement | null>): boolean {
   const [near, setNear] = useState(false);
@@ -37,7 +38,7 @@ function useNearViewport(ref: RefObject<HTMLElement | null>): boolean {
           setNear(true);
         }
       },
-      { root: element.closest('[data-slot="route-overlay"]'), rootMargin: NEAR_MARGIN },
+      { root: element.closest(ROUTE_OVERLAY_SCROLLER), rootMargin: NEAR_MARGIN },
     );
     observer.observe(element);
     return () => observer.disconnect();

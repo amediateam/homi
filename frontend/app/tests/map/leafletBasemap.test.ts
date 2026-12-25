@@ -281,7 +281,7 @@ describe("basemapRules", () => {
     const full = basemapRules(library.protomaps, paletteOf("light"), false, "ru");
     const lite = basemapRules(library.protomaps, paletteOf("light"), true, "ru");
 
-    expect(dataLayers(full.paintRules)).toEqual(["boundaries", "buildings", "earth", "landcover", "landuse", "roads", "water"]);
+    expect(dataLayers(full.paintRules)).toEqual(["boundaries", "buildings", "earth", "landuse", "roads", "water"]);
     expect(dataLayers(lite.paintRules)).toEqual(["boundaries", "earth", "roads", "water"]);
     expect(full.labelRules).toHaveLength(4);
     expect(lite.labelRules).toHaveLength(1);

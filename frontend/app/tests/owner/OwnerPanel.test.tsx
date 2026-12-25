@@ -116,14 +116,14 @@ describe("OwnerPanel (WP-82, SCR-059)", () => {
 
     cleanup();
     resetResources();
-    state.listing = raw({ status: "paused", held: true, hold_reason: "votes_agent" });
+    state.listing = raw({ status: "paused", held: true, hold_reason: "on_hold" });
     await mount(<OwnerPanel listingId={ID} number={NUMBER} />);
     expect(document.querySelector("[data-owner-hints]")).toBeNull();
     expect(document.querySelector("[data-owner-note]")?.textContent).toMatch(/^Объявление проверяем/);
     expect(document.querySelector("[data-owner-panel]")?.textContent).not.toMatch(/риелтор/i);
   });
 
-  it("in review: the chip and the note with the code, or the short text without one; no fill hints (WP-94)", async () => {
+  it("in review: the chip and the note with the code, or that the video has come without one; no fill hints (WP-94, WP-95)", async () => {
     state.listing = raw({ status: "paused", held: true, review: true, review_code: "4821", published_at: null });
     await mount(<OwnerPanel listingId={ID} number={NUMBER} />);
     expect(document.querySelector("[data-owner-status]")?.getAttribute("data-owner-status")).toBe("review");
@@ -135,7 +135,15 @@ describe("OwnerPanel (WP-82, SCR-059)", () => {
     resetResources();
     state.listing = raw({ status: "paused", held: true, review: true, review_code: null });
     await mount(<OwnerPanel listingId={ID} number={NUMBER} />);
-    expect(document.querySelector("[data-owner-note]")?.textContent).toBe("Перед публикацией объявление проходит обычную проверку.");
+    expect(document.querySelector("[data-owner-note]")?.textContent).toBe("Кружок получили — проверяем.");
+  });
+
+  it("refused: the chip and the note of the refusal, no fill hints (WP-95)", async () => {
+    state.listing = raw({ status: "paused", held: true, refused: true, published_at: null });
+    await mount(<OwnerPanel listingId={ID} number={NUMBER} />);
+    expect(document.querySelector("[data-owner-status]")?.getAttribute("data-owner-status")).toBe("refused");
+    expect(document.querySelector("[data-owner-note]")?.textContent).toMatch(/^Объявление не прошло проверку/);
+    expect(document.querySelector("[data-owner-hints]")).toBeNull();
   });
 
   it("a failed read shows the island with «Повторить»", async () => {
@@ -167,6 +175,22 @@ describe("OwnerPanelFooter (SCR-059, LB-APP-059, LB-APP-070)", () => {
     expect(state.toast).toHaveBeenCalledWith({ key: "own.toast.removed" });
     expect(state.reads).toBeGreaterThan(before);
     expect(document.querySelector("[data-owner-footer]")).not.toBeNull();
+  });
+
+  it("a change the bot asked about in the chat: the toast alone, the footer as it was (WP-95)", async () => {
+    state.setStatus.mockResolvedValueOnce({ ok: false, error: "conflict", status: 409, code: "owner_answer_in_bot", method: "PUT", path: "p" } as never);
+    await mount(<OwnerPanelFooter listingId={ID} number={NUMBER} />);
+    await act(async () => fireEvent.click(document.querySelector('[data-action="rented"]')!));
+    expect(state.toast.mock.calls).toEqual([[{ key: "own.feeInBot" }]]);
+    expect([...document.querySelectorAll("[data-owner-footer] [data-action]")].map((node) => node.getAttribute("data-action"))).toEqual(["requests", "edit", "pause", "rented", "remove"]);
+  });
+
+  it("a change the server failed: «Не получилось сохранить», the status and the footer as they were", async () => {
+    state.setStatus.mockResolvedValueOnce({ ok: false, error: "server", status: 500, method: "PUT", path: "p" } as never);
+    await mount(<OwnerPanelFooter listingId={ID} number={NUMBER} />);
+    await act(async () => fireEvent.click(document.querySelector('[data-action="pause"]')!));
+    expect(state.toast.mock.calls).toEqual([[{ key: "common.saveFailed" }]]);
+    expect([...document.querySelectorAll("[data-owner-footer] [data-action]")].map((node) => node.getAttribute("data-action"))).toEqual(["requests", "edit", "pause", "rented", "remove"]);
   });
 
   it("is never empty: a let listing without requests while the cabinet is off, or a failed read, shows MineBar", async () => {

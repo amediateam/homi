@@ -28,8 +28,8 @@ use Illuminate\Validation\ValidationException;
  * The owner cabinet on stubs (WP-80, "Owner fixtures"; real from WP-84 and WP-85). It reads `owner/*.json` and stores
  * nothing: the show answers the entry of `owner/list.json` with that id (`404` for any other), writes answer that entry
  * with the change applied. The complete draft without a phone (`…04`) stands in for the scenarios of the phone and of
- * publish (`phone_set`, `phone_not_uz`, `phone_not_own`, `rejected_*`, `held_check`, `review`, `review_no_code`);
- * the review also shows on that draft inside the list.
+ * publish (`phone_set`, `phone_not_uz`, `phone_not_own`, `rejected_*`, `held_check`, `review`, `review_no_code`,
+ * `refused`); the review and its refusal also show on that draft inside the list.
  */
 final class StubOwner
 {
@@ -194,7 +194,7 @@ final class StubOwner
         // The listing as it is before publish: the phone scenarios apply, while a hold or a refusal is what publish
         // answers, not the state it starts from.
         // (`rejected_*` and `owner_limit` are answered by the controller's scenario errors before this point.)
-        $outcome = in_array($context->scenario, ['held_check', 'review', 'review_no_code'], true);
+        $outcome = in_array($context->scenario, ['held_check', 'review', 'review_no_code', 'refused'], true);
         $entry = $outcome ? $this->entry($id) : $this->entry($id, $context);
 
         if ($context->scenario === 'listing_locked' || OwnerListing::fromArray($entry)->locked()) {
@@ -347,7 +347,8 @@ final class StubOwner
         return new OwnerPlace(null, null);
     }
 
-    public function demand(SourceContext $context): OwnerDemand
+    /** The demand of the fixture; a room has no usual price, as in `DemandEstimator`. */
+    public function demand(SourceContext $context, bool $room): OwnerDemand
     {
         $data = $this->fixtures->get('owner/demand');
         $few = $context->scenario === 'demand_few';
@@ -357,8 +358,8 @@ final class StubOwner
         return new OwnerDemand(
             count: ! $radars ? 0 : ($few ? null : Fields::nullableInt($data, 'count')),
             few: $radars && ($few || Fields::bool($data, 'few')),
-            usualLowUsd: Fields::nullableInt($data, 'usual_low_usd'),
-            usualHighUsd: Fields::nullableInt($data, 'usual_high_usd'),
+            usualLowUsd: $room ? null : Fields::nullableInt($data, 'usual_low_usd'),
+            usualHighUsd: $room ? null : Fields::nullableInt($data, 'usual_high_usd'),
         );
     }
 
@@ -391,14 +392,14 @@ final class StubOwner
     }
 
     /**
-     * An item of the list: only the review of WP-94 reaches it, the other scenarios stay those of the show answer.
+     * An item of the list: only the review of WP-94 and its refusal (WP-95) reach it, the other scenarios stay those of the show answer.
      *
      * @param  array<array-key, mixed>  $entry
      * @return array<array-key, mixed>
      */
     private function listed(array $entry, SourceContext $context): array
     {
-        return in_array($context->scenario, ['review', 'review_no_code'], true) ? $this->scenario($entry, $context) : $entry;
+        return in_array($context->scenario, ['review', 'review_no_code', 'refused'], true) ? $this->scenario($entry, $context) : $entry;
     }
 
     /**
@@ -419,14 +420,15 @@ final class StubOwner
             'phone_not_own' => array_merge($entry, ['phone_error' => 'not_own']),
             'rejected_denied' => array_merge($entry, ['status' => 'rejected', 'reject_reason' => 'denied']),
             'rejected_limit' => array_merge($entry, ['status' => 'rejected', 'reject_reason' => 'limit']),
-            'held_check', 'review', 'review_no_code' => array_merge($entry, ['number' => self::NEXT_NUMBER], $this->waiting($context)),
+            'held_check', 'review', 'review_no_code', 'refused' => array_merge($entry, ['number' => self::NEXT_NUMBER], $this->waiting($context)),
             default => $entry,
         };
     }
 
     /**
-     * What a publish that does not reach the feed at once leaves: held by the realtor check (`held_check`), or in the
-     * review before the first publication (`review`, `review_no_code`; WP-94).
+     * What a publish that does not reach the feed at once leaves: held by the realtor check (`held_check`), in the
+     * review before the first publication (`review`, and `review_no_code` once the video has come; WP-94), or refused by
+     * it (`refused`; WP-95).
      *
      * @return array<string, mixed>
      */
@@ -434,9 +436,11 @@ final class StubOwner
     {
         $state = ['status' => 'paused', 'held' => true, 'published_at' => null];
 
-        return $context->scenario === 'held_check'
-            ? [...$state, 'hold_reason' => 'check_agent']
-            : [...$state, 'review' => true, 'review_code' => $context->scenario === 'review' ? self::REVIEW_CODE : null];
+        return match ($context->scenario) {
+            'held_check' => [...$state, 'hold_reason' => 'on_hold'],
+            'refused' => [...$state, 'refused' => true],
+            default => [...$state, 'review' => true, 'review_code' => $context->scenario === 'review' ? self::REVIEW_CODE : null],
+        };
     }
 
     /**

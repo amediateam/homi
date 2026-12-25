@@ -9,7 +9,7 @@ import { removePartialMap } from "@/features/map/mapRun";
 import { paletteOf } from "@/features/map/palette";
 import type { MapFailReason } from "@/features/map/types";
 
-import type { PickEngine, PickInput, PickInstance, UserPosition } from "./usePickerMap";
+import { FLIGHT_MS, type PickEngine, type PickInput, type PickInstance, type UserPosition } from "./usePickerMap";
 
 const USER_DOT_RADIUS = 7;
 
@@ -51,7 +51,11 @@ function create(library: LeafletLibrary, element: HTMLElement, input: PickInput,
       const point = center();
       input.onMoveEnd({ lat: point.lat, lon: point.lng });
     });
-    map.on("click", (event: { latlng: { lat: number; lng: number } }) => map.panTo([event.latlng.lat, event.latlng.lng], { duration: 0.3 }));
+    map.on("dragstart", () => input.onUserMove());
+    map.on("click", (event: { latlng: { lat: number; lng: number } }) => {
+      input.onUserMove();
+      map.panTo([event.latlng.lat, event.latlng.lng], { duration: 0.3 });
+    });
     let dot: CircleMarker | null = null;
     let ring: Circle | null = null;
     return {
@@ -59,8 +63,9 @@ function create(library: LeafletLibrary, element: HTMLElement, input: PickInput,
         const point = center();
         return { lat: point.lat, lon: point.lng };
       },
+      zoom: () => map.getZoom(),
       flyTo(point, zoom) {
-        map.flyTo([point.lat, point.lon], Math.max(map.getZoom(), zoom), { duration: 0.8 });
+        map.flyTo([point.lat, point.lon], Math.max(map.getZoom(), zoom), { duration: FLIGHT_MS / 1000 });
       },
       showUser(user: UserPosition | null) {
         dot?.remove();

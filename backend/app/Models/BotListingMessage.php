@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $radar_id
  * @property CardOrigin $origin
  * @property bool $is_photo
+ * @property bool $is_rich a rich message (WP-66); `is_photo` is false then
  * @property CardMessageState $state
  * @property CarbonImmutable $sent_at
  * @property CarbonImmutable|null $edited_at
@@ -39,11 +40,11 @@ class BotListingMessage extends Model
 
     protected $fillable = [
         'user_id', 'chat_id', 'message_id', 'listing_number', 'source_channel', 'source_post_id', 'radar_id', 'origin',
-        'is_photo', 'state', 'sent_at', 'edited_at',
+        'is_photo', 'is_rich', 'state', 'sent_at', 'edited_at',
     ];
 
     /** @var array<string, mixed> */
-    protected $attributes = ['state' => 'sent'];
+    protected $attributes = ['state' => 'sent', 'is_rich' => false];
 
     /**
      * @return array<string, string>
@@ -58,6 +59,7 @@ class BotListingMessage extends Model
             'source_post_id' => 'integer',
             'origin' => CardOrigin::class,
             'is_photo' => 'boolean',
+            'is_rich' => 'boolean',
             'state' => CardMessageState::class,
             'sent_at' => 'datetime',
             'edited_at' => 'datetime',

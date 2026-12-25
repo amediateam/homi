@@ -128,6 +128,8 @@ export function ModeStep() {
       if (kind === "review") {
         // Not published yet, so no celebration, whose haptic a new listing gets.
         tg.haptic.success();
+      } else if (kind === "refused") {
+        tg.haptic.error();
       }
       if (!left()) {
         void closeThen(routes.ownerDone(id));

@@ -915,7 +915,7 @@ States
     differs from the address), `<html>` loses the boot and Telegram attributes: the class `fullscreen` goes, and
     `data-scheme` returns to the server's `light` in a dark Telegram; the theme comes back only if the session turns
     ready afterwards, fullscreen never (WP-20's `app/[locale]/layout.tsx` renders `data-scheme="light"`; WP-21's
-    boot and `LocaleGuard`) — medium;
+    boot and `LocaleGuard`) — medium; fixed in #292, a first launch in a dark, fullscreen Telegram is owed (KI-44);
   - in the collapsed chrome the mini title's pill touches or covers the «Демо-данные» marker (stub builds only) —
     low;
   - local only: php-fpm stalls — `POST /bff/session` unanswered for about 15 s, the sign-ins logged late in a

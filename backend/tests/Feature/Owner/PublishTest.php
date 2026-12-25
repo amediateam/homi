@@ -1,8 +1,11 @@
 <?php
 
+use App\Enums\AccessReason;
 use App\Enums\OwnerListingStatus;
 use App\Events\Owner\OwnerListingHeld;
 use App\Events\Owner\OwnerListingPublished;
+use App\Exceptions\AccessDenied;
+use App\Models\AccessGrant;
 use App\Models\AuthorMark;
 use App\Models\ListingRef;
 use App\Models\OwnerCheckResult;
@@ -10,6 +13,7 @@ use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
 use App\Models\OwnerPhoneDenial;
 use App\Models\User;
+use App\Services\Owner\OwnerPublisher;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -203,4 +207,16 @@ it('refuses everybody while the allow-list holds no valid id', function (): void
     config(['owner.allowed_ids' => [0]]);
 
     publishOwn($draft)->assertForbidden()->assertJsonPath('code', 'owner_disabled');
+});
+
+it('publishes nothing for an owner blocked after his request passed the gate', function (): void {
+    $draft = publishableDraft($this->user);
+    AccessGrant::factory()->for($this->user)->blocked()->create();
+
+    expect(fn () => app(OwnerPublisher::class)->publish($draft))
+        ->toThrow(fn (AccessDenied $denied) => expect($denied->reason)->toBe(AccessReason::Blocked));
+
+    expect($draft->fresh()?->status)->toBe(OwnerListingStatus::Draft)
+        ->and($draft->fresh()?->number)->toBeNull();
+    Event::assertNotDispatched(OwnerListingPublished::class);
 });

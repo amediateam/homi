@@ -9,9 +9,12 @@ use App\Models\OwnerListing;
 use App\Models\User;
 use App\Models\VoteDecision;
 use App\Services\Listings\ListingPointer;
+use App\Services\Owner\OwnerChecks;
 use App\Services\Owner\OwnerModeration;
+use App\Services\Personal\EloquentOverlayData;
 use App\Services\Personal\VoteService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -77,6 +80,7 @@ it('takes the mark off on the release and writes who counted in a released decis
 });
 
 it('counts the votes an operator judged no more, and holds the listing again on enough new ones', function (ReportReason $reason, int $needed, OwnerHoldReason $hold): void {
+    withAuthorKey();
     newVotes($reason, $needed);
     expect($this->listing->fresh()?->hold_reason)->toBe($hold);
     releaseByOperator();
@@ -89,6 +93,7 @@ it('counts the votes an operator judged no more, and holds the listing again on 
 })->with([
     'let' => [ReportReason::Rented, 3, OwnerHoldReason::VotesRented],
     'fraud' => [ReportReason::Fraud, 2, OwnerHoldReason::VotesFraud],
+    'realtor' => [ReportReason::Agent, 3, OwnerHoldReason::VotesAgent],
 ]);
 
 it('does not count a judged vote again when its voter takes it back and repeats it', function (): void {
@@ -122,13 +127,84 @@ it('writes no decision when no votes crossed', function (): void {
     expect(VoteDecision::query()->count())->toBe(0);
 });
 
-it('leaves the realtor mark of the number, which covers every listing with it', function (): void {
-    $this->listing->forceFill(['phone_author_key' => 'phone:'.str_repeat('a', 64)])->save();
+/** The listing under test gets the author key of a number. */
+function withAuthorKey(): string
+{
+    $key = 'phone:'.str_repeat('a', 64);
+    test()->listing->forceFill(['phone_author_key' => $key])->save();
+
+    return $key;
+}
+
+it('takes the realtor mark off the number on the release, for every listing with it, and writes the decision', function (): void {
+    $key = withAuthorKey();
     newVotes(ReportReason::Agent, 3);
-    expect($this->listing->fresh()?->hold_reason)->toBe(OwnerHoldReason::VotesAgent);
+    expect($this->listing->fresh()?->hold_reason)->toBe(OwnerHoldReason::VotesAgent)
+        ->and(app(EloquentOverlayData::class)->realtorAuthorKeys())->toBe([$key]);
+
+    $released = releaseByOperator();
+
+    expect(AuthorMark::query()->sole()->realtor_marked_at)->toBeNull()
+        ->and(app(EloquentOverlayData::class)->realtorAuthorKeys())->toBe([])
+        ->and(app(OwnerChecks::class)->agentSignal($released))->toBeNull()
+        ->and(VoteDecision::query()->orderBy('id')->get()->map->only(['subject_type', 'subject', 'reason', 'voters', 'outcome'])->all())->toBe([
+            ['subject_type' => 'author', 'subject' => $key, 'reason' => 'agent', 'voters' => 3, 'outcome' => 'marked'],
+            ['subject_type' => 'author', 'subject' => $key, 'reason' => 'agent', 'voters' => 3, 'outcome' => 'released'],
+        ]);
+});
+
+it('takes the realtor mark off whatever the listing was held for', function (): void {
+    AuthorMark::factory()->create(['author_key' => withAuthorKey()]);
+    app(OwnerModeration::class)->hold($this->listing->refresh(), OwnerHoldReason::Moderator, 'operator');
 
     releaseByOperator();
 
-    expect($this->listing->fresh()?->held_at)->toBeNull()
-        ->and(AuthorMark::query()->sole()->realtor_marked_at)->not->toBeNull();
+    expect(AuthorMark::query()->sole()->realtor_marked_at)->toBeNull();
+});
+
+it('leaves the realtor mark of another number', function (): void {
+    withAuthorKey();
+    $other = AuthorMark::factory()->create(['author_key' => 'phone:'.str_repeat('b', 64)]);
+    newVotes(ReportReason::Agent, 3);
+
+    releaseByOperator();
+
+    expect($other->fresh()?->realtor_marked_at)->not->toBeNull();
+});
+
+it('lists the reports an operator judged no more in reports:list, only the new ones', function (ReportReason $reason, int $needed): void {
+    withAuthorKey();
+    newVotes($reason, $needed);
+    $voter = User::query()->whereHas('listingVotes')->firstOrFail();
+    $listed = function (): ?string {
+        Artisan::call('reports:list');
+
+        return preg_match('/^\| '.RELEASED_NUMBER.'\s*\| (.+?)\s*\|/m', Artisan::output(), $row) === 1 ? $row[1] : null;
+    };
+    expect($listed())->toBe("{$reason->value} {$needed}");
+
+    releaseByOperator();
+    expect($listed())->toBeNull();
+
+    // A judged vote taken back and repeated stays judged.
+    app(VoteService::class)->withdraw($voter, new ListingPointer(RELEASED_NUMBER, null, null), $reason);
+    app(VoteService::class)->report($voter, new ListingPointer(RELEASED_NUMBER, null, null), $reason);
+    expect($listed())->toBeNull();
+
+    newVotes($reason, 1);
+    expect($listed())->toBe("{$reason->value} 1");
+})->with([
+    'fraud' => [ReportReason::Fraud, 2],
+    'realtor' => [ReportReason::Agent, 3],
+]);
+
+it('keeps a report below the threshold in reports:list after a release, which settles nothing then', function (): void {
+    withAuthorKey();
+    newVotes(ReportReason::Fraud, 1);
+    $this->artisan('owner:hold', ['listing' => (string) RELEASED_NUMBER, '--by' => 'operator'])->assertSuccessful();
+    releaseByOperator();
+
+    Artisan::call('reports:list');
+
+    expect(Artisan::output())->toMatch('/^\| '.RELEASED_NUMBER.'\s*\| fraud 1\s*\|/m');
 });

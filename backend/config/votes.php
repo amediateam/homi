@@ -18,9 +18,10 @@
 |   (3.75) no author.
 | - `min_voters`: per reason, the distinct voters a mark needs besides the threshold — `rented` and `agent` three, as
 |   their marks take effect for everybody with no review (rule 10 of the security reviewer: at least three independent
-|   signals), also on a native number until WP-84 turns those crossings into operator holds; `fraud` two, read for
-|   native numbers only, where a crossing is an operator hold (a human review). `VoteService` never reads fewer than
-|   two, whatever the value, so one tap never relabels a person or a listing whatever the weights (SEC-REQ-045).
+|   signals); on a native number each crossing also holds the listing for the operators (`HoldOwnerListingByVotes`);
+|   `fraud` two, read for native numbers only, where a crossing is that hold alone (a human review). `VoteService`
+|   never reads fewer than two, whatever the value, so one tap never relabels a person or a listing whatever the
+|   weights (SEC-REQ-045).
 | - `agent_marked`: the answer `agent_marked` of an `agent` report is `true` when that vote crossed the threshold, and,
 |   with `already_marked` on, also when the author's key was already marked (an integrator default, WP-44 step 6).
 |

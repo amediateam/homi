@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { fakeTelegram, syntheticInitData, type FakeTelegram } from "@homi/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { RESTORE_TIMEOUT_MS } from "@/lib/storage";
 import { SDK_WAIT_MS } from "@/lib/telegram/wait";
 
 /** The address fragment at each `track` call: the scrub must come first (TMA-009). */
@@ -117,6 +118,30 @@ describe("session bootstrap (25 §3.4)", () => {
     expect(events.recentTracked().map((event) => event.name)).toEqual(["app_launch", "app_opened"]);
     expect(events.recentTracked()[1].props).toMatchObject({ entry: "link", listing_id: 42 });
     expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("a document that the locale of the address made anew goes on with the launch: the journal has it already", async () => {
+    server({ get: () => [200, { mode: "cookie", me, user: tag(USER) }] });
+    const { session, events } = await load({ startParam: "l_42" });
+    const { launchMark } = await import("@/lib/deeplinks/launch");
+    window.sessionStorage.setItem("homi-launch-goes-on", launchMark("locale"));
+
+    await session.startSession();
+
+    expect(session.getSession().status).toBe("ready");
+    expect(events.recentTracked()).toEqual([]);
+    expect(window.sessionStorage.getItem("homi-launch-goes-on")).toBeNull();
+  });
+
+  it("the mark of another launch, whose document never came, hides nothing of this one", async () => {
+    window.sessionStorage.setItem("homi-launch-goes-on", "another:locale");
+    server({ get: () => [200, { mode: "cookie", me, user: tag(USER) }] });
+    const { session, events } = await load({ startParam: "l_42" });
+
+    await session.startSession();
+
+    expect(events.recentTracked().map((event) => event.name)).toEqual(["app_launch", "app_opened"]);
+    expect(window.sessionStorage.getItem("homi-launch-goes-on")).toBeNull();
   });
 
   it("app_launch carries tg, Telegram's WebApp version as the client reports it (WP-36)", async () => {
@@ -446,6 +471,52 @@ describe("a late SDK (SCR-002)", () => {
     await vi.waitFor(() => expect(session.getSession()).toMatchObject({ status: "ready", mode: "cookie", pending: false }));
     expect(calls.get).toHaveLength(1);
     expect(events.recentTracked().map((event) => event.name)).toEqual(["app_launch", "app_opened"]);
+  });
+
+  it("restores DeviceStorage before its first request: the restore of the launch ran without an SDK (KI-35)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const script = addSdkTag();
+    const cityAtRequest: (string | null)[] = [];
+    server({
+      get: () => {
+        cityAtRequest.push(window.localStorage.getItem("homi-city"));
+        return [200, { mode: "cookie", me, user: tag(USER) }];
+      },
+    });
+    const { session } = await load({ telegram: false });
+    const first = session.startSession();
+    await vi.advanceTimersByTimeAsync(SDK_WAIT_MS);
+    await first;
+    vi.useRealTimers();
+
+    fake = fakeTelegram({ initData: syntheticInitData({ id: USER }) });
+    fake.webApp.DeviceStorage.setItem("homi-city", "samarkand");
+    script.dispatchEvent(new Event("load"));
+
+    await vi.waitFor(() => expect(session.getSession()).toMatchObject({ status: "ready", pending: false }));
+    expect(cityAtRequest[0]).toBe("samarkand");
+  });
+
+  it("whose DeviceStorage never answers delays the sign-in by the restore's limit only (KI-35)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const script = addSdkTag();
+    server({ get: () => [200, { mode: "cookie", me, user: tag(USER) }] });
+    const { session } = await load({ telegram: false });
+    const first = session.startSession();
+    await vi.advanceTimersByTimeAsync(SDK_WAIT_MS);
+    await first;
+
+    fake = fakeTelegram({ initData: syntheticInitData({ id: USER }) });
+    fake.webApp.DeviceStorage.getItem = () => undefined;
+    script.dispatchEvent(new Event("load"));
+    await vi.advanceTimersByTimeAsync(RESTORE_TIMEOUT_MS - 1);
+    expect(session.getSession().pending).toBe(true);
+    expect(calls.get).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(1);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(session.getSession()).toMatchObject({ status: "ready", pending: false }));
+    expect(calls.get).toHaveLength(1);
   });
 
   it("without launch data stays outside", async () => {
