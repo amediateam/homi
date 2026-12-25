@@ -67,7 +67,9 @@ test.describe("scrolling the feed @perf", () => {
       await sample(false);
       gestures += 1;
     }
-    await expect(end, "the whole stub feed scrolled by").toBeVisible();
+    // Where it stopped tells a gesture that moves nothing from a feed that asks for no page (KI-93).
+    const stop = await page.evaluate(() => ({ y: Math.round(window.scrollY), height: document.documentElement.scrollHeight, cards: document.querySelectorAll("article[data-listing]").length }));
+    await expect(end, `the whole stub feed scrolled by: ${gestures} gestures, ${JSON.stringify(stop)}`).toBeVisible();
 
     const frames = await page.evaluate(() => (window as unknown as { __homiFrames: { frames: number[] } }).__homiFrames.frames);
     const cards = await visible(page, "article[data-listing]").count();
