@@ -15,6 +15,7 @@ use App\Services\Owner\MedianBook;
 use App\Services\Owner\OwnerStats;
 use App\Services\Owner\PublicPhotoWriter;
 use App\Services\Requests\ResponseTime;
+use App\Services\Search\SearchCities;
 use App\Services\Search\SearchFilters;
 use App\Services\Sources\Data\ListingDetails;
 use App\Services\Sources\Data\ListingSummary;
@@ -33,10 +34,10 @@ use Throwable;
  * from WP-84's `owner_listings` per request and never cached across users.
  *
  * - Candidates of a search: one query — `active`, neither held, withdrawn nor purged, with a number, in the search's
- *   city — then `NativeListingFilter::matches()` on every row. At most `owner.merge.native_cap` rows are read, the
- *   newest kept; above that one warning is logged an hour and the day counter `listings:native:capped:<Y-m-d>` (kept
- *   two days, as WP-42's legacy counters) counts it (RK-36). A search of another deal than long-term rent reads
- *   nothing (the cabinet has rent only).
+ *   cities (`SearchCities`) — then `NativeListingFilter::matches()` on every row. At most `owner.merge.native_cap` rows
+ *   are read, the newest kept; above that one warning is logged an hour and the day counter
+ *   `listings:native:capped:<Y-m-d>` (kept two days, as WP-42's legacy counters) counts it (RK-36). A search of another
+ *   deal than long-term rent reads nothing (the cabinet has rent only).
  * - The count, the new-since count, the flow's week and the map points are counts and projections of the candidates.
  * - A card, a preview and previews by number: `active` → the card of the presenter; `paused`, `rented` or `removed` →
  *   its unlisted card; held, withdrawn, purged, never published or an unknown number → `SourceNotFound`, one answer for
@@ -85,9 +86,9 @@ final class NativeListingSource
             return [];
         }
 
-        $view = $this->view($context, $filters->city, $now);
-        $keyed = array_map(function (NativeRow $row) use ($view, $sort, $now): array {
-            $item = $this->presenter->summary($row, $view);
+        $views = $this->views($rows, $context, $now);
+        $keyed = array_map(function (NativeRow $row) use ($views, $sort, $now): array {
+            $item = $this->presenter->summary($row, $views[$row->city ?? '']);
 
             return ['item' => $item, 'key' => FeedSortKey::of($sort, $item, $now)];
         }, $rows);
@@ -131,9 +132,9 @@ final class NativeListingSource
             return [];
         }
 
-        $view = $this->view($context, $filters->city, $now);
+        $views = $this->views($rows, $context, $now);
 
-        return array_values(array_filter(array_map(fn (NativeRow $row): ?MapPoint => $this->presenter->point($row, $view), $rows)));
+        return array_values(array_filter(array_map(fn (NativeRow $row): ?MapPoint => $this->presenter->point($row, $views[$row->city ?? '']), $rows)));
     }
 
     /** @throws SourceNotFound|SourceUnavailable */
@@ -206,7 +207,7 @@ final class NativeListingSource
         }
 
         $cap = max(1, Config::integer('owner.merge.native_cap'));
-        $query = self::listedQuery()->select(NativeRow::COLUMNS)->where('city', $filters->city)
+        $query = self::listedQuery()->select(NativeRow::COLUMNS)->whereIn('city', SearchCities::of($filters))
             ->orderByDesc('published_at')->orderByDesc('number')->limit($cap + 1);
         $listings = ($photos ? $query->with('photos') : $query)->get();
 
@@ -215,11 +216,13 @@ final class NativeListingSource
             $this->capped($filters->city, $cap);
         }
 
-        $medians = $listings->isEmpty() ? [] : MedianBook::forCity($filters->city);
+        $medians = [];
         $rows = [];
 
         foreach ($listings as $listing) {
-            $row = $this->row($listing, MedianBook::pick($medians, $listing->district_code, $listing->room ? 1 : (int) $listing->rooms), $photos);
+            $city = $listing->city ?? '';
+            $medians[$city] ??= MedianBook::forCity($city);
+            $row = $this->row($listing, MedianBook::pick($medians[$city], $listing->district_code, $listing->room ? 1 : (int) $listing->rooms), $photos);
 
             if (NativeListingFilter::matches($filters, $row, $now)) {
                 $rows[] = $row;
@@ -284,6 +287,25 @@ final class NativeListingSource
         return array_values($listing->photos->map(fn (OwnerListingPhoto $photo): string => PublicPhotoWriter::url($token, $photo))->all());
     }
 
+    /**
+     * The view of each row's own city: a search of a region can hold the listings of a city inside it.
+     *
+     * @param  list<NativeRow>  $rows
+     * @return array<string, NativeView>
+     *
+     * @throws SourceUnavailable
+     */
+    private function views(array $rows, SourceContext $context, CarbonImmutable $now): array
+    {
+        $views = [];
+
+        foreach ($rows as $row) {
+            $views[$row->city ?? ''] ??= $this->view($context, $row->city, $now);
+        }
+
+        return $views;
+    }
+
     /** @throws SourceUnavailable */
     private function view(SourceContext $context, ?string $city, CarbonImmutable $now): NativeView
     {
@@ -299,7 +321,7 @@ final class NativeListingSource
         return new NativeView($context->locale, $context->currency, $reference->usdUzs, $found, $now);
     }
 
-    /** One warning an hour and the day's counter when a search's city holds more native rows than the cap. */
+    /** One warning an hour and the day's counter when a search's cities hold more native rows than the cap. */
     private function capped(string $city, int $cap): void
     {
         $key = 'listings:native:capped:'.now()->format('Y-m-d');

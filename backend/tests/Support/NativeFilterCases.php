@@ -55,6 +55,10 @@ final class NativeFilterCases
             'its city' => [['city' => 'samarkand'], ['city' => 'samarkand'], true],
             'another city' => [['city' => 'samarkand'], [], false],
             'a row without a city' => [[], ['city' => null], false],
+            'the whole region takes the city inside it (DEC-156)' => [['city' => 'andijan_region'], ['city' => 'andijan', 'districtCode' => null], true],
+            'the city does not take its region' => [['city' => 'andijan'], ['city' => 'andijan_region', 'districtCode' => 'asaka'], false],
+            'a district of the region leaves the city out' => [['city' => 'andijan_region', 'districts' => ['asaka']], ['city' => 'andijan', 'districtCode' => 'asaka'], false],
+            'the region of Tashkent does not take the city' => [['city' => 'tashkent_region'], [], false],
 
             'sale' => [['deal' => 'sale'], [], false],
             'daily rent' => [['deal' => 'rent_daily'], [], false],

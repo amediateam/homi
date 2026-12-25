@@ -85,6 +85,14 @@ it('answers 0, never few, without a matching radar; a paused one, another city a
     $this->getJson(DEMAND_FLAT)->assertOk()->assertJsonPath('data.count', 0)->assertJsonPath('data.few', false);
 });
 
+it('counts a radar of the whole region for a flat in the city inside it, and not a radar of its districts (DEC-156)', function (): void {
+    demandRadars(3, ['city' => 'andijan_region', 'price_max' => 700]);
+    demandRadars(2, ['city' => 'andijan', 'price_max' => 700]);
+    demandRadars(4, ['city' => 'andijan_region', 'districts' => ['asaka'], 'price_max' => 700]);
+
+    $this->getJson('/api/v1/owner/demand?city=andijan&rooms=2&price=600&currency=USD')->assertOk()->assertJsonPath('data.count', 5);
+});
+
 it('answers 0 while radars are off and reads no radar', function (): void {
     demandRadars(6, ['price_max' => 700]);
     config(['radar.creation_enabled' => false]);

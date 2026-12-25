@@ -5,16 +5,18 @@ namespace App\Services\Listings\Native;
 use App\Enums\Deal;
 use App\Enums\PropertyType;
 use App\Enums\Tenant;
+use App\Services\Search\SearchCities;
 use App\Services\Search\SearchFilters;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
 
 /**
  * The 25 filter keys on a native row (WP-86, "Filters on native rows"), after `SearchFiltersNormaliser`. Pure apart from
- * the config it reads (`owner.renovation_map`). The table:
+ * the config it reads (`owner.renovation_map`, `filters.city_covers`). The table:
  *
- * - `city` equal; `deal` only `rent_long` (the cabinet is long-term rent only); `owner` any value (HOMI's votes hold a
- *   realtor's listing, WP-84, and the overlay applies its marks after the merge); `market` is stripped for rent.
+ * - `city`: the row's, or a region that covers it (`SearchCities`); `deal` only `rent_long` (the cabinet is long-term
+ *   rent only); `owner` any value (HOMI's votes hold a realtor's listing, WP-84, and the overlay applies its marks after
+ *   the merge); `market` is stripped for rent.
  * - `types`: `apartment` takes a flat (`room: false`), `room` a room; `house`, `commercial`, `land` never.
  * - `districts`: the row's district; `zones`, `near_metro` and `appliances`, when set, never match (no zone map, no
  *   station list, no appliances in the cabinet's form).
@@ -37,7 +39,7 @@ final class NativeListingFilter
     {
         $rooms = $row->roomsCounted();
 
-        return $filters->city === $row->city
+        return in_array($row->city, SearchCities::of($filters), true)
             && $filters->deal === Deal::RentLong
             && in_array($row->room ? PropertyType::Room : PropertyType::Apartment, $filters->types, true)
             && ($filters->districts === [] || ($row->districtCode !== null && in_array($row->districtCode, $filters->districts, true)))
