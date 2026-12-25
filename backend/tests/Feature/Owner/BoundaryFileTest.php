@@ -1,25 +1,44 @@
 <?php
 
 use Illuminate\Support\Facades\Http;
+use Laravel\Pennant\Feature;
 
 /*
- * WP-84, DEC-79: the dataset of the place picker, `resources/geo/boundaries-uz.geojson`, read as a file: the loader
- * refuses it whole for one code the reference does not know, and says nothing about a code it lacks — an owner in a city
- * without a boundary cannot publish. PostGIS judges the shapes and the points in `tests/Pgsql/Owner/BoundaryDatasetTest`.
+ * WP-84, WP-98, DEC-79: the dataset of the place picker, `resources/geo/boundaries-uz.geojson`, read as a file: the
+ * loader refuses it whole for one code the reference does not know, and says nothing about a code it lacks — an owner in
+ * a city without a boundary cannot publish. The codes are those of HOMI's own reference data, the `native` driver.
+ * PostGIS judges the shapes and the points in `tests/Pgsql/Owner/BoundaryDatasetTest`. The file is read a feature at a
+ * time: decoded whole and kept by every test, it took the suite over the memory limit.
  */
 
 beforeEach(function (): void {
     Http::preventStrayRequests();
-    $this->collection = json_decode((string) file_get_contents(resource_path('geo/boundaries-uz.geojson')), true, flags: JSON_THROW_ON_ERROR);
+    /** Every feature of the file, which `build_boundaries.py` writes one a line. */
+    $this->features = function (): Generator {
+        foreach (new SplFileObject(resource_path('geo/boundaries-uz.geojson')) as $line) {
+            if (str_starts_with((string) $line, '{"type":"Feature",')) {
+                yield json_decode(rtrim((string) $line, ",\n"), true, flags: JSON_THROW_ON_ERROR);
+            }
+        }
+    };
     /** The codes of a kind; a district as `city/district`. */
     $this->codes = function (string $kind): array {
-        $features = array_filter($this->collection['features'], fn (array $feature): bool => $feature['properties']['kind'] === $kind);
+        $codes = [];
 
-        return array_values(array_map(fn (array $feature): string => implode('/', array_filter([$feature['properties']['city_code'] ?? null, $feature['properties']['code']])), $features));
+        foreach (($this->features)() as ['properties' => $properties]) {
+            if ($properties['kind'] === $kind) {
+                $codes[] = implode('/', array_filter([$properties['city_code'] ?? null, $properties['code']]));
+            }
+        }
+
+        return $codes;
     };
 });
 
 it('holds a boundary for every city and district of the reference and for no other', function (): void {
+    $this->artisan('reference:load')->assertSuccessful();
+    Feature::globally()->activate('source.reference', ['everyone' => 'native']);
+    Feature::flushCache();
     $cities = $this->getJson('/api/v1/reference')->assertOk()->json('data.cities');
     $districts = array_merge(...array_map(fn (array $city): array => array_map(fn (array $district): string => $city['code'].'/'.$district['code'], $city['districts']), $cities));
 
@@ -42,7 +61,7 @@ it('holds a boundary for every other city the bot names, or its README names the
 it('holds closed rings of longitude and latitude around Uzbekistan', function (): void {
     $broken = [];
 
-    foreach ($this->collection['features'] as $feature) {
+    foreach (($this->features)() as $feature) {
         $code = $feature['properties']['code'];
         expect($feature['geometry']['type'])->toBe('MultiPolygon', $code);
 
@@ -59,6 +78,9 @@ it('holds closed rings of longitude and latitude around Uzbekistan', function ()
 });
 
 it('carries the licence and the credit OpenStreetMap asks for', function (): void {
-    expect($this->collection['licence'])->toContain('ODbL')
-        ->and($this->collection['attribution'])->toBe('© OpenStreetMap contributors');
+    $file = (string) file_get_contents(resource_path('geo/boundaries-uz.geojson'));
+    $head = strstr($file, '"features"', true);
+
+    expect(json_validate($file))->toBeTrue()
+        ->and($head)->toContain('(ODbL)', '"attribution": "© OpenStreetMap contributors"');
 });

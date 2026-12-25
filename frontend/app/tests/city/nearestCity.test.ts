@@ -56,6 +56,30 @@ describe("nearestCity (BR-APP-056)", () => {
     expect(nearestCity(north(REGION.center!, 110.1), [REGION])).toBeNull();
   });
 
+  it("prefers the region the position lies in to a nearer centre, but not to a town within 16 km (WP-98)", () => {
+    const far: CityPlace = { code: "far_region", center: north(TASHKENT.center!, 300), is_region: true };
+    const cities = [...CITIES, far];
+    const point = north(TASHKENT.center!, 20);
+
+    expect(nearestCity(point, cities, "far_region")?.code).toBe("far_region");
+    expect(nearestCity(point, cities, "tashkent")?.code).toBe("tashkent");
+    expect(nearestCity(north(TASHKENT.center!, 5), cities, "far_region")?.code).toBe("tashkent");
+  });
+
+  it("answers in the far south of the Tashkent region, where no centre of the first three cities is near (WP-98)", () => {
+    const bekabad = { lat: 40.2208, lon: 69.2697 };
+
+    expect(nearestCity(bekabad, CITIES)).toBeNull();
+    expect(nearestCity(bekabad, CITIES, "tashkent_region")?.code).toBe("tashkent_region");
+  });
+
+  it("goes by distance when the outlines say nothing or name a city the list does not have (WP-98)", () => {
+    const point = north(TASHKENT.center!, 20);
+
+    expect(nearestCity(point, CITIES, null)?.code).toBe("tashkent_region");
+    expect(nearestCity(point, CITIES, "samarkand_region")?.code).toBe("tashkent_region");
+  });
+
   it("counts a city without the region mark as a town", () => {
     const unmarked: CityPlace = { code: "unmarked", center: north(TASHKENT.center!, 40) };
     const farRegion: CityPlace = { code: "far_region", center: north(TASHKENT.center!, 90), is_region: true };

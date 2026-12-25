@@ -269,6 +269,15 @@ describe("SettingsScreen: «О приложении»", () => {
     expect(group("about")?.textContent).not.toMatch(/kvadro/i);
   });
 
+  it("credits OpenStreetMap for the map and the boundaries, with a link to its licence page (ODbL)", async () => {
+    shown();
+    await settle();
+
+    expect(value("map-data")).toBe("© OpenStreetMap");
+    fireEvent.click(row("map-data")!);
+    expect(fake?.calls.find((call) => call.member === "openLink")?.args[0]).toBe("https://www.openstreetmap.org/copyright");
+  });
+
   it("support while the reference data names an account: it opens through Telegram", async () => {
     feedReference({ reference: { bot: { username: "homi_bot", support_username: "homi_support" } } as never });
     shown();
