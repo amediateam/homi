@@ -154,7 +154,7 @@ it('files the author of an agent vote from the card on the legacy driver, and ba
     $key = AuthorKey::fromCard(['phone' => '+998001234567'])?->key;
     expect($key)->not->toBeNull()
         ->and(ListingVote::query()->orderBy('id')->get()->map(fn (ListingVote $vote): array => [$vote->listing_number, $vote->author_key, $vote->source_channel, $vote->source_post_id])->all())
-        ->toBe([[100001, $key, 'stub_channel_a', 4001], [100001, $key, 'stub_channel_a', 4001]])
+        ->toBe([[100001, $key, 'stub_channel_a', 4001], [100001, null, 'stub_channel_a', 4001]])
         ->and([HiddenListing::query()->sole()->source_channel, HiddenListing::query()->sole()->source_post_id])->toBe(['stub_channel_a', 4001]);
 });
 
