@@ -143,9 +143,9 @@ Radarni shu yerda ham yoqish mumkin: tugmani bosing yoki nima qidirayotganingizn
         'area' => [
             'question' => 'Qaysi tumanlar? Bir yoki bir nechtasini belgilang va «Tayyor»ni bosing.',
             'hint_tashkent' => '«Markaz» — Amir Temur xiyobonidan sharqda Kichik halqa yoʻligacha va gʻarbda Tashkent City va Sebzorgacha (C-kvartallar, Oybek, Minor, Darxon), «Markazga yaqin» — atrofida yana ~2 km, markazning oʻzisiz (Parkent, UzBum, Aviagorodok, Chorsu; ikkalasi kerak boʻlsa — ikkalasini belgilang), «Metro yonida» — eng yaqin bekatgacha ~1 km dan oshmaydi (zona yoki tumanlar bilan birga ham boʻladi). Masofani tuman boʻyicha emas, eʼlondagi kvartal, moʻljal yoki metro boʻyicha hisoblayman: Yunusobod tumanida markazdan bir kilometrdagi C-4 ham, 7,5 km dagi 19-kvartal ham bor. Joyi aniq boʻlmagan eʼlonlar zona va tumanlar boʻyicha kelmaydi; «Butun Toshkent» — hammasi keladi.',
-            'hint_region' => 'Viloyat tumanlarini belgilash yoki «Butun Toshkent viloyati»ni qoldirish mumkin — unda viloyatning barcha eʼlonlari keladi. Viloyatda «Markaz» va «Metro yonida» zonalari yoʻq — ular hozircha faqat Toshkentda bor.',
+            'hint_region' => 'Shahar va tumanlarni belgilash yoki «Butun :city»ni qoldirish mumkin — unda barcha eʼlonlar keladi. Bu yerda «Markaz» va «Metro yonida» zonalari yoʻq — ular hozircha faqat Toshkentda bor.',
             'hint_city' => 'Viloyat tumanlarini belgilash yoki «Butun :city»ni qoldirish mumkin — unda shahar va viloyatning barcha eʼlonlari keladi. «Markaz» va «Metro yonida» zonalari hozircha faqat Toshkentda bor.',
-            'hint_kokand' => 'Qoʻqon shahri uchun hozircha tumanlar yoʻq — shaharning barcha eʼlonlari keladi.',
+            'hint_kokand' => ':city shahri uchun hozircha tumanlar yoʻq — shaharning barcha eʼlonlari keladi.',
             'zone_center' => '🏛 Markaz',
             'zone_near_center' => '🏙 Markazga yaqin',
             'near_metro' => '🚇 Metro yonida (~1 km gacha)',

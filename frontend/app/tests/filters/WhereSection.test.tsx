@@ -184,11 +184,11 @@ describe("WhereSection: the districts caption", () => {
   it.each([
     ["a city with zones", cityOf(), "Или районы:"],
     ["a city without zones", cityOf({ zones: [] }), "Районы:"],
-    ["a region", cityOf({ code: "tashkent", is_region: true, zones: [] }), "Районы области (необязательно):"],
+    ["a region", cityOf({ code: "tashkent", is_region: true, zones: [] }), "Города и районы (необязательно):"],
   ])("%s: «%s»", (_kind, city, caption) => {
     const { container } = where({ city });
 
-    const captions = ["Или районы:", "Районы:", "Районы области (необязательно):"].filter((text) => container.textContent?.includes(text));
+    const captions = ["Или районы:", "Районы:", "Города и районы (необязательно):"].filter((text) => container.textContent?.includes(text));
     expect(captions).toEqual([caption]);
   });
 

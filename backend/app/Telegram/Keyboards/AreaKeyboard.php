@@ -13,7 +13,8 @@ use Collator;
 /**
  * The keyboard of the wizard's area step (WP-54, step 4; BOT-040, BTN-011 … BTN-017):
  *
- * 1. the cities of the reference data, three per row, the current one ticked (`ct:<position>`);
+ * 1. the cities of the reference data, the current one ticked (`ct:<position>`): three per row, two when there are more
+ *    than six, whose region names a third of the width would cut (WP-97);
  * 2. for a city with zones, `🏛 Центр` · `🏙 Ближе к центру` (`zn:center`, `zn:near_center`), and for a city with a metro
  *    `🚇 Рядом с метро (до ~1 км)` (`zn:metro`), ticked while on;
  * 3. the city's districts, two per row, alphabetical in the user's language, ticked ones `✅` (`ds:<position>`);
@@ -25,6 +26,9 @@ use Collator;
  */
 final class AreaKeyboard
 {
+    /** The longest list of cities shown three per row. */
+    private const int SHORT_LIST = 6;
+
     /**
      * @param  list<CityData>  $cities
      * @param  list<NamedCode>  $districts  in the order of `sorted()`
@@ -34,7 +38,7 @@ final class AreaKeyboard
      */
     public static function for(array $cities, CityData $city, array $districts, array $chosen, array $zones, bool $nearMetro, string $locale, Closure $data): InlineKeyboard
     {
-        $keyboard = InlineKeyboard::make()->maxPerRow(3);
+        $keyboard = InlineKeyboard::make()->maxPerRow(count($cities) > self::SHORT_LIST ? 2 : 3);
 
         foreach ($cities as $position => $candidate) {
             $keyboard->callback(CityNames::name($candidate->code, $candidate->name, $locale), $data('ct', CallbackCodec::toBase36($position)))->selected($candidate->code === $city->code);

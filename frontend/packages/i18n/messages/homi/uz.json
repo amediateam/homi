@@ -22,6 +22,9 @@
   "fallback": {
     "other": "Boshqa"
   },
+  "sheet": {
+    "districtsRegion": "Shahar va tumanlar (ixtiyoriy):"
+  },
   "sum": {
     "wholeCity": "Butun {city}"
   },

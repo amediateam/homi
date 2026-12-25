@@ -22,6 +22,9 @@
   "fallback": {
     "other": "Other"
   },
+  "sheet": {
+    "districtsRegion": "Towns and districts (optional):"
+  },
   "sum": {
     "wholeCity": "All of {city}"
   },

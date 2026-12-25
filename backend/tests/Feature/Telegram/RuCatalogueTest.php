@@ -76,7 +76,7 @@ it('renders every button label as the legacy label, and the decided ones in thei
     }
 
     expect(BotText::get('wizard.area.hint_city', ['city' => 'Фергана'], 'ru'))->toContain('«Фергана целиком»')
-        ->and(BotText::get('wizard.area.hint_region', [], 'ru'))->toContain('«Ташкентская область целиком»')
+        ->and(BotText::get('wizard.area.hint_region', ['city' => 'Ташкентская область'], 'ru'))->toContain('«Ташкентская область целиком»')
         ->and(BotText::get('wizard.area.hint_tashkent', [], 'ru'))->toContain('«Ташкент целиком»')
         ->and(BotText::get('wizard.area.whole_city', ['city' => 'Фергана'], 'ru'))->toBe('Фергана целиком')
         ->and(BotText::get('summary.place_whole', ['city' => 'Фергана'], 'ru'))->toBe('📍 Фергана целиком')
