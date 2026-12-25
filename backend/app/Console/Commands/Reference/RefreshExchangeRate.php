@@ -4,17 +4,16 @@ namespace App\Console\Commands\Reference;
 
 use App\Models\ExchangeRate;
 use App\Services\Sources\Native\NativeReferenceSource;
+use GuzzleHttp\Exception\TransferException;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Cache\Repository;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\Response;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use RuntimeException;
 use Throwable;
 
 /**
@@ -28,30 +27,39 @@ use Throwable;
 #[Description('Store the Central Bank\'s dollar rate of the day.')]
 final class RefreshExchangeRate extends Command
 {
-    /** The bank's whole list is about 20 KB; the answer is read no further than this, decompressed. */
+    /** The bank's whole list is about 20 KB; a transfer past this is broken off. */
     private const int MAX_BYTES = 1_048_576;
 
     public function handle(Repository $cache): int
     {
+        $tooLong = false;
+
         try {
+            // Curl, whose timeout covers the whole transfer. No compression is asked for or undone, so the bytes the
+            // progress callback counts are the bytes held; a true from it breaks the transfer off.
             $response = Http::timeout(Config::integer('reference.rate.timeout'))
                 ->connectTimeout(5)
                 ->withoutRedirecting()
                 ->acceptJson()
-                ->withOptions(['stream' => true, 'read_timeout' => Config::integer('reference.rate.timeout')])
+                ->withOptions([
+                    'decode_content' => false,
+                    'progress' => function (int $total, int $received) use (&$tooLong): bool {
+                        return $tooLong = $received > self::MAX_BYTES;
+                    },
+                ])
                 ->get(Config::string('reference.rate.url'));
-        } catch (ConnectionException) {
-            return $this->keep('the bank did not answer');
+        } catch (HttpClientException|TransferException) {
+            return $this->keep($tooLong ? 'the answer is too long' : 'the bank did not answer');
         }
 
         if ($response->status() !== 200) {
             return $this->keep("the bank answered {$response->status()}");
         }
 
-        $body = self::body($response);
+        $body = $response->body();
 
-        if ($body === null) {
-            return $this->keep('the answer is too long or broke off');
+        if (strlen($body) > self::MAX_BYTES) {
+            return $this->keep('the answer is too long');
         }
 
         $found = self::dollar(json_decode($body, true, 16));
@@ -105,36 +113,6 @@ final class RefreshExchangeRate extends Command
             report($failure);
             $this->error('The rate is stored, but the owner listings were not repriced.');
         }
-    }
-
-    /** The answer's body, or null when it is longer than `MAX_BYTES`, takes too long or breaks off. */
-    private static function body(Response $response): ?string
-    {
-        $stream = $response->toPsrResponse()->getBody();
-        $until = hrtime(true) + Config::integer('reference.rate.timeout') * 1_000_000_000;
-        $bytes = '';
-
-        try {
-            while (! $stream->eof()) {
-                if (strlen($bytes) > self::MAX_BYTES || hrtime(true) > $until) {
-                    return null;
-                }
-
-                $chunk = $stream->read(8192);
-
-                if ($chunk === '') {
-                    break;
-                }
-
-                $bytes .= $chunk;
-            }
-        } catch (RuntimeException) {
-            return null;
-        } finally {
-            $stream->close();
-        }
-
-        return strlen($bytes) > self::MAX_BYTES ? null : $bytes;
     }
 
     /**

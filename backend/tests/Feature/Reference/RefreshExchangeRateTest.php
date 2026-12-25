@@ -5,10 +5,13 @@ use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\ExchangeRate;
 use App\Models\OwnerListing;
 use Carbon\CarbonImmutable;
-use GuzzleHttp\Psr7\PumpStream;
+use GuzzleHttp\Psr7\Response as PsrResponse;
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -77,9 +80,10 @@ it('keeps the stored rate when the answer is of no use', function (Closure $answ
     Log::shouldHaveReceived('warning')->once();
 })->with([
     'no answer' => [fn (): Closure => fn () => throw new ConnectionException('timed out'), 'the bank did not answer'],
+    'an error answer that broke off' => [fn (): Closure => fn () => throw new RequestException(new Response(new PsrResponse(502))), 'the bank did not answer'],
     'a server error' => [fn () => Http::response('', 500), 'the bank answered 500'],
     'a redirect' => [fn () => Http::response('', 302, ['Location' => 'https://elsewhere.homi.loc/']), 'the bank answered 302'],
-    'an answer over the limit' => [fn () => Http::response(str_repeat(' ', 1_048_577).json_encode(bankRates())), 'the answer is too long or broke off'],
+    'an answer over the limit' => [fn () => Http::response(str_repeat(' ', 1_048_577).json_encode(bankRates())), 'the answer is too long'],
     'not JSON' => [fn () => Http::response('<html></html>'), 'the answer holds no usable dollar rate'],
     'no dollar' => [fn () => Http::response([['Ccy' => 'EUR', 'Nominal' => '1', 'Rate' => '13890.10', 'Date' => '26.12.2026']]), 'the answer holds no usable dollar rate'],
     'a rate that is no number' => [fn () => Http::response(bankRates(['Rate' => 'n/a'])), 'the answer holds no usable dollar rate'],
@@ -92,19 +96,19 @@ it('keeps the stored rate when the answer is of no use', function (Closure $answ
     'a fall' => [fn () => Http::response(bankRates(['Rate' => '9600.00'])), '9600 is too far from the stored 12106.23'],
 ]);
 
-it('reads an answer that never ends no further than the limit', function (): void {
-    storedRate();
-    $read = 0;
-    $endless = new PumpStream(function (int $length) use (&$read): string|false {
-        $read += $length;
+it('asks for no compression and breaks a transfer off past the limit', function (): void {
+    $seen = [];
+    Http::fake(function (Request $request, array $options) use (&$seen) {
+        $seen = $options;
 
-        return $read > 4_194_304 ? false : str_repeat(' ', $length);
+        return Http::response(bankRates());
     });
-    Http::fake(['https://cbu.uz/*' => Http::response($endless)]);
 
-    $this->artisan('reference:refresh-rate')->expectsOutputToContain('too long or broke off')->assertFailed();
+    $this->artisan('reference:refresh-rate')->assertSuccessful();
 
-    expect($read)->toBeLessThan(2_097_152)->and(rateNow())->toBe([12106.23, '2026-12-25']);
+    expect($seen['decode_content'])->toBeFalse()
+        ->and($seen['progress'](0, 1_048_576, 0, 0))->toBeFalse()
+        ->and($seen['progress'](0, 1_048_577, 0, 0))->toBeTrue();
 });
 
 it('takes no day more than a week ahead, not on an empty table and not by force', function (array $options): void {
