@@ -3,9 +3,9 @@
 Where the city and district boundaries of the owner cabinet come from (DEC-79, Q-DATA-051), and how they are built,
 loaded and updated on staging and production.
 
-**State (2026-12-24): candidate chosen, final match after the service key.** The file is in the repository. It has
-not been loaded into any database yet, and its codes were compared with the reference fixtures, not with the live
-reference.
+**State (2026-12-26): the whole country, WP-98.** The file is in the repository and carries the codes of HOMI's own
+reference data. No server's database has it yet: it loads only where the reference runs on the `native` driver
+("Load on staging and production").
 
 The boundaries answer two questions: which city and district a point lies in (`GET /owner/place`), and whether an
 owner's point lies inside the country and the chosen city (`PostgisPlaceLookup`). Without them every point is refused.
@@ -57,6 +57,9 @@ This is a reading of the pages above, not legal advice; the developer confirms i
   it, under the ODbL, free of charge (ODbL 4.6). Listings, users and all other tables stay HOMI's (ODbL 4.5 a).
 - **Stored answers are free.** The city and district codes on a listing are single geocoding results. The guideline
   allows storing them beside other data, as long as they are not collected to rebuild the boundaries.
+- **The outlines of the Mini App are public.** `regionOutlines.json` goes to every phone that taps the location row, so it
+  is a modified copy given to the public: it is under the ODbL itself, says so in its first lines, and the script, the map
+  and this page say how it was made.
 - **The file carries its notice.** Whoever passes `boundaries-uz.geojson` on keeps the licence and the credit. They
   stand in the file and in `backend/resources/geo/README.md`.
 
@@ -69,19 +72,44 @@ The text of `--attribution` is stored with the rows and is not sent to the clien
 
 ## What the file contains
 
-21 features, 639 232 bytes: the country `uz`; the cities `tashkent`, `tashkent_region`, `andijan`; the 12 districts of
-Tashkent; `chirchiq`, `olmaliq`, `qibray`, `toshkent_tumani`, `zangiota` of the region. These are exactly the codes of
-the reference fixtures.
+222 features, 3 682 658 bytes (1.1 MB gzipped): the country `uz`; the 15 cities and regions and the 206 towns and
+districts of the reference data (`backend/resources/reference/reference.json`), no other code.
 
-`scripts/geo/boundaries-map.json` ties each OpenStreetMap relation to a HOMI code, in three groups:
+`scripts/geo/boundaries-map.json` ties each OpenStreetMap relation, or closed way, to a HOMI code:
 
 | Group | Content | Written to the file |
 |---|---|---|
-| `features`, status `reference` | codes of the reference fixtures | always |
-| `features`, status `candidate` | `namangan`, `kokand`, `fergana`: HOMI's texts use them, no reference answer has shown them yet | only with `--with-candidates` |
-| `without_code` | 17 more districts of the region, and Yangi Toshkent: relation known, code unknown | never |
+| `features`, status `reference` | every code of the reference data | always |
+| `features`, status `candidate` | none today; for a code the reference does not have yet | only with `--with-candidates` |
+| `without_code` | Davlatobod and Yangi Namangan, districts inside the city of Namangan, which the reference leaves out | never |
 
-The loader refuses the whole file for one unknown code, so a guessed code would block everything.
+The loader refuses the whole file for one unknown code, so a new code goes into the reference data first.
+
+**Five towns have no administrative boundary in OpenStreetMap at the district level.** Their outline is another one:
+
+| Town | Element | What it is |
+|---|---|---|
+| `jizzax` | way 173931100 | a `place` outline, exactly the hole in the Sharof Rashidov district |
+| `termiz` | relation 15352026 | a `place` outline inside the Termez district |
+| `urganch` | relation 23091941 | an administrative boundary of level 8 inside the Urgench district |
+| `xiva` | way 110260748 | the built-up area inside the Khiva district |
+| `shirin` | way 140375240 | the built-up area, on both sides of the border of the Boyovut and Xovos districts |
+
+A point in one of the last four is in both the town and a district, and the smaller one answers, so an address at the
+edge of such a town can get the district. The districts of a region therefore cover up to 100.7 % of it.
+
+### The coarse outlines of the Mini App
+
+`frontend/app/features/city/regionOutlines.json` holds the 15 cities and regions alone, simplified to 500 m: 43 623 bytes,
+15.7 kB gzipped. The location row of the city list loads it on a tap and finds the region on the device, so the position
+is never sent (KI-96). It comes from the same raw file, by `--outlines`. It names the region of 8 640 of 8 645 settlements
+of OpenStreetMap that lie more than 16 km from Tashkent and Andijan; the five others are next to a border. The nearest
+regional centre, the rule before it, missed 1 918. Both figures compare with the same OpenStreetMap boundaries, so they
+say what the coarse shape loses, not whether OpenStreetMap is right. Within 16 km of Tashkent and Andijan the city
+answers, as before (BR-APP-056).
+
+The file is public with the app, so it carries the notice of the licence, and «О приложении» names OpenStreetMap with the
+link to its licence page.
 
 ## Build
 
@@ -92,17 +120,19 @@ raw="$(mktemp -d)"
 python3 scripts/geo/build_boundaries.py query > "$raw/query.txt"
 curl -sS --fail -A "generic-client/1.0" -o "$raw/boundaries.json" \
   --data-urlencode "data@$raw/query.txt" https://overpass-api.de/api/interpreter
-python3 scripts/geo/build_boundaries.py build "$raw/boundaries.json" backend/resources/geo/boundaries-uz.geojson
+python3 scripts/geo/build_boundaries.py build "$raw/boundaries.json" backend/resources/geo/boundaries-uz.geojson \
+  --outlines frontend/app/features/city/regionOutlines.json
 ```
 
-`query` prints one Overpass query for every relation of the map: `relation(id:…); out geom;`. The raw file is about
-4.5 MB and stays out of the repository. The public server sometimes answers 502 or 504: wait and repeat.
+`query` prints one Overpass query for every relation and way of the map. The raw file is about 14 MB and stays out of the
+repository. The public server sometimes answers 502 or 504: wait and repeat.
 
 The script joins the ways of a relation into rings, simplifies them with a tolerance of 5 m (`--tolerance`), rounds to
 5 decimals (about 1 m) and writes multipolygons. Each way is simplified once and its junctions stay in place, so
-neighbouring districts keep one common border. It writes nothing when:
+neighbouring districts keep one common border. With 10 m the file would have 3.1 MB, with 20 m 2.4 MB; 5 m stays, because
+the borders inside Tashkent run along streets. It writes nothing when:
 
-- a mapped relation is missing, or a relation or a code is mapped twice;
+- a mapped element is missing, or an element or a code is mapped twice;
 - a ring is open or empty, or crosses or touches itself;
 - a district leaves the bounding box of its city, or a city that of the country.
 
@@ -110,25 +140,32 @@ At the end it prints the area of every feature and how much of a city its distri
 
 ## Load on staging and production
 
+**Order: `reference:load` (the deploy runs it), then `source.reference` on `native` (`php artisan sources:set`), then this
+load.** On any other driver the reference has fewer codes and the command refuses the file. Between the switch and the load
+an owner can publish nowhere, so the cabinet stays closed until then. What has to happen before the switch:
+`docs/migration/wave-1/WP-97-all-regions-data.md`, "Before `native` becomes a server default".
+
 The production track runs these on the host as `www-data`, after the deploy that carries the file. PostGIS and the
 migrations of WP-84 must be there (`docs/migration/wave-1/WP-84-owner-listings-native.md`, "Handoff"). Staging first:
 
 ```bash
 cd /var/www/staging.homi.uz/backend        # production: /var/www/homi.uz/backend
 runuser -u www-data -- php artisan geo:load-boundaries resources/geo/boundaries-uz.geojson \
-  --source="OpenStreetMap, 2026-12-24T13:10:20Z" \
+  --source="OpenStreetMap, 2026-12-25T21:09:21Z" \
   --licence="ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/" \
   --attribution="© OpenStreetMap contributors, https://www.openstreetmap.org/copyright"
 ```
 
-The answer is `21 boundaries loaded.` A load replaces all rows in one transaction; loading the previous file is the
-way back. `Codes not in the reference, nothing loaded: …` names what to correct in the map: the command compares with
-the reference of that environment, the live one on the `legacy` driver.
+The answer is `222 boundaries loaded.` and `Every city and district of the reference has a boundary.` On a developer's
+machine it took under a second and stayed below a `memory_limit` of 128 MB; the table has 3.3 MB, and the lookup of a
+point took 1 ms in the middle and 3 ms at the 95th percentile. A load replaces all rows in one transaction; loading the
+previous file is the way back. `Codes not in the reference, nothing loaded: …` names what to correct in the map: the
+command compares with the reference of that environment.
 
 After the load the command lists the opposite case, the cities and districts of the reference without a boundary, and
 still exits 0. A district then stays empty in the picker; **a city without a boundary refuses every point**, so an owner
 cannot publish there: draw it before the cabinet opens. `php artisan launch:check` row 12 fails while the country or a
-city of the reference has none, so it also notices a city that legacy adds later.
+city of the reference has none, so it also notices a city that the reference adds later.
 
 Then check that PostGIS accepts every shape, with no row as the right answer:
 
@@ -137,7 +174,7 @@ select kind, city_code, code, ST_IsValidReason(geom) from geo_boundaries where n
 ```
 
 And look at a few points in the picker. The district administrations answered as follows on 2026-12-24 (the lookup of
-`PostgisPlaceLookup` repeated in Python on the file):
+`PostgisPlaceLookup` repeated in Python on the file); `BoundaryDatasetTest` asks PostGIS for towns of the regions too:
 
 | Point (lat, lon) | Answer |
 |---|---|
@@ -154,7 +191,7 @@ And look at a few points in the picker. The district administrations answered as
 | 41.2868, 69.3041 | `yashnobod` |
 | 41.3300, 69.2844 | `yunusobod` |
 | 41.3859, 69.4595 | `tashkent_region`, `qibray` |
-| 41.2400, 69.4200 (Yangi Toshkent) | `tashkent`, no district |
+| 41.2400, 69.4200 (Yangi Toshkent) | `tashkent`, `yangi_toshkent` |
 | 41.4600, 69.1700 (Saryagash, Kazakhstan) | outside the country |
 
 ## Update
@@ -164,23 +201,15 @@ Boundaries change rarely; look once a year and after a news item about a new dis
 1. Correct `scripts/geo/boundaries-map.json` if a relation or a code changed.
 2. Build again and read the printed summary next to the old one: a district whose area jumped was edited in
    OpenStreetMap, look at it before loading. Anybody can edit the source.
-3. Put the new date and size into `backend/resources/geo/README.md` and into the load command here.
+3. Put the new date and size into `backend/resources/geo/README.md`, `BoundaryDatasetTest` and the load command here.
 4. Merge, deploy, load on staging, then on production.
 
 ## Open
 
-- **Final match with the live reference.** It needs the service key. Then: compare every city and district code, move
-  the confirmed ones to status `reference`, rebuild. Until `namangan`, `kokand` and `fergana`
-  are in the file, owners there cannot publish. The bot audit counts 22 districts in the Tashkent region; the map holds
-  a relation for all 22, five of them with a code.
-- **Yangi Toshkent** (relation 17389398, since 2024) is the 13th district of Tashkent in OpenStreetMap, 196 km² or
-  31 % of the city's area. The boundary file has no code for it yet: a point there gets the city without a district. With it the
-  districts cover 100 % of the city. The developer decided on 2026-12-26 (WP-97): it is `yangi_toshkent`, a district of
-  `tashkent`; WP-98 puts it into the map. Its administrative status is open until 2027
-  (`backend/resources/reference/README.md`).
-- **What `andijan`, `namangan` and `fergana` cover.** The map takes the cities. The legacy bot lists 15, 13 and 17
-  districts for them (BR-BOT-026), more than a city has, so legacy may mean the regions. If so, an owner outside the
-  city border is refused today. The regions are the relations 178016, 178017 and 178018; `kokand` inside Fergana region
-  would still win, because the smaller city answers.
+- **Yangi Toshkent** (relation 17389398) is in the file as `yangi_toshkent`, a district of `tashkent` (WP-97). Its
+  administrative status is open until 2027 (`backend/resources/reference/README.md`).
+- **The Samarkand district** (relation 15589850) is drawn as it was before the abolition the press reported in August 2026.
+- **`namangan`, `kokand` and `fergana`** are names of the bot's texts and no cities of the reference: the towns stand in
+  their regions as `namangan`, `qoqon` and `fargona`.
 - **The licence** is confirmed by the developer on 2026-12-24: the credit, and handing out the boundary file on request.
-- **Nothing was loaded into PostgreSQL yet.** The checks above ran on the file only.
+- **No server has the file yet.** `BoundaryDatasetTest` loads it into PostGIS in CI.

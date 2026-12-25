@@ -44,8 +44,8 @@ Depends on: WP-96. Decision: DEC-155.
 
 ## Before `native` becomes a server default
 
-- The nearest region by the centres is wrong for 42 of the 187 towns and districts checked (KI-96). WP-98 has the
-  boundaries to fix it from.
+The nearest region of the location row (KI-96) and the boundaries came with WP-98. Left:
+
 - The city of Andijan is an entry of its own, so «Андижанская область целиком» finds nothing in the city, and neither the
   bot nor the Mini App says so. Either both say it, or a search of the region takes the city in: the developer decides.
 - The bot offers no amounts at the budget step for a city without price presets of its own, so for all twelve new
@@ -54,4 +54,4 @@ Depends on: WP-96. Decision: DEC-155.
   expect Samarkand to be an unknown place, so `llm:benchmark` counts a right answer as a failure on `native`, and no
   phrase names a new region.
 - The status of Yangi Toshkent, once more: a district of the city, a city of its own, or a part of the region.
-- `launch:check` row 12 fails on `native` until WP-98 has drawn the twelve new regions.
+- Load the boundaries right after the switch: `launch:check` row 12 fails until then (WP-98).

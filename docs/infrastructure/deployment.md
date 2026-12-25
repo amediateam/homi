@@ -416,11 +416,11 @@ With `SOURCES_ALLOW_STUB=false` and no key, B1 – B8 go through as written. Rea
 |---|---|---|
 | B6 | `security:check` names `LEGACY_SERVICE_KEY`; the deploy is recorded all the same | clean |
 | B9 `sources:check` | exit 1, twelve rows `"stub" is unknown or not allowed here` | still exit 1 while a feature's default is `stub`, whatever its rule says: exit 0 only after `feat/wp-48-server-defaults` is deployed |
-| B9 `launch:check` | fails: source flags, driver binding, legacy API, radar switches, secrets, owner cabinet | passes after that deploy, with the radars and the cabinet on and the boundaries loaded (B12) |
+| B9 `launch:check` | fails: source flags, driver binding, legacy API, radar switches, secrets, owner cabinet | passes after that deploy, with the radars and the cabinet on and the boundaries loaded (B12), which needs the `native` reference |
 | B9 `check-headers.sh` | one address fails: `/api/v1/reference` is `503` instead of `200` | exit 0 |
 | B9 by hand | the Mini App opens and signs in, its lists say "could not load"; the landing has no numbers; the bot says the listings are unavailable | listings |
 | B11 | only the vhost, without `/lm/` and `/ls/` | the proxies |
-| The boundaries of B12 | `geo:load-boundaries` fails: it compares the codes with the reference | loads |
+| The boundaries of B12 | `geo:load-boundaries` fails: it compares the codes with the reference | fails still: the file has the codes of the `native` reference (`geo-boundaries.md`, "Load on staging and production") |
 | B6 and C2 | `HomiLaravelErrors` fires from B6, `HomiApi5xx` once C2 is in: every refused call is a 503, and is logged once a minute per method | remove the silence |
 
 The silence, on the app host, before production's B6. It hides real errors too, so read the Laravel log by hand meanwhile:
