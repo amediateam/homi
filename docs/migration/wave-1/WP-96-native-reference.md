@@ -29,3 +29,8 @@ Depends on: nothing. Decisions: DEC-154, DEC-155.
 - The cross-driver contract tests (`backend/tests/Feature/Contract`) pass with `native`.
 - Tests of the rate command: success, failure, implausible value.
 - An independent review of the diff (rule 8).
+
+## Before `native` becomes a server default
+
+`@homi/search` offers the daily term only where `counts.rent_daily > 0` (`availability.ts`), so zero counts hide
+daily rent. The counts have to come from the listings by then.
