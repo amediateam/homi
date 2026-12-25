@@ -206,14 +206,16 @@ final class AreaStep implements Step
         return $index === null ? null : ($rendered[$index] ?? null);
     }
 
-    /** TXT-BOT-016 for a city with zones, TXT-BOT-017 (a) for the region, (c) for a city without districts, else (b). */
+    /** TXT-BOT-016 for a city with zones, TXT-BOT-017 (a) for a region, (c) for a city without districts, else (b). */
     private function hint(CityData $city, string $locale): string
     {
+        $name = ['city' => CityNames::name($city->code, $city->name, $locale)];
+
         return match (true) {
             $city->zones !== [] => BotText::get('wizard.area.hint_tashkent', [], $locale),
-            $city->isRegion => BotText::get('wizard.area.hint_region', [], $locale),
-            $city->districts === [] => BotText::get('wizard.area.hint_kokand', [], $locale),
-            default => BotText::get('wizard.area.hint_city', ['city' => CityNames::name($city->code, $city->name, $locale)], $locale),
+            $city->isRegion => BotText::get('wizard.area.hint_region', $name, $locale),
+            $city->districts === [] => BotText::get('wizard.area.hint_kokand', $name, $locale),
+            default => BotText::get('wizard.area.hint_city', $name, $locale),
         };
     }
 }

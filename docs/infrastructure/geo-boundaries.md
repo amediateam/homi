@@ -174,8 +174,10 @@ Boundaries change rarely; look once a year and after a news item about a new dis
   are in the file, owners there cannot publish. The bot audit counts 22 districts in the Tashkent region; the map holds
   a relation for all 22, five of them with a code.
 - **Yangi Toshkent** (relation 17389398, since 2024) is the 13th district of Tashkent in OpenStreetMap, 196 km² or
-  31 % of the city's area. HOMI has no code for it: a point there gets the city without a district. With it the
-  districts cover 100 % of the city. The live reference or the developer decides.
+  31 % of the city's area. The boundary file has no code for it yet: a point there gets the city without a district. With it the
+  districts cover 100 % of the city. The developer decided on 2026-12-26 (WP-97): it is `yangi_toshkent`, a district of
+  `tashkent`; WP-98 puts it into the map. Its administrative status is open until 2027
+  (`backend/resources/reference/README.md`).
 - **What `andijan`, `namangan` and `fergana` cover.** The map takes the cities. The legacy bot lists 15, 13 and 17
   districts for them (BR-BOT-026), more than a city has, so legacy may mean the regions. If so, an owner outside the
   city border is refused today. The regions are the relations 178016, 178017 and 178018; `kokand` inside Fergana region

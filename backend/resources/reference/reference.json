@@ -1,4 +1,12 @@
 {
+    "areas_source": {
+        "name": "Classifier of the administrative-territorial units of Uzbekistan (SOATO), National Statistics Committee, stat.uz",
+        "url": "https://stat.uz/images/soato-20_04_2022.xlsx",
+        "edition": "2022-04-20",
+        "read_on": "2026-12-25",
+        "licence": "CC BY 4.0, https://creativecommons.org/licenses/by/4.0/",
+        "changes": "Codes, short names and English names are HOMI’s: README.md of this folder."
+    },
     "rate": {
         "usd_uzs": 12106.23,
         "date": "2026-12-25"
@@ -107,6 +115,14 @@
                     }
                 },
                 {
+                    "code": "yangi_toshkent",
+                    "name": {
+                        "ru": "Янги Ташкент",
+                        "uz": "Yangi Toshkent",
+                        "en": "Yangi Toshkent"
+                    }
+                },
+                {
                     "code": "yangihayot",
                     "name": {
                         "ru": "Янгихаёт",
@@ -171,11 +187,43 @@
             "has_metro": false,
             "districts": [
                 {
+                    "code": "nurafshon",
+                    "name": {
+                        "ru": "Нурафшон",
+                        "uz": "Nurafshon",
+                        "en": "Nurafshon"
+                    }
+                },
+                {
+                    "code": "angren",
+                    "name": {
+                        "ru": "Ангрен",
+                        "uz": "Angren",
+                        "en": "Angren"
+                    }
+                },
+                {
+                    "code": "bekobod",
+                    "name": {
+                        "ru": "Бекабад",
+                        "uz": "Bekobod",
+                        "en": "Bekabad"
+                    }
+                },
+                {
                     "code": "chirchiq",
                     "name": {
                         "ru": "Чирчик",
                         "uz": "Chirchiq",
                         "en": "Chirchiq"
+                    }
+                },
+                {
+                    "code": "ohangaron",
+                    "name": {
+                        "ru": "Ахангаран",
+                        "uz": "Ohangaron",
+                        "en": "Ahangaran"
                     }
                 },
                 {
@@ -187,6 +235,86 @@
                     }
                 },
                 {
+                    "code": "yangiyol",
+                    "name": {
+                        "ru": "Янгиюль",
+                        "uz": "Yangiyoʻl",
+                        "en": "Yangiyul"
+                    }
+                },
+                {
+                    "code": "bekobod_tumani",
+                    "name": {
+                        "ru": "Бекабадский район",
+                        "uz": "Bekobod tumani",
+                        "en": "Bekabad district"
+                    }
+                },
+                {
+                    "code": "boka",
+                    "name": {
+                        "ru": "Бука",
+                        "uz": "Boʻka",
+                        "en": "Buka"
+                    }
+                },
+                {
+                    "code": "bostonliq",
+                    "name": {
+                        "ru": "Бостанлык",
+                        "uz": "Boʻstonliq",
+                        "en": "Bostanlyk"
+                    }
+                },
+                {
+                    "code": "chinoz",
+                    "name": {
+                        "ru": "Чиназ",
+                        "uz": "Chinoz",
+                        "en": "Chinaz"
+                    }
+                },
+                {
+                    "code": "ohangaron_tumani",
+                    "name": {
+                        "ru": "Ахангаранский район",
+                        "uz": "Ohangaron tumani",
+                        "en": "Ahangaran district"
+                    }
+                },
+                {
+                    "code": "oqqorgon",
+                    "name": {
+                        "ru": "Аккурган",
+                        "uz": "Oqqoʻrgʻon",
+                        "en": "Akkurgan"
+                    }
+                },
+                {
+                    "code": "ortachirchiq",
+                    "name": {
+                        "ru": "Уртачирчик",
+                        "uz": "Oʻrtachirchiq",
+                        "en": "Urtachirchiq"
+                    }
+                },
+                {
+                    "code": "parkent",
+                    "name": {
+                        "ru": "Паркент",
+                        "uz": "Parkent",
+                        "en": "Parkent"
+                    }
+                },
+                {
+                    "code": "piskent",
+                    "name": {
+                        "ru": "Пскент",
+                        "uz": "Piskent",
+                        "en": "Piskent"
+                    }
+                },
+                {
                     "code": "qibray",
                     "name": {
                         "ru": "Кибрай",
@@ -195,11 +323,35 @@
                     }
                 },
                 {
+                    "code": "quyichirchiq",
+                    "name": {
+                        "ru": "Куйичирчик",
+                        "uz": "Quyichirchiq",
+                        "en": "Kuyichirchiq"
+                    }
+                },
+                {
                     "code": "toshkent_tumani",
                     "name": {
                         "ru": "Ташкентский район",
                         "uz": "Toshkent tumani",
                         "en": "Tashkent district"
+                    }
+                },
+                {
+                    "code": "yangiyol_tumani",
+                    "name": {
+                        "ru": "Янгиюльский район",
+                        "uz": "Yangiyoʻl tumani",
+                        "en": "Yangiyul district"
+                    }
+                },
+                {
+                    "code": "yuqorichirchiq",
+                    "name": {
+                        "ru": "Юкоричирчик",
+                        "uz": "Yuqorichirchiq",
+                        "en": "Yukorichirchiq"
                     }
                 },
                 {
@@ -235,6 +387,1602 @@
             "price_presets": {
                 "rent_long": [200, 300, 350, 500]
             }
+        },
+        {
+            "code": "andijan_region",
+            "name": {
+                "ru": "Андижанская область",
+                "uz": "Andijon viloyati",
+                "en": "Andijan Region"
+            },
+            "center": {
+                "lat": 40.7833,
+                "lon": 72.3506
+            },
+            "zoom": 9,
+            "is_region": true,
+            "has_metro": false,
+            "districts": [
+                {
+                    "code": "xonobod",
+                    "name": {
+                        "ru": "Ханабад",
+                        "uz": "Xonobod",
+                        "en": "Khanabad"
+                    }
+                },
+                {
+                    "code": "andijon_tumani",
+                    "name": {
+                        "ru": "Андижанский район",
+                        "uz": "Andijon tumani",
+                        "en": "Andijan district"
+                    }
+                },
+                {
+                    "code": "asaka",
+                    "name": {
+                        "ru": "Асака",
+                        "uz": "Asaka",
+                        "en": "Asaka"
+                    }
+                },
+                {
+                    "code": "baliqchi",
+                    "name": {
+                        "ru": "Балыкчи",
+                        "uz": "Baliqchi",
+                        "en": "Balykchi"
+                    }
+                },
+                {
+                    "code": "boston",
+                    "name": {
+                        "ru": "Бустон",
+                        "uz": "Boʻston",
+                        "en": "Buston"
+                    }
+                },
+                {
+                    "code": "buloqboshi",
+                    "name": {
+                        "ru": "Булакбаши",
+                        "uz": "Buloqboshi",
+                        "en": "Bulakbashi"
+                    }
+                },
+                {
+                    "code": "izboskan",
+                    "name": {
+                        "ru": "Избаскан",
+                        "uz": "Izboskan",
+                        "en": "Izbaskan"
+                    }
+                },
+                {
+                    "code": "jalaquduq",
+                    "name": {
+                        "ru": "Джалакудук",
+                        "uz": "Jalaquduq",
+                        "en": "Jalakuduk"
+                    }
+                },
+                {
+                    "code": "marhamat",
+                    "name": {
+                        "ru": "Мархамат",
+                        "uz": "Marhamat",
+                        "en": "Marhamat"
+                    }
+                },
+                {
+                    "code": "oltinkol",
+                    "name": {
+                        "ru": "Алтынкуль",
+                        "uz": "Oltinkoʻl",
+                        "en": "Altynkul"
+                    }
+                },
+                {
+                    "code": "paxtaobod",
+                    "name": {
+                        "ru": "Пахтаабад",
+                        "uz": "Paxtaobod",
+                        "en": "Pakhtaabad"
+                    }
+                },
+                {
+                    "code": "qorgontepa",
+                    "name": {
+                        "ru": "Кургантепа",
+                        "uz": "Qoʻrgʻontepa",
+                        "en": "Kurgantepa"
+                    }
+                },
+                {
+                    "code": "shahrixon",
+                    "name": {
+                        "ru": "Шахрихан",
+                        "uz": "Shahrixon",
+                        "en": "Shahrikhan"
+                    }
+                },
+                {
+                    "code": "ulugnor",
+                    "name": {
+                        "ru": "Улугнор",
+                        "uz": "Ulugʻnor",
+                        "en": "Ulugnor"
+                    }
+                },
+                {
+                    "code": "xojaobod",
+                    "name": {
+                        "ru": "Ходжаабад",
+                        "uz": "Xoʻjaobod",
+                        "en": "Khojaabad"
+                    }
+                }
+            ],
+            "zones": [],
+            "price_presets": {}
+        },
+        {
+            "code": "bukhara_region",
+            "name": {
+                "ru": "Бухарская область",
+                "uz": "Buxoro viloyati",
+                "en": "Bukhara Region"
+            },
+            "center": {
+                "lat": 39.7747,
+                "lon": 64.4286
+            },
+            "zoom": 9,
+            "is_region": true,
+            "has_metro": false,
+            "districts": [
+                {
+                    "code": "buxoro",
+                    "name": {
+                        "ru": "Бухара",
+                        "uz": "Buxoro",
+                        "en": "Bukhara"
+                    }
+                },
+                {
+                    "code": "kogon",
+                    "name": {
+                        "ru": "Каган",
+                        "uz": "Kogon",
+                        "en": "Kagan"
+                    }
+                },
+                {
+                    "code": "buxoro_tumani",
+                    "name": {
+                        "ru": "Бухарский район",
+                        "uz": "Buxoro tumani",
+                        "en": "Bukhara district"
+                    }
+                },
+                {
+                    "code": "gijduvon",
+                    "name": {
+                        "ru": "Гиждуван",
+                        "uz": "Gʻijduvon",
+                        "en": "Gijduvan"
+                    }
+                },
+                {
+                    "code": "jondor",
+                    "name": {
+                        "ru": "Жондор",
+                        "uz": "Jondor",
+                        "en": "Jondor"
+                    }
+                },
+                {
+                    "code": "kogon_tumani",
+                    "name": {
+                        "ru": "Каганский район",
+                        "uz": "Kogon tumani",
+                        "en": "Kagan district"
+                    }
+                },
+                {
+                    "code": "olot",
+                    "name": {
+                        "ru": "Алат",
+                        "uz": "Olot",
+                        "en": "Alat"
+                    }
+                },
+                {
+                    "code": "peshku",
+                    "name": {
+                        "ru": "Пешку",
+                        "uz": "Peshku",
+                        "en": "Peshku"
+                    }
+                },
+                {
+                    "code": "qorakol",
+                    "name": {
+                        "ru": "Каракуль",
+                        "uz": "Qorakoʻl",
+                        "en": "Karakul"
+                    }
+                },
+                {
+                    "code": "qorovulbozor",
+                    "name": {
+                        "ru": "Караулбазар",
+                        "uz": "Qorovulbozor",
+                        "en": "Karaulbazar"
+                    }
+                },
+                {
+                    "code": "romitan",
+                    "name": {
+                        "ru": "Ромитан",
+                        "uz": "Romitan",
+                        "en": "Romitan"
+                    }
+                },
+                {
+                    "code": "shofirkon",
+                    "name": {
+                        "ru": "Шафиркан",
+                        "uz": "Shofirkon",
+                        "en": "Shafirkan"
+                    }
+                },
+                {
+                    "code": "vobkent",
+                    "name": {
+                        "ru": "Вабкент",
+                        "uz": "Vobkent",
+                        "en": "Vabkent"
+                    }
+                }
+            ],
+            "zones": [],
+            "price_presets": {}
+        },
+        {
+            "code": "jizzakh_region",
+            "name": {
+                "ru": "Джизакская область",
+                "uz": "Jizzax viloyati",
+                "en": "Jizzakh Region"
+            },
+            "center": {
+                "lat": 40.1167,
+                "lon": 67.85
+            },
+            "zoom": 9,
+            "is_region": true,
+            "has_metro": false,
+            "districts": [
+                {
+                    "code": "jizzax",
+                    "name": {
+                        "ru": "Джизак",
+                        "uz": "Jizzax",
+                        "en": "Jizzakh"
+                    }
+                },
+                {
+                    "code": "arnasoy",
+                    "name": {
+                        "ru": "Арнасай",
+                        "uz": "Arnasoy",
+                        "en": "Arnasay"
+                    }
+                },
+                {
+                    "code": "baxmal",
+                    "name": {
+                        "ru": "Бахмал",
+                        "uz": "Baxmal",
+                        "en": "Bakhmal"
+                    }
+                },
+                {
+                    "code": "dostlik",
+                    "name": {
+                        "ru": "Дустлик",
+                        "uz": "Doʻstlik",
+                        "en": "Dustlik"
+                    }
+                },
+                {
+                    "code": "forish",
+                    "name": {
+                        "ru": "Фариш",
+                        "uz": "Forish",
+                        "en": "Farish"
+                    }
+                },
+                {
+                    "code": "gallaorol",
+                    "name": {
+                        "ru": "Галляарал",
+                        "uz": "Gʻallaorol",
+                        "en": "Gallaaral"
+                    }
+                },
+                {
+                    "code": "mirzachol",
+                    "name": {
+                        "ru": "Мирзачуль",
+                        "uz": "Mirzachoʻl",
+                        "en": "Mirzachul"
+                    }
+                },
+                {
+                    "code": "paxtakor",
+                    "name": {
+                        "ru": "Пахтакор",
+                        "uz": "Paxtakor",
+                        "en": "Pakhtakor"
+                    }
+                },
+                {
+                    "code": "sharof_rashidov",
+                    "name": {
+                        "ru": "Шараф Рашидов",
+                        "uz": "Sharof Rashidov",
+                        "en": "Sharof Rashidov"
+                    }
+                },
+                {
+                    "code": "yangiobod",
+                    "name": {
+                        "ru": "Янгиабад",
+                        "uz": "Yangiobod",
+                        "en": "Yangiabad"
+                    }
+                },
+                {
+                    "code": "zafarobod",
+                    "name": {
+                        "ru": "Зафарабад",
+                        "uz": "Zafarobod",
+                        "en": "Zafarabad"
+                    }
+                },
+                {
+                    "code": "zarbdor",
+                    "name": {
+                        "ru": "Зарбдар",
+                        "uz": "Zarbdor",
+                        "en": "Zarbdar"
+                    }
+                },
+                {
+                    "code": "zomin",
+                    "name": {
+                        "ru": "Заамин",
+                        "uz": "Zomin",
+                        "en": "Zaamin"
+                    }
+                }
+            ],
+            "zones": [],
+            "price_presets": {}
+        },
+        {
+            "code": "kashkadarya_region",
+            "name": {
+                "ru": "Кашкадарьинская область",
+                "uz": "Qashqadaryo viloyati",
+                "en": "Kashkadarya Region"
+            },
+            "center": {
+                "lat": 38.8667,
+                "lon": 65.8
+            },
+            "zoom": 9,
+            "is_region": true,
+            "has_metro": false,
+            "districts": [
+                {
+                    "code": "qarshi",
+                    "name": {
+                        "ru": "Карши",
+                        "uz": "Qarshi",
+                        "en": "Karshi"
+                    }
+                },
+                {
+                    "code": "shahrisabz",
+                    "name": {
+                        "ru": "Шахрисабз",
+                        "uz": "Shahrisabz",
+                        "en": "Shahrisabz"
+                    }
+                },
+                {
+                    "code": "chiroqchi",
+                    "name": {
+                        "ru": "Чиракчи",
+                        "uz": "Chiroqchi",
+                        "en": "Chirakchi"
+                    }
+                },
+                {
+                    "code": "dehqonobod",
+                    "name": {
+                        "ru": "Дехканабад",
+                        "uz": "Dehqonobod",
+                        "en": "Dehkanabad"
+                    }
+                },
+                {
+                    "code": "guzor",
+                    "name": {
+                        "ru": "Гузар",
+                        "uz": "Gʻuzor",
+                        "en": "Guzar"
+                    }
+                },
+                {
+                    "code": "kasbi",
+                    "name": {
+                        "ru": "Касби",
+                        "uz": "Kasbi",
+                        "en": "Kasbi"
+                    }
+                },
+                {
+                    "code": "kitob",
+                    "name": {
+                        "ru": "Китаб",
+                        "uz": "Kitob",
+                        "en": "Kitab"
+                    }
+                },
+                {
+                    "code": "kokdala",
+                    "name": {
+                        "ru": "Кукдала",
+                        "uz": "Koʻkdala",
+                        "en": "Kukdala"
+                    }
+                },
+                {
+                    "code": "koson",
+                    "name": {
+                        "ru": "Касан",
+                        "uz": "Koson",
+                        "en": "Kasan"
+                    }
+                },
+                {
+                    "code": "mirishkor",
+                    "name": {
+                        "ru": "Миришкор",
+                        "uz": "Mirishkor",
+                        "en": "Mirishkor"
+                    }
+                },
+                {
+                    "code": "muborak",
+                    "name": {
+                        "ru": "Мубарек",
+                        "uz": "Muborak",
+                        "en": "Mubarek"
+                    }
+                },
+                {
+                    "code": "nishon",
+                    "name": {
+                        "ru": "Нишан",
+                        "uz": "Nishon",
+                        "en": "Nishan"
+                    }
+                },
+                {
+                    "code": "qamashi",
+                    "name": {
+                        "ru": "Камаши",
+                        "uz": "Qamashi",
+                        "en": "Kamashi"
+                    }
+                },
+                {
+                    "code": "qarshi_tumani",
+                    "name": {
+                        "ru": "Каршинский район",
+                        "uz": "Qarshi tumani",
+                        "en": "Karshi district"
+                    }
+                },
+                {
+                    "code": "shahrisabz_tumani",
+                    "name": {
+                        "ru": "Шахрисабзский район",
+                        "uz": "Shahrisabz tumani",
+                        "en": "Shahrisabz district"
+                    }
+                },
+                {
+                    "code": "yakkabog",
+                    "name": {
+                        "ru": "Яккабаг",
+                        "uz": "Yakkabogʻ",
+                        "en": "Yakkabag"
+                    }
+                }
+            ],
+            "zones": [],
+            "price_presets": {}
+        },
+        {
+            "code": "navoi_region",
+            "name": {
+                "ru": "Навоийская область",
+                "uz": "Navoiy viloyati",
+                "en": "Navoi Region"
+            },
+            "center": {
+                "lat": 40.0833,
+                "lon": 65.3833
+            },
+            "zoom": 9,
+            "is_region": true,
+            "has_metro": false,
+            "districts": [
+                {
+                    "code": "navoiy",
+                    "name": {
+                        "ru": "Навои",
+                        "uz": "Navoiy",
+                        "en": "Navoi"
+                    }
+                },
+                {
+                    "code": "gozgon",
+                    "name": {
+                        "ru": "Газган",
+                        "uz": "Gʻozgʻon",
+                        "en": "Gazgan"
+                    }
+                },
+                {
+                    "code": "zarafshon",
+                    "name": {
+                        "ru": "Зарафшан",
+                        "uz": "Zarafshon",
+                        "en": "Zarafshan"
+                    }
+                },
+                {
+                    "code": "karmana",
+                    "name": {
+                        "ru": "Кармана",
+                        "uz": "Karmana",
+                        "en": "Karmana"
+                    }
+                },
+                {
+                    "code": "konimex",
+                    "name": {
+                        "ru": "Канимех",
+                        "uz": "Konimex",
+                        "en": "Kanimekh"
+                    }
+                },
+                {
+                    "code": "navbahor",
+                    "name": {
+                        "ru": "Навбахор",
+                        "uz": "Navbahor",
+                        "en": "Navbahor"
+                    }
+                },
+                {
+                    "code": "nurota",
+                    "name": {
+                        "ru": "Нурата",
+                        "uz": "Nurota",
+                        "en": "Nurata"
+                    }
+                },
+                {
+                    "code": "qiziltepa",
+                    "name": {
+                        "ru": "Кызылтепа",
+                        "uz": "Qiziltepa",
+                        "en": "Kyzyltepa"
+                    }
+                },
+                {
+                    "code": "tomdi",
+                    "name": {
+                        "ru": "Тамды",
+                        "uz": "Tomdi",
+                        "en": "Tamdy"
+                    }
+                },
+                {
+                    "code": "uchquduq",
+                    "name": {
+                        "ru": "Учкудук",
+                        "uz": "Uchquduq",
+                        "en": "Uchkuduk"
+                    }
+                },
+                {
+                    "code": "xatirchi",
+                    "name": {
+                        "ru": "Хатырчи",
+                        "uz": "Xatirchi",
+                        "en": "Khatyrchi"
+                    }
+                }
+            ],
+            "zones": [],
+            "price_presets": {}
+        },
+        {
+            "code": "namangan_region",
+            "name": {
+                "ru": "Наманганская область",
+                "uz": "Namangan viloyati",
+                "en": "Namangan Region"
+            },
+            "center": {
+                "lat": 40.9953,
+                "lon": 71.6725
+            },
+            "zoom": 9,
+            "is_region": true,
+            "has_metro": false,
+            "districts": [
+                {
+                    "code": "namangan",
+                    "name": {
+                        "ru": "Наманган",
+                        "uz": "Namangan",
+                        "en": "Namangan"
+                    }
+                },
+                {
+                    "code": "chortoq",
+                    "name": {
+                        "ru": "Чартак",
+                        "uz": "Chortoq",
+                        "en": "Chartak"
+                    }
+                },
+                {
+                    "code": "chust",
+                    "name": {
+                        "ru": "Чуст",
+                        "uz": "Chust",
+                        "en": "Chust"
+                    }
+                },
+                {
+                    "code": "kosonsoy",
+                    "name": {
+                        "ru": "Касансай",
+                        "uz": "Kosonsoy",
+                        "en": "Kasansay"
+                    }
+                },
+                {
+                    "code": "mingbuloq",
+                    "name": {
+                        "ru": "Мингбулак",
+                        "uz": "Mingbuloq",
+                        "en": "Mingbulak"
+                    }
+                },
+                {
+                    "code": "namangan_tumani",
+                    "name": {
+                        "ru": "Наманганский район",
+                        "uz": "Namangan tumani",
+                        "en": "Namangan district"
+                    }
+                },
+                {
+                    "code": "norin",
+                    "name": {
+                        "ru": "Нарын",
+                        "uz": "Norin",
+                        "en": "Naryn"
+                    }
+                },
+                {
+                    "code": "pop",
+                    "name": {
+                        "ru": "Пап",
+                        "uz": "Pop",
+                        "en": "Pap"
+                    }
+                },
+                {
+                    "code": "toraqorgon",
+                    "name": {
+                        "ru": "Туракурган",
+                        "uz": "Toʻraqoʻrgʻon",
+                        "en": "Turakurgan"
+                    }
+                },
+                {
+                    "code": "uchqorgon",
+                    "name": {
+                        "ru": "Учкурган",
+                        "uz": "Uchqoʻrgʻon",
+                        "en": "Uchkurgan"
+                    }
+                },
+                {
+                    "code": "uychi",
+                    "name": {
+                        "ru": "Уйчи",
+                        "uz": "Uychi",
+                        "en": "Uychi"
+                    }
+                },
+                {
+                    "code": "yangiqorgon",
+                    "name": {
+                        "ru": "Янгикурган",
+                        "uz": "Yangiqoʻrgʻon",
+                        "en": "Yangikurgan"
+                    }
+                }
+            ],
+            "zones": [],
+            "price_presets": {}
+        },
+        {
+            "code": "samarkand_region",
+            "name": {
+                "ru": "Самаркандская область",
+                "uz": "Samarqand viloyati",
+                "en": "Samarkand Region"
+            },
+            "center": {
+                "lat": 39.6547,
+                "lon": 66.9758
+            },
+            "zoom": 9,
+            "is_region": true,
+            "has_metro": false,
+            "districts": [
+                {
+                    "code": "samarqand",
+                    "name": {
+                        "ru": "Самарканд",
+                        "uz": "Samarqand",
+                        "en": "Samarkand"
+                    }
+                },
+                {
+                    "code": "kattaqorgon",
+                    "name": {
+                        "ru": "Каттакурган",
+                        "uz": "Kattaqoʻrgʻon",
+                        "en": "Kattakurgan"
+                    }
+                },
+                {
+                    "code": "bulungur",
+                    "name": {
+                        "ru": "Булунгур",
+                        "uz": "Bulungʻur",
+                        "en": "Bulungur"
+                    }
+                },
+                {
+                    "code": "ishtixon",
+                    "name": {
+                        "ru": "Иштыхан",
+                        "uz": "Ishtixon",
+                        "en": "Ishtykhan"
+                    }
+                },
+                {
+                    "code": "jomboy",
+                    "name": {
+                        "ru": "Джамбай",
+                        "uz": "Jomboy",
+                        "en": "Jambay"
+                    }
+                },
+                {
+                    "code": "kattaqorgon_tumani",
+                    "name": {
+                        "ru": "Каттакурганский район",
+                        "uz": "Kattaqoʻrgʻon tumani",
+                        "en": "Kattakurgan district"
+                    }
+                },
+                {
+                    "code": "narpay",
+                    "name": {
+                        "ru": "Нарпай",
+                        "uz": "Narpay",
+                        "en": "Narpay"
+                    }
+                },
+                {
+                    "code": "nurobod",
+                    "name": {
+                        "ru": "Нурабад",
+                        "uz": "Nurobod",
+                        "en": "Nurabad"
+                    }
+                },
+                {
+                    "code": "oqdaryo",
+                    "name": {
+                        "ru": "Акдарья",
+                        "uz": "Oqdaryo",
+                        "en": "Akdarya"
+                    }
+                },
+                {
+                    "code": "pastdargom",
+                    "name": {
+                        "ru": "Пастдаргом",
+                        "uz": "Pastdargʻom",
+                        "en": "Pastdargom"
+                    }
+                },
+                {
+                    "code": "paxtachi",
+                    "name": {
+                        "ru": "Пахтачи",
+                        "uz": "Paxtachi",
+                        "en": "Pakhtachi"
+                    }
+                },
+                {
+                    "code": "payariq",
+                    "name": {
+                        "ru": "Пайарык",
+                        "uz": "Payariq",
+                        "en": "Payaryk"
+                    }
+                },
+                {
+                    "code": "qoshrabot",
+                    "name": {
+                        "ru": "Кошрабад",
+                        "uz": "Qoʻshrabot",
+                        "en": "Koshrabad"
+                    }
+                },
+                {
+                    "code": "samarqand_tumani",
+                    "name": {
+                        "ru": "Самаркандский район",
+                        "uz": "Samarqand tumani",
+                        "en": "Samarkand district"
+                    }
+                },
+                {
+                    "code": "toyloq",
+                    "name": {
+                        "ru": "Тайлак",
+                        "uz": "Toyloq",
+                        "en": "Taylak"
+                    }
+                },
+                {
+                    "code": "urgut",
+                    "name": {
+                        "ru": "Ургут",
+                        "uz": "Urgut",
+                        "en": "Urgut"
+                    }
+                }
+            ],
+            "zones": [],
+            "price_presets": {}
+        },
+        {
+            "code": "surkhandarya_region",
+            "name": {
+                "ru": "Сурхандарьинская область",
+                "uz": "Surxondaryo viloyati",
+                "en": "Surkhandarya Region"
+            },
+            "center": {
+                "lat": 37.2242,
+                "lon": 67.2783
+            },
+            "zoom": 9,
+            "is_region": true,
+            "has_metro": false,
+            "districts": [
+                {
+                    "code": "termiz",
+                    "name": {
+                        "ru": "Термез",
+                        "uz": "Termiz",
+                        "en": "Termez"
+                    }
+                },
+                {
+                    "code": "angor",
+                    "name": {
+                        "ru": "Ангор",
+                        "uz": "Angor",
+                        "en": "Angor"
+                    }
+                },
+                {
+                    "code": "bandixon",
+                    "name": {
+                        "ru": "Бандихан",
+                        "uz": "Bandixon",
+                        "en": "Bandikhan"
+                    }
+                },
+                {
+                    "code": "boysun",
+                    "name": {
+                        "ru": "Байсун",
+                        "uz": "Boysun",
+                        "en": "Baysun"
+                    }
+                },
+                {
+                    "code": "denov",
+                    "name": {
+                        "ru": "Денау",
+                        "uz": "Denov",
+                        "en": "Denau"
+                    }
+                },
+                {
+                    "code": "jarqorgon",
+                    "name": {
+                        "ru": "Джаркурган",
+                        "uz": "Jarqoʻrgʻon",
+                        "en": "Jarkurgan"
+                    }
+                },
+                {
+                    "code": "muzrabot",
+                    "name": {
+                        "ru": "Музрабад",
+                        "uz": "Muzrabot",
+                        "en": "Muzrabad"
+                    }
+                },
+                {
+                    "code": "oltinsoy",
+                    "name": {
+                        "ru": "Алтынсай",
+                        "uz": "Oltinsoy",
+                        "en": "Altynsay"
+                    }
+                },
+                {
+                    "code": "qiziriq",
+                    "name": {
+                        "ru": "Кизирик",
+                        "uz": "Qiziriq",
+                        "en": "Kizirik"
+                    }
+                },
+                {
+                    "code": "qumqorgon",
+                    "name": {
+                        "ru": "Кумкурган",
+                        "uz": "Qumqoʻrgʻon",
+                        "en": "Kumkurgan"
+                    }
+                },
+                {
+                    "code": "sariosiyo",
+                    "name": {
+                        "ru": "Сариасия",
+                        "uz": "Sariosiyo",
+                        "en": "Sariasiya"
+                    }
+                },
+                {
+                    "code": "sherobod",
+                    "name": {
+                        "ru": "Шерабад",
+                        "uz": "Sherobod",
+                        "en": "Sherabad"
+                    }
+                },
+                {
+                    "code": "shorchi",
+                    "name": {
+                        "ru": "Шурчи",
+                        "uz": "Shoʻrchi",
+                        "en": "Shurchi"
+                    }
+                },
+                {
+                    "code": "termiz_tumani",
+                    "name": {
+                        "ru": "Термезский район",
+                        "uz": "Termiz tumani",
+                        "en": "Termez district"
+                    }
+                },
+                {
+                    "code": "uzun",
+                    "name": {
+                        "ru": "Узун",
+                        "uz": "Uzun",
+                        "en": "Uzun"
+                    }
+                }
+            ],
+            "zones": [],
+            "price_presets": {}
+        },
+        {
+            "code": "syrdarya_region",
+            "name": {
+                "ru": "Сырдарьинская область",
+                "uz": "Sirdaryo viloyati",
+                "en": "Syrdarya Region"
+            },
+            "center": {
+                "lat": 40.5153,
+                "lon": 68.7833
+            },
+            "zoom": 9,
+            "is_region": true,
+            "has_metro": false,
+            "districts": [
+                {
+                    "code": "guliston",
+                    "name": {
+                        "ru": "Гулистан",
+                        "uz": "Guliston",
+                        "en": "Gulistan"
+                    }
+                },
+                {
+                    "code": "shirin",
+                    "name": {
+                        "ru": "Ширин",
+                        "uz": "Shirin",
+                        "en": "Shirin"
+                    }
+                },
+                {
+                    "code": "yangiyer",
+                    "name": {
+                        "ru": "Янгиер",
+                        "uz": "Yangiyer",
+                        "en": "Yangiyer"
+                    }
+                },
+                {
+                    "code": "boyovut",
+                    "name": {
+                        "ru": "Баяут",
+                        "uz": "Boyovut",
+                        "en": "Bayaut"
+                    }
+                },
+                {
+                    "code": "guliston_tumani",
+                    "name": {
+                        "ru": "Гулистанский район",
+                        "uz": "Guliston tumani",
+                        "en": "Gulistan district"
+                    }
+                },
+                {
+                    "code": "mirzaobod",
+                    "name": {
+                        "ru": "Мирзаабад",
+                        "uz": "Mirzaobod",
+                        "en": "Mirzaabad"
+                    }
+                },
+                {
+                    "code": "oqoltin",
+                    "name": {
+                        "ru": "Акалтын",
+                        "uz": "Oqoltin",
+                        "en": "Akaltyn"
+                    }
+                },
+                {
+                    "code": "sardoba",
+                    "name": {
+                        "ru": "Сардоба",
+                        "uz": "Sardoba",
+                        "en": "Sardoba"
+                    }
+                },
+                {
+                    "code": "sayxunobod",
+                    "name": {
+                        "ru": "Сайхунабад",
+                        "uz": "Sayxunobod",
+                        "en": "Saykhunabad"
+                    }
+                },
+                {
+                    "code": "sirdaryo",
+                    "name": {
+                        "ru": "Сырдарья",
+                        "uz": "Sirdaryo",
+                        "en": "Syrdarya"
+                    }
+                },
+                {
+                    "code": "xovos",
+                    "name": {
+                        "ru": "Хаваст",
+                        "uz": "Xovos",
+                        "en": "Khavast"
+                    }
+                }
+            ],
+            "zones": [],
+            "price_presets": {}
+        },
+        {
+            "code": "fergana_region",
+            "name": {
+                "ru": "Ферганская область",
+                "uz": "Fargʻona viloyati",
+                "en": "Fergana Region"
+            },
+            "center": {
+                "lat": 40.3864,
+                "lon": 71.7864
+            },
+            "zoom": 9,
+            "is_region": true,
+            "has_metro": false,
+            "districts": [
+                {
+                    "code": "fargona",
+                    "name": {
+                        "ru": "Фергана",
+                        "uz": "Fargʻona",
+                        "en": "Fergana"
+                    }
+                },
+                {
+                    "code": "margilon",
+                    "name": {
+                        "ru": "Маргилан",
+                        "uz": "Margʻilon",
+                        "en": "Margilan"
+                    }
+                },
+                {
+                    "code": "qoqon",
+                    "name": {
+                        "ru": "Коканд",
+                        "uz": "Qoʻqon",
+                        "en": "Kokand"
+                    }
+                },
+                {
+                    "code": "quvasoy",
+                    "name": {
+                        "ru": "Кувасай",
+                        "uz": "Quvasoy",
+                        "en": "Kuvasay"
+                    }
+                },
+                {
+                    "code": "bagdod",
+                    "name": {
+                        "ru": "Багдад",
+                        "uz": "Bagʻdod",
+                        "en": "Bagdad"
+                    }
+                },
+                {
+                    "code": "beshariq",
+                    "name": {
+                        "ru": "Бешарык",
+                        "uz": "Beshariq",
+                        "en": "Besharyk"
+                    }
+                },
+                {
+                    "code": "buvayda",
+                    "name": {
+                        "ru": "Бувайда",
+                        "uz": "Buvayda",
+                        "en": "Buvayda"
+                    }
+                },
+                {
+                    "code": "dangara",
+                    "name": {
+                        "ru": "Дангара",
+                        "uz": "Dangʻara",
+                        "en": "Dangara"
+                    }
+                },
+                {
+                    "code": "fargona_tumani",
+                    "name": {
+                        "ru": "Ферганский район",
+                        "uz": "Fargʻona tumani",
+                        "en": "Fergana district"
+                    }
+                },
+                {
+                    "code": "furqat",
+                    "name": {
+                        "ru": "Фуркат",
+                        "uz": "Furqat",
+                        "en": "Furkat"
+                    }
+                },
+                {
+                    "code": "oltiariq",
+                    "name": {
+                        "ru": "Алтыарык",
+                        "uz": "Oltiariq",
+                        "en": "Altyaryk"
+                    }
+                },
+                {
+                    "code": "ozbekiston_tumani",
+                    "name": {
+                        "ru": "Узбекистанский район",
+                        "uz": "Oʻzbekiston tumani",
+                        "en": "Uzbekistan district"
+                    }
+                },
+                {
+                    "code": "qoshtepa",
+                    "name": {
+                        "ru": "Куштепа",
+                        "uz": "Qoʻshtepa",
+                        "en": "Kushtepa"
+                    }
+                },
+                {
+                    "code": "quva",
+                    "name": {
+                        "ru": "Кува",
+                        "uz": "Quva",
+                        "en": "Kuva"
+                    }
+                },
+                {
+                    "code": "rishton",
+                    "name": {
+                        "ru": "Риштан",
+                        "uz": "Rishton",
+                        "en": "Rishtan"
+                    }
+                },
+                {
+                    "code": "sox",
+                    "name": {
+                        "ru": "Сох",
+                        "uz": "Soʻx",
+                        "en": "Sokh"
+                    }
+                },
+                {
+                    "code": "toshloq",
+                    "name": {
+                        "ru": "Ташлак",
+                        "uz": "Toshloq",
+                        "en": "Tashlak"
+                    }
+                },
+                {
+                    "code": "uchkoprik",
+                    "name": {
+                        "ru": "Учкуприк",
+                        "uz": "Uchkoʻprik",
+                        "en": "Uchkuprik"
+                    }
+                },
+                {
+                    "code": "yozyovon",
+                    "name": {
+                        "ru": "Язъяван",
+                        "uz": "Yozyovon",
+                        "en": "Yazyavan"
+                    }
+                }
+            ],
+            "zones": [],
+            "price_presets": {}
+        },
+        {
+            "code": "khorezm_region",
+            "name": {
+                "ru": "Хорезмская область",
+                "uz": "Xorazm viloyati",
+                "en": "Khorezm Region"
+            },
+            "center": {
+                "lat": 41.5345,
+                "lon": 60.6249
+            },
+            "zoom": 9,
+            "is_region": true,
+            "has_metro": false,
+            "districts": [
+                {
+                    "code": "urganch",
+                    "name": {
+                        "ru": "Ургенч",
+                        "uz": "Urganch",
+                        "en": "Urgench"
+                    }
+                },
+                {
+                    "code": "xiva",
+                    "name": {
+                        "ru": "Хива",
+                        "uz": "Xiva",
+                        "en": "Khiva"
+                    }
+                },
+                {
+                    "code": "bogot",
+                    "name": {
+                        "ru": "Багат",
+                        "uz": "Bogʻot",
+                        "en": "Bagat"
+                    }
+                },
+                {
+                    "code": "gurlan",
+                    "name": {
+                        "ru": "Гурлен",
+                        "uz": "Gurlan",
+                        "en": "Gurlen"
+                    }
+                },
+                {
+                    "code": "hazorasp",
+                    "name": {
+                        "ru": "Хазарасп",
+                        "uz": "Hazorasp",
+                        "en": "Hazarasp"
+                    }
+                },
+                {
+                    "code": "qoshkopir",
+                    "name": {
+                        "ru": "Кошкупыр",
+                        "uz": "Qoʻshkoʻpir",
+                        "en": "Koshkupyr"
+                    }
+                },
+                {
+                    "code": "shovot",
+                    "name": {
+                        "ru": "Шават",
+                        "uz": "Shovot",
+                        "en": "Shavat"
+                    }
+                },
+                {
+                    "code": "tuproqqala",
+                    "name": {
+                        "ru": "Тупроккала",
+                        "uz": "Tuproqqalʼa",
+                        "en": "Tuprokkala"
+                    }
+                },
+                {
+                    "code": "urganch_tumani",
+                    "name": {
+                        "ru": "Ургенчский район",
+                        "uz": "Urganch tumani",
+                        "en": "Urgench district"
+                    }
+                },
+                {
+                    "code": "xiva_tumani",
+                    "name": {
+                        "ru": "Хивинский район",
+                        "uz": "Xiva tumani",
+                        "en": "Khiva district"
+                    }
+                },
+                {
+                    "code": "xonqa",
+                    "name": {
+                        "ru": "Ханка",
+                        "uz": "Xonqa",
+                        "en": "Khanka"
+                    }
+                },
+                {
+                    "code": "yangiariq",
+                    "name": {
+                        "ru": "Янгиарык",
+                        "uz": "Yangiariq",
+                        "en": "Yangiaryk"
+                    }
+                },
+                {
+                    "code": "yangibozor",
+                    "name": {
+                        "ru": "Янгибазар",
+                        "uz": "Yangibozor",
+                        "en": "Yangibazar"
+                    }
+                }
+            ],
+            "zones": [],
+            "price_presets": {}
+        },
+        {
+            "code": "karakalpakstan",
+            "name": {
+                "ru": "Каракалпакстан",
+                "uz": "Qoraqalpogʻiston",
+                "en": "Karakalpakstan"
+            },
+            "center": {
+                "lat": 42.4647,
+                "lon": 59.6022
+            },
+            "zoom": 9,
+            "is_region": true,
+            "has_metro": false,
+            "districts": [
+                {
+                    "code": "nukus",
+                    "name": {
+                        "ru": "Нукус",
+                        "uz": "Nukus",
+                        "en": "Nukus"
+                    }
+                },
+                {
+                    "code": "amudaryo",
+                    "name": {
+                        "ru": "Амударья",
+                        "uz": "Amudaryo",
+                        "en": "Amudarya"
+                    }
+                },
+                {
+                    "code": "beruniy",
+                    "name": {
+                        "ru": "Беруни",
+                        "uz": "Beruniy",
+                        "en": "Beruni"
+                    }
+                },
+                {
+                    "code": "bozatov",
+                    "name": {
+                        "ru": "Бозатау",
+                        "uz": "Boʻzatov",
+                        "en": "Bozatau"
+                    }
+                },
+                {
+                    "code": "chimboy",
+                    "name": {
+                        "ru": "Чимбай",
+                        "uz": "Chimboy",
+                        "en": "Chimbay"
+                    }
+                },
+                {
+                    "code": "ellikqala",
+                    "name": {
+                        "ru": "Элликкала",
+                        "uz": "Ellikqalʼa",
+                        "en": "Ellikkala"
+                    }
+                },
+                {
+                    "code": "kegeyli",
+                    "name": {
+                        "ru": "Кегейли",
+                        "uz": "Kegeyli",
+                        "en": "Kegeyli"
+                    }
+                },
+                {
+                    "code": "moynoq",
+                    "name": {
+                        "ru": "Муйнак",
+                        "uz": "Moʻynoq",
+                        "en": "Muynak"
+                    }
+                },
+                {
+                    "code": "nukus_tumani",
+                    "name": {
+                        "ru": "Нукусский район",
+                        "uz": "Nukus tumani",
+                        "en": "Nukus district"
+                    }
+                },
+                {
+                    "code": "qanlikol",
+                    "name": {
+                        "ru": "Канлыкуль",
+                        "uz": "Qanlikoʻl",
+                        "en": "Kanlykul"
+                    }
+                },
+                {
+                    "code": "qongirot",
+                    "name": {
+                        "ru": "Кунград",
+                        "uz": "Qoʻngʻirot",
+                        "en": "Kungrad"
+                    }
+                },
+                {
+                    "code": "qoraozak",
+                    "name": {
+                        "ru": "Караузяк",
+                        "uz": "Qoraoʻzak",
+                        "en": "Karauzyak"
+                    }
+                },
+                {
+                    "code": "shumanay",
+                    "name": {
+                        "ru": "Шуманай",
+                        "uz": "Shumanay",
+                        "en": "Shumanay"
+                    }
+                },
+                {
+                    "code": "taxiatosh",
+                    "name": {
+                        "ru": "Тахиаташ",
+                        "uz": "Taxiatosh",
+                        "en": "Takhiatash"
+                    }
+                },
+                {
+                    "code": "taxtakopir",
+                    "name": {
+                        "ru": "Тахтакупыр",
+                        "uz": "Taxtakoʻpir",
+                        "en": "Takhtakupyr"
+                    }
+                },
+                {
+                    "code": "tortkol",
+                    "name": {
+                        "ru": "Турткуль",
+                        "uz": "Toʻrtkoʻl",
+                        "en": "Turtkul"
+                    }
+                },
+                {
+                    "code": "xojayli",
+                    "name": {
+                        "ru": "Ходжейли",
+                        "uz": "Xoʻjayli",
+                        "en": "Khojeyli"
+                    }
+                }
+            ],
+            "zones": [],
+            "price_presets": {}
         }
     ],
     "renovations": {

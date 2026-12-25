@@ -142,9 +142,9 @@ You can turn on a radar here too: tap the button or type what you’re looking f
         'area' => [
             'question' => 'Which districts? Tick one or more and tap “Done”.',
             'hint_tashkent' => '“Centre” runs from Amir Temur Square to the Small Ring Road in the east and to Tashkent City and Sebzar in the west (the C-blocks, Oybek, Minor, Darkhan); “Near the centre” is about 2 km more around it, without the centre itself (Parkent, UzBum, Aviagorodok, Chorsu; if you want both, tick both); “Near the metro” means at most about 1 km to the nearest station (works together with a zone or districts). I measure the distance by the block, landmark or metro station in the listing, not by the district: Yunusabad district has both C-4, a kilometre from the centre, and block 19, 7.5 km away. Listings without a clear place won’t come for zones and districts; with “All of Tashkent” all of them come.',
-            'hint_region' => 'You can tick districts of the region or keep “All of Tashkent Region” — then every listing of the region comes. The “Centre” and “Near the metro” zones don’t exist in the region — so far only Tashkent has them.',
+            'hint_region' => 'You can tick towns and districts or keep “All of :city” — then every listing comes. The “Centre” and “Near the metro” zones don’t exist here — so far only Tashkent has them.',
             'hint_city' => 'You can tick districts of the region or keep “All of :city” — then every listing of the city and the region comes. The “Centre” and “Near the metro” zones exist only in Tashkent so far.',
-            'hint_kokand' => 'Kokand has no districts yet — every listing of the city comes.',
+            'hint_kokand' => ':city has no districts yet — every listing of the city comes.',
             'zone_center' => '🏛 Centre',
             'zone_near_center' => '🏙 Near the centre',
             'near_metro' => '🚇 Near the metro (up to ~1 km)',

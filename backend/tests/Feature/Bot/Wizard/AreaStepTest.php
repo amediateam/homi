@@ -145,7 +145,7 @@ it('shows Kokand with the whole city and Готово (0) only, and the Kokand h
     $chat->press('Коканд');
     WizardHarness::skip($chat);
     $chat->press('bot.buttons.back')->expectSilent()->expectEdit(['parts' => [
-        ['bot.wizard.frame.step', ['n' => '4', 'm' => '8']], '🏠 Аренда · квартира', 'TXT-BOT-015', 'bot.wizard.area.hint_kokand',
+        ['bot.wizard.frame.step', ['n' => '4', 'm' => '8']], '🏠 Аренда · квартира', 'TXT-BOT-015', ['bot.wizard.area.hint_kokand', ['city' => 'Коканд']],
     ]], [
         ['Ташкент', 'Ташкентская область', 'Андижан'],
         ['Наманган', '✅ Коканд', 'Фергана'],
@@ -168,7 +168,7 @@ it('labels Fergana «Фергана целиком» with the city hint, and the
     $chat->press('Ташкентская область');
     WizardHarness::skip($chat);
     $chat->press('bot.buttons.back')->expectSilent()->expectEdit(['parts' => [
-        ['bot.wizard.frame.step', ['n' => '4', 'm' => '8']], '🏠 Аренда · квартира', 'TXT-BOT-015', 'bot.wizard.area.hint_region',
+        ['bot.wizard.frame.step', ['n' => '4', 'm' => '8']], '🏠 Аренда · квартира', 'TXT-BOT-015', ['bot.wizard.area.hint_region', ['city' => 'Ташкентская область']],
     ]]);
 
     expect(WizardHarness::lastKeyboard($chat)[13])->toBe(['✅ Ташкентская область целиком', 'Готово (0)']);

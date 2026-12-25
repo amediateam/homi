@@ -29,7 +29,7 @@ export interface WhereSectionProps extends SectionProps {
  * - The area row: in search mode «Обвести на карте» hands the draft to `onDraw`, and with an area the highlighted
  *   «Своя область на карте» removes it; in the radar modes the row exists only with an area, and only removes it.
  * - Zones the city has, in the order `center`, `near_center`, and the metro chip when it has a metro.
- * - Districts with their server names under «Районы области (необязательно):» for a region, «Или районы:» after zone
+ * - Districts with their server names under «Города и районы (необязательно):» for a region, «Или районы:» after zone
  *   chips, «Районы:» otherwise.
  *
  * With no city (the reference data not loaded, or a stale code) only the area row is shown.

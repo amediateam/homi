@@ -22,6 +22,9 @@
   "fallback": {
     "other": "Другое"
   },
+  "sheet": {
+    "districtsRegion": "Города и районы (необязательно):"
+  },
   "sum": {
     "wholeCity": "{city} целиком"
   },

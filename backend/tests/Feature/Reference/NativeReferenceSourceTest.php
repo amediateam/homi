@@ -2,6 +2,7 @@
 
 use App\Models\ExchangeRate;
 use App\Models\ReferenceCity;
+use App\Models\User;
 use App\Services\Sources\Native\NativeReferenceSource;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
@@ -9,10 +10,12 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Laravel\Pennant\Feature;
+use Laravel\Sanctum\Sanctum;
 
 /*
  * WP-96, the `native` driver of the reference capability: the answers of `GET /reference` and `GET /cities` from HOMI's
- * own data. The first data is the stub fixtures', so the two drivers answer alike but for what HOMI does not have yet.
+ * own data. The stub fixtures' three cities are part of it, so for them the two drivers answer alike but for what HOMI
+ * does not have yet and for the rest of the Tashkent region's districts (WP-97).
  */
 
 beforeEach(function (): void {
@@ -26,7 +29,7 @@ function referenceDriver(string $driver): void
     Feature::flushCache();
 }
 
-it('answers the directories of the stub fixtures in every language', function (string $locale): void {
+it('answers the directories of the stub fixtures and every region in every language', function (string $locale): void {
     $this->artisan('reference:load')->assertSuccessful();
     $headers = ['Accept-Language' => $locale];
 
@@ -37,11 +40,18 @@ it('answers the directories of the stub fixtures in every language', function (s
     $native = $this->getJson('/api/v1/reference', $headers)->assertOk()->assertJsonPath('meta.source', 'native')->json('data');
 
     expect($native['rates'])->toBe(['usd_uzs' => 12106.23])
-        ->and(array_column($native['cities'], 'has_median'))->toBe([false, false, false]);
+        ->and($native['cities'])->toHaveCount(15)
+        ->and(array_unique(array_column($native['cities'], 'has_median')))->toBe([false]);
 
-    // What differs on purpose: the rate is HOMI's, and no city has medians without listings of its own.
+    // What differs on purpose: the rate is HOMI's, no city has medians without listings of its own, and HOMI has more
+    // regions, and more districts in the Tashkent region, than the three cities of the stub.
+    $known = array_column($stub['cities'], null, 'code');
     $stub['rates'] = $native['rates'];
     $stub['cities'] = array_map(fn (array $city): array => [...$city, 'has_median' => false], $stub['cities']);
+    $native['cities'] = array_map(fn (array $city): array => [
+        ...$city,
+        'districts' => array_values(array_filter($city['districts'], fn (array $district): bool => in_array($district, $known[$city['code']]['districts'], true))),
+    ], array_values(array_filter($native['cities'], fn (array $city): bool => isset($known[$city['code']]))));
 
     expect($native)->toBe($stub);
 })->with(['ru', 'uz', 'en']);
@@ -53,11 +63,22 @@ it('counts no listings yet and names no typical price, with the presets of each 
     $response = $this->getJson('/api/v1/cities')->assertOk()->assertJsonPath('meta.source', 'native');
     $cities = $response->json('data');
 
-    expect(array_column($cities, 'code'))->toBe(['tashkent', 'tashkent_region', 'andijan'])
+    expect($cities)->toHaveCount(15)
+        ->and(array_slice(array_column($cities, 'code'), 0, 3))->toBe(['tashkent', 'tashkent_region', 'andijan'])
         ->and(array_unique(array_merge(...array_map(array_values(...), array_column($cities, 'counts')))))->toBe([0])
         ->and($cities[1]['price_presets'])->toBe(['rent_long' => [200, 250, 300, 450]])
         // An object with no deal is `{}`, as the contract types it, never the list `[]`.
-        ->and(substr_count((string) $response->getContent(), '"typical_price":{}'))->toBe(3);
+        ->and(substr_count((string) $response->getContent(), '"typical_price":{}'))->toBe(15);
+});
+
+it('takes a new region and its town as the city of a user and of a search', function (): void {
+    $this->artisan('reference:load')->assertSuccessful();
+    referenceDriver('native');
+    Sanctum::actingAs(User::factory()->telegram()->create(), ['app:read', 'app:write']);
+
+    $this->patchJson('/api/v1/settings', ['city' => 'samarkand_region'])->assertOk()->assertJsonPath('data.city', 'samarkand_region');
+    $this->getJson('/api/v1/listings?deal=rent_long&city=samarkand_region&districts[]=samarqand')->assertOk()->assertJsonPath('data', []);
+    $this->getJson('/api/v1/listings?deal=rent_long&city=nowhere_region')->assertStatus(422)->assertJsonValidationErrors(['city']);
 });
 
 it('answers 503 until the data is loaded', function (string $uri): void {

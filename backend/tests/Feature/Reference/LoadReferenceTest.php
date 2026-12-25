@@ -21,14 +21,14 @@ function referenceFileWith(Closure $change): void
 }
 
 it('loads the cities, their districts and zones and the first rate, and runs again without a change', function (): void {
-    $this->artisan('reference:load')->expectsOutputToContain('3 cities loaded.')->assertSuccessful();
+    $this->artisan('reference:load')->expectsOutputToContain('15 cities loaded.')->assertSuccessful();
     $ids = ReferenceCity::query()->orderBy('position')->pluck('id', 'code')->all();
 
     $this->artisan('reference:load')->assertSuccessful();
 
     expect(ReferenceCity::query()->orderBy('position')->pluck('id', 'code')->all())->toBe($ids)
-        ->and(array_keys($ids))->toBe(['tashkent', 'tashkent_region', 'andijan'])
-        ->and(ReferenceArea::query()->where('kind', ReferenceArea::DISTRICT)->count())->toBe(17)
+        ->and(array_keys($ids))->toBe(array_column(app(ReferenceFile::class)->cities(), 'code'))
+        ->and(ReferenceArea::query()->where('kind', ReferenceArea::DISTRICT)->count())->toBe(206)
         ->and(ReferenceArea::query()->where('kind', ReferenceArea::ZONE)->count())->toBe(2)
         ->and(ExchangeRate::query()->count())->toBe(1)
         ->and(ExchangeRate::query()->sole()->rate)->toBe(12106.23)
@@ -97,5 +97,5 @@ it('ships a first rate that is not of a day still to come', function (): void {
 it('is what the development seeder runs', function (): void {
     $this->seed();
 
-    expect(ReferenceCity::query()->count())->toBe(3);
+    expect(ReferenceCity::query()->count())->toBe(15);
 });

@@ -797,3 +797,10 @@ The developer gave this work to the development track's session, production incl
 7. **Not done, and why.**
    - **A3, B1:** the PHP-FPM master is shared with `proagent` and `tezsot`, and `process_control_timeout` is 0, so its reload cuts their running requests. It needs the developer's word for the minute.
    - **B6 and later:** the bot tokens are not on the servers.
+
+## 19. Done 2026-12-25 — `homi-deploy` of WP-96
+
+On the developer's word («да сделай»), after #314 was merged: the servers' `homi-deploy` is the version of `main` `63687a54`, which runs `reference:load`. The version before it is in the backup folder `20261225-wp96`.
+
+- Nothing was deployed: both checkouts stay at `d9a5328`.
+- `--dry-run` for staging and for production stops in the preflight, because HOMI's PHP-FPM sockets are missing. They come with A3 (§18, 7).
