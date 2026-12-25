@@ -610,7 +610,7 @@ are the developer's (`docs/migration/decisions/2026-11-29-developer-answers.md`)
    - S-F5: a chunked fan-out job per listing. Today a listing that reaches thousands of users is fanned out inside one
      60 s poll; `fanout_warn` logs it.
    - P-G4: an outbox row records one radar. Pausing or deleting that radar drops a listing another active radar of
-     the user matched too.
+     the user matched too (KI-86).
    - P-N3: Horizon's `timeout` of 120 s on `supervisor-radar` is above the connection's `retry_after` of 90 s. The
      poll job's own timeout (60 s) stays below both. It belongs to the shared file `config/horizon.php`, so it
      needs a PR of its own.

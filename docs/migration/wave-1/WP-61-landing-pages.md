@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | E |
-| Status | WAITING: parts A1, A2, B1, B2 and C built (#242, #245, #250, #255 and the PR of part C); production track: the landing at `https://homi.uz` and `https://staging.homi.uz`, its env keys, the deploy, Lighthouse on staging and the checklist with screenshots (steps 16, 17); the logo file and the artwork made from it. The Russian texts, the owners' page and `faq.a8` included, are accepted (DEC-149); the Uzbek ones are read before the launch, the English after it. The privacy texts are approved in Russian by the head of HOMITECH, no lawyer is asked (DEC-141), and their publication is owed (WP-70). The two QR files of the bots are on `feat/wp-61-bot-qr` |
+| Status | WAITING: parts A1, A2, B1, B2 and C built (#242, #245, #250, #255, #256); production track: the landing at `https://homi.uz` and `https://staging.homi.uz` (its env keys are written since 2026-12-24, the PostHog key is owed), the deploy, Lighthouse on staging and the checklist with screenshots (steps 16, 17); the logo file and the artwork made from it. The Russian texts, the owners' page and `faq.a8` included, are accepted (DEC-149); the Uzbek ones are read before the launch, the English after it. The privacy texts are approved in Russian by the head of HOMITECH, no lawyer is asked (DEC-141), and their publication is owed (WP-70). The two QR files of the bots are merged (#295); scanning each with a phone is owed |
 | Depends on | WP-60, WP-20, WP-62, WP-80 (`owner_enabled` of `GET /reference`) |
 | Size | about 8 600 changed lines, L — the legacy landing is one 154 KB script plus its styles (*the landing intake added the showcase, the count under the first button and the hint bar: about 900; the landing intake of 2026-12-03 the call to owners, the owners' page and the brand's profiles: about 700*). Three PRs: part A = steps 1–9 (routing, texts, links, head, headers, data loader, frame: a complete simple page). Part B = steps 10–12 (display versions, hero and phone, live map). Part C = steps 13–17 (sections with the showcase, privacy, analytics, scenarios). Production works after each part |
 | Behaviour reference | `03b` at legacy landing release `d82e3a08283c` (the landing intake of 2026-12-03; `d9bbbc696337` before it): §1 (LND-001 … LND-039, LND-065 … LND-072), §1.5, §1.6 (the 47 parity scenarios), §3.1 (BR-LND-001 … BR-LND-030), §4.1 (LB-LND-001 … LB-LND-020), §5.1; `04` §6.1 (payloads the bot accepts); `25` §3.6, §3.7, §3.9, §4.4, §7; task files KV-FE-100, KV-FE-102 … KV-FE-113. Not used: KV-FE-101 and KV-FE-114 … KV-FE-129 (SEO, Wave 3) |
@@ -365,8 +365,8 @@ CSP) is D17.
   same check limits the owners' page's language choices and `hreflang` alternates (no `x-default` when the Russian
   read fails), so no language link leads to a 404.
 - **D52. The privacy pages** (`app/[locale]/privacy/page.tsx`, `components/landing/PrivacyPage.tsx`, the `privacy`
-  catalogue layer of `@homi/i18n`) are dated 19 December 2026 and marked as pending legal review (WP-70) until the approved text is
-  published (DEC-141; `fix/wp-70-privacy-texts` holds it). They
+  catalogue layer of `@homi/i18n`) carry the approved Russian text and no pending mark (DEC-141, DEC-153; #287); it is not
+  published yet. They
   follow the bot's privacy text in `backend/app/Telegram/Rendering/PrivacyText.php`. The landing cannot read the
   bot's configuration, so it names the text and speech-to-text providers separately from `NEXT_PUBLIC_LLM_VENDOR`
   and `NEXT_PUBLIC_TRANSCRIPTION_VENDOR`. With both blank, the page says no model is used. It describes the bot's
@@ -378,7 +378,10 @@ CSP) is D17.
   `lib/analytics/posthog.ts`, with memory persistence and cookieless mode. A key and a valid ingestion host are
   required. The ingestion origin enters `connect-src` only with a key. `lib/analytics/posthog-config.ts` refuses
   wildcard hosts. The pageview keeps `s` only if it passes `isSourceTag` in `lib/links/telegram.ts`. Step 15 asks
-  for the keyless browser check in `e2e/analytics.spec.ts`. There is no browser run with a key. Before an event
+  for the keyless browser check in `e2e/analytics.spec.ts`. Since 2026-12-25 the `@analytics` run covers the landing
+  too, on a build with a fake key: one pageview and a click, no cookies, nothing stored but the visit id, no search.
+  The guard over PostHog's `localStorage` probe spans the load of its code, not only `init()`: the module probes when it
+  is evaluated on a page that has loaded. Before an event
   leaves, every URL is cut down: a path outside the landing's public pages becomes `/404`, fragments go, referrers
   keep their origin, and search-term and campaign properties are removed in every form (`ph_keyword`, `utm_*`, click
   ids, their `$initial_` and `$session_entry_` copies).
@@ -1465,7 +1468,8 @@ The pinned catalogue import was not run here because its source copy is outside 
   show froze the page when the phone was reached from below; the hold did not stop the swipe that started it (it moved
   790 px, now 0); v1 cut the hero in low and zoomed windows.
 - **Not checked:** Safari and Firefox, on a real device or in an engine of their own. Look at the v2 hold on an iPhone
-  in the staging pass.
+  in the staging pass. (Since 2026-12-25 the project `landing-ios` runs the specs on the phone profile in Playwright's
+  WebKit, in the manual full run only. Desktop Safari, Firefox and real devices are still unchecked.)
 - **Not in B1 (B2):** the live map and its card, the filters, favourites, the radar tile, sale pins in the phone, the
   demo finger, the tap cursor, «Попробуйте сами».
 - **Security review (Claude `security-reviewer`):** nothing high or medium; three low findings fixed in the landing:
@@ -1504,7 +1508,8 @@ The pinned catalogue import was not run here because its source copy is outside 
   With the developer's approval, the landing added `posthog-js` 1.457.5, the version the Mini App uses.
 - **First independent review (Codex GPT-6.3 Astra):** 3 high, 6 medium and 4 low defects. The Mini App's owners'
   links were still empty, the privacy pages left out voice messages and PostHog received any `s`. Round R1 fixed
-  the findings except the browser run with a PostHog key (D54) and the other districts' savings fallbacks (D50).
+  the findings except the browser run with a PostHog key (D54; it exists since 2026-12-25) and the other districts'
+  savings fallbacks (D50).
 - **Found by the end-to-end tests and fixed by the lead:** the focus after Back in the showcase sheet (D49), a
   scroll-button test that clicked a button the smooth scroll had just disabled, and a selector that found the
   second phone of `#live`.
@@ -1519,7 +1524,7 @@ The pinned catalogue import was not run here because its source copy is outside 
 - **End-to-end (2026-12-19):** the landing on the production build against the stub API, `landing-desktop` and
   `landing-phone` → 296 passed, 28 skipped (the device-bound scenarios on the other project); the `@owner-off` run
   against a stub API with the cabinet off → 6 passed.
-- **Not checked:** Safari, Firefox and real devices. Lighthouse on staging (step 16) and the checklist with
+- **Not checked:** Safari, Firefox and real devices (WebKit on the phone profile since 2026-12-25, see B1). Lighthouse on staging (step 16) and the checklist with
   screenshots (step 17) come after the deploy.
 - **On the servers:** set the landing's `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPPORT_USERNAME` (`homisupport`, the same as
   the backend's `TELEGRAM_SUPPORT_USERNAME`, DEC-142), `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` (`homiuzbot` on production,
@@ -1531,4 +1536,4 @@ The pinned catalogue import was not run here because its source copy is outside 
 - **Texts:** the owners' page (DEV-070) and `faq.a8` are accepted in Russian (DEC-149). The Russian privacy text is approved
   (DEC-141). Owed: the Uzbek reading before the launch, the English one after it.
 - **The build on staging and production needs the bot's QR file** (`lib/landing/qrAsset.ts`):
-  `public/img/qr-homiuzbot.svg` and `qr-shaharbot.svg` are on `feat/wp-61-bot-qr`. Scan each with a phone on its page.
+  `public/img/qr-homiuzbot.svg` and `qr-shaharbot.svg` are merged (#295). Owed: scan each with a phone on its page.

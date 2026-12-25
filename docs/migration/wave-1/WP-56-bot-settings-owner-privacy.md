@@ -527,8 +527,8 @@ The external dispatcher was not used for the reviews: Gemini was out of quota, s
     listing comes from; cards edited when the source withdraws it) and 9 (HOMI's 90 days for owner listings; other
     listings not stored) reworded; the L2 rows 11 and 12 and the owner-cabinet paragraph added; `:email` dropped (no
     brand value exists; authors write to `:support`); `:privacy_url` closes the text (`Brand::privacyUrl()`, WP-61 owns
-    the page; `Brand::privacyUrl($locale)` takes the language since the fix round, R7, and returns one address for
-    every language until WP-61 changes that one method). The language-model paragraph is `:llm_text`, the analytics
+    the page; `Brand::privacyUrl($locale)` takes the language since the fix round, R7, and gives each language its
+    page since 2026-12-25). The language-model paragraph is `:llm_text`, the analytics
     sentence `:analytics_text` (S4). Periods are "about" in all three languages (S11): failed ledger rows «около двух
     недель», `llm_calls` «около полугода», backups «около трёх недель» (the owner-cabinet addition: 14 days + 7 of
     noncurrent versions, `docs/infrastructure/backup-recovery.md`), also in `privacy.delete_confirm`. The «Зачем»
@@ -605,9 +605,8 @@ The external dispatcher was not used for the reviews: Gemini was out of quota, s
 23. **S7 — consent version.** `owner_verifications.consent_version` (string, 32) is in the create migration (not
     deployed, edited in place); `verify()` writes `bot.owner_consent_version` (`2026-12-12`). A new wording of
     `bot.owner.intro` gets a new date there.
-24. **S8 — accepted, open before the owner cabinet goes on.** The erasure runs inline in the 25-second webhook job,
-    fine while the cabinet is off. Before `OWNER_CABINET_ENABLED` goes on, `dly` must hand the erasure to a dedicated
-    job (an owner with listings and photos takes longer).
+24. **S8 — closed.** The erasure ran inline in the 25-second webhook job, too short for an owner with listings and photos.
+    `dly` now hands it to a job of its own, `App\Jobs\Privacy\EraseUserFromBot`.
 25. **S9, S10 — the ledger keeps no third party's id.** `UpdateRedactor::beforeStore()` stores a contact as
     `{is_own, phone_hmac}` (`is_own` = its `user_id` was the message's own `from.id`); `IncomingUpdate::contact()` and
     `ContactMessage` read `is_own`. WP-50's tests are adapted (`UpdateRedactorTest`, `UpdateLedgerPrivacyTest`): their
@@ -643,7 +642,8 @@ The external dispatcher was not used for the reviews: Gemini was out of quota, s
 32. **R8, R9, R11, R12.** `dl` over an earlier `PrivacyDelete` carries its `replaced_sid`; the deletion test seeds the
     `:noticed` marks and `bot:<id>:radar_soon`; WP-47's Handoff 6 names the step inside `ErasureService`;
     `SettingsChanged::$keys` is a subset of `KEYS ∪ BOT_KEYS`.
-33. **R7 — open for WP-61.** The privacy page is one address in every language (`Brand::privacyUrl($locale)`).
+33. **R7 — closed on 2026-12-25.** The bot links the privacy page of the reader's language (`Brand::privacyUrl($locale)`);
+    a value in `BRAND_PRIVACY_URL` replaces it for every language.
 34. **S6 — a retried contact.** The update of an own contact outside the conversation opens it; when that run fails
     before the intro is sent, the retry reaches the awaited input. `ContactMessage::verifyIn()` recognises the
     conversation its own ledger row began (`Conversation::$ledgerRow`) and answers the intro again, storing nothing; a

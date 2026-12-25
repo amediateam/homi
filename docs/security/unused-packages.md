@@ -1,6 +1,6 @@
 # Review of unused packages (SEC-REQ-049)
 
-Read on 2026-12-24 by searching the source for the packages' namespaces and imports; nothing was built or removed. **Removing a package is a dependency change and needs the first developer's approval** (`docs/handoff/parallel-work.md` §4).
+Read on 2026-12-24 by searching the source for the packages' namespaces and imports; nothing was built or removed. **Decided on 2026-12-24: nothing is removed (DEC-150).** The proposals below stay as a record. **Removing a package is a dependency change and needs the first developer's approval** (`docs/handoff/parallel-work.md` §4).
 
 ## Backend (`backend/composer.json`)
 

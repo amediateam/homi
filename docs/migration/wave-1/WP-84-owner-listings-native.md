@@ -977,7 +977,7 @@ unaffected). The requests are WP-85's. Points decided in the code (rule 6):
 
 1. **Five migrations, and PostGIS before them**: the migrations run on the next deploy whatever the switch says, and
    the `geography`/`geometry` columns fail without PostGIS, so PostGIS 3.7 must exist in the database before that
-   deploy (staging has it since DEC-09; `homi_db` needs its own go). `2026_12_03_231834_enable_postgis_extension`
+   deploy (done: both databases have it on 2026-12-24). `2026_12_03_231834_enable_postgis_extension`
    (`CREATE EXTENSION IF NOT EXISTS postgis`) needs a role that may create the extension, or the extension created
    beforehand; `…231835_create_owner_listings_table` (with the sequence
    `owner_listing_numbers` from 10 000 000), `…231837_create_owner_listing_photos_table`,
@@ -996,7 +996,7 @@ unaffected). The requests are WP-85's. Points decided in the code (rule 6):
 6. **Memory**: GD decodes an accepted image of up to `media.max_pixels` (40 MP) into about 160 MB, and the re-encode
    can double that. The PHP-FPM pool of the API host and the `media` workers need a `memory_limit` of at least 512 MB,
    or `media.max_pixels` comes down (about 24 MP) in a shared-file PR; otherwise such an upload is a fatal error, not
-   a clean `422`.
+   a clean `422`. The PHP 8.6 pools of `infra/` set 512M for both environments; they are not installed on the servers yet.
 
 ### Part B — production track (item 1 with the deploy that carries part B; the rest before `OWNER_CABINET_ENABLED`)
 
@@ -1009,7 +1009,8 @@ unaffected). The requests are WP-85's. Points decided in the code (rule 6):
 3. **`ERASURE_SUBJECT_KEY`** must be set (WP-47) before the cabinet opens: without it `owner:purge` refuses and an
    owner's draft delete answers `503`.
 4. **Scheduler**: `owner:remind-holds` hourly, `owner:purge` daily at 04:45 and `owner:reprice` daily at 05:00
-   (Asia/Tashkent), all on one server; the scheduler already runs every minute (WP-46).
+   (Asia/Tashkent), all on one server. The scheduler does not run yet: its units are installed on the servers and not
+   enabled.
 5. **Restore procedure**: `privacy:replay-erasures --since=<the dump's time>` now also deletes and purges the owner
    listings of the ledger; it still exits non-zero on an entry it cannot replay.
 6. **Queue**: `HarvestMedian` runs on `default`; no new supervisor.
@@ -1020,8 +1021,8 @@ unaffected). The requests are WP-85's. Points decided in the code (rule 6):
 
 ## Closeout (2026-12-24)
 
-Decided by the lead on the developer's word; where it differs from the text above, this section counts. Not run yet:
-the gates and the owed tests belong to the lead's run.
+Decided by the lead on the developer's word; where it differs from the text above, this section counts. Merged
+with its tests in #285 on 2026-12-25, after a green CI; no server has it.
 
 - **One neutral hold reason.** The owner API answers `hold_reason: on_hold` (`App\Enums\OwnerHoldNotice`) for every held
   listing. The five reasons (`App\Enums\OwnerHoldReason`) stay in `owner_listings.hold_reason`, the action log and the
@@ -1042,5 +1043,11 @@ the gates and the owed tests belong to the lead's run.
 - **A room has no market verdict** in the owner's statistics (`price_delta`, `tone` are `null`), see WP-86, and no usual
   price: `GET /owner/demand` answers `usual_low_usd` and `usual_high_usd` `null` for `room=1`, on the stub too, and the
   form shows no «≈ обычная цена» line. Both fields were nullable already.
-- **Open:** a `delivery:withdraw` of an owner listing has no way back: its own `--restore` refuses native numbers, and
-  `owner:restore` refuses the number.
+- **Closed on 2026-12-25:** a `delivery:withdraw` of an owner listing had no way back, because its own `--restore` refuses
+  native numbers and `owner:restore` refuses the number. The command now refuses such a number and names `owner:hold` and
+  `owner:withdraw`, which have one.
+- **For the operator, since 2026-12-25:** `owner:deny-phone` says how many listings it withdraws and asks first (`--force`:
+  it does not); `owner:allow-phone` is its way back; `owner:holds` lists the listings on hold and `owner:show {listing}` shows
+  one of them.
+- **A published listing keeps its city and its rooms** (2026-12-25): a save that empties one of them is refused with `422`, by the
+  same exception to DEC-80 as an implausible price (DEC-119); a draft may lose both.

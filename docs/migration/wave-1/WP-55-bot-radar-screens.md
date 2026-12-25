@@ -656,7 +656,7 @@ Steps 10–17, built in two builder rounds. A security review (`security-reviewe
    - Erasure needed no new line: the key is `v1-radars` of `USER_LIMITERS`; the erasure test pins it.
 9. **Fixed on 2026-12-24: a city that left the reference data.** The edit opens on the default city and says why
    ("Reference drift" above; `RadarEdit::moveToDefaultCity()`, `WizardState::$cityReplaced`). Until the user saves, the
-   radar keeps its old city. The tests are owed.
+   radar keeps its old city. Tests: `RadarEditTest`, the cases of a city that left the reference.
 10. **Side effects the lead's fixes accept.**
    - One open poll per user: a press on an older unanswered poll, once a newer poll was sent or any poll answered,
      gets the outdated alert and loses its keyboard (the lead, 2026-12-10).

@@ -15,4 +15,4 @@ test -e "$hook" && echo "a pre-commit hook exists already: add the line below to
 - `tree` reads every tracked or staged file as it is in the working tree. It prints the file, the line and the name of the pattern, never the value.
 - A synthetic value in a test: build it at run time, or add a reviewed row to `scripts/security/secret-allowlist.txt`.
 - The hook is a convenience of the developer's machine and can be skipped with `--no-verify`. The scan in CI is the gate.
-- It is not installed by `make dev-setup`: a hook for everybody is part of KI-19 (`.ai/memory/known-issues.md`).
+- It is not installed by `make dev-setup`. The pre-commit hook that `make dev-setup` and `make git-hooks` install runs Pint only (`scripts/git/hooks/pre-commit`). Put the scan line right after its `set -euo pipefail`, without `exec`: the hook exits early when no PHP file is staged, so a line at its end may never run. The line is lost when `make git-hooks` installs a newer version of the file.

@@ -24,7 +24,7 @@ erasure and retention entries; the profile of the support bot; a status command;
 Out: an operators' workplace outside Telegram (the admin panel is after Wave 1, DEC-43); operators' groups or forum
 topics (answer 51 chose private chats); automatic summaries or answers by a language model (legacy had summaries;
 not decided for HOMI); a takedown workflow inside the bot — an operator who receives an author's request runs
-`php artisan delivery:withdraw {number} --cause=takedown` of WP-57 on the server; any change to the main bot's
+`php artisan delivery:withdraw {number} --cause=takedown --by= --reason=` of WP-57 on the server; any change to the main bot's
 handlers.
 
 ## Decisions that bind this package

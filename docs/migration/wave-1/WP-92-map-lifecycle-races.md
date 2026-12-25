@@ -110,9 +110,8 @@ The picker hook holds one pending location and applies it through the attached i
 
 ### Found by the review, not fixed here
 
-Both issues predate WP-92. Both are fixed on the branch `fix/app-focus-and-state` (2026-12-24, `usePickerMap.ts`,
-`pickGL.ts`, `pickLeaflet.ts`, `PlacePicker.tsx`); the code was written without a test run, and the cases listed below
-are still owed.
+Both issues predate WP-92. Both are fixed in #292 (merged 2026-12-25; `usePickerMap.ts`, `pickGL.ts`, `pickLeaflet.ts`,
+`PlacePicker.tsx`), with the cases listed below.
 
 - **The Locate flight.** «Готово» could save an intermediate point with `located=true` during the 800 ms flight.
   Decision: `located` becomes true when the map stops at the found position, and «Готово» is disabled while the flight
@@ -126,6 +125,7 @@ are still owed.
   and shown again, still open at the start. A live GL failure without a look change still opens Leaflet at the view the
   GL map was created with.
 
-Tests owed: the button disabled during a flight and enabled at its end; a move end away from the target, a drag and a
+Tests (`tests/owner/usePickerMap.test.tsx`, `tests/owner/PlacePicker.test.tsx`): the button disabled during a flight and
+enabled at its end; a move end away from the target, a drag and a
 tap during the flight (`located` false); a flight that never ends (the limit); a rebuild on a scheme change and on
 `onVectorError` with the camera, the dot and `located` kept, also in the middle of a flight and with a failing GL.

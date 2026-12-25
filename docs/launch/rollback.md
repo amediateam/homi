@@ -1,6 +1,6 @@
 # Rollback and switches (WP-71)
 
-What the person on duty does when HOMI misbehaves after the launch, on production (the same on staging, with its own paths). Symptom, command, how to check, how to undo. Written on 2026-12-24. Names and options of the commands were checked with `php artisan help` and in the code. The owner rows of 3.8, `access:block` and the row of `BOT_RICH_CARDS` follow the code of `feat/owner-cabinet-closeout` and `feat/wp-66-rich-card`, and hold once those are merged and deployed. **Nothing here was run on a server.**
+What the person on duty does when HOMI misbehaves after the launch, on production (the same on staging, with its own paths). Symptom, command, how to check, how to undo. Written on 2026-12-24. Names and options of the commands were checked with `php artisan help` and in the code. The owner rows of 3.8, `access:block` and the row of `BOT_RICH_CARDS` follow the code of #285 and #288, which is on `main`, and hold once it is deployed. **Nothing here was run on a server.**
 
 When personal data or a secret leaks, use [the incident note](../security/incident.md) first.
 
@@ -182,7 +182,7 @@ HOMI keeps serving the last good files for up to 24 hours (log `landing.serving_
 
 **Must be silent** (last resort): the production track removes the webhook.
 
-- No Artisan command does it: `php artisan telegram:webhook` refuses on staging and production. The command for the servers, with its way back, is step B8 of "First deploy of Wave 1" in [deployment](../infrastructure/deployment.md), written on `infra/launch-servers` and not run yet.
+- No Artisan command does it: `php artisan telegram:webhook` refuses on staging and production. The command for the servers, with its way back, is step B8 of "First deploy of Wave 1" in [deployment](../infrastructure/deployment.md), not run yet.
 - Write down the time. Telegram keeps updates only for a limited time.
 - Check after the webhook is back: `php artisan telegram:health` exits 0.
 

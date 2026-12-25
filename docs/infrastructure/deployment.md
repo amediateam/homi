@@ -519,10 +519,10 @@ promtool check config /etc/prometheus/prometheus.yml && systemctl reload prometh
 - **How it is enforced.** Only the dashboards' location block passes `HOMI_DASHBOARD_USER` (`$remote_user`) to PHP-FPM.
   - The gates `viewTelescope` and `viewHorizon` allow only a request that carries it (`backend/app/Http/DashboardAccess.php`). A request that bypasses that block, such as `/index.php/telescope`, gets 403.
   - Never set `HOMI_DASHBOARD_USER` in `.env`: dotenv copies `.env` keys into `$_SERVER`, which would open the dashboards to everyone.
-- **What is recorded.** Both `.env` files set `TELESCOPE_RECORD_ALL=true` while HOMI is in development (the developer's decision of 2026-11-13).
-  - That covers requests, queries, jobs, logs, commands, cache and Redis.
+- **What is recorded.** Both `.env` files had `TELESCOPE_RECORD_ALL=true` while HOMI was in development (the developer's decision of 2026-11-13). Step B2 of "First deploy of Wave 1" wrote `false` on both on 2026-12-24, and `TELESCOPE_ENABLED=false` on production; not read back.
+  - `true` covers requests, queries, jobs, logs, commands, cache and Redis.
   - `/up`, `/horizon*` and Telescope's own requests are not recorded (`config/telescope.php` `ignore_paths`).
-  - Set it to `false` before real user traffic, because entries then carry personal data. php-fpm picks the change up on the next request; Horizon picks it up after `horizon:terminate`.
+  - It stays `false` with real user traffic, because entries then carry personal data. php-fpm picks the change up on the next request; Horizon picks it up after `horizon:terminate`.
 - **Retention: 24 hours.** `homi-telescope-prune.timer` runs `telescope:prune --hours=24` every hour, as `www-data`, for both environments. The Laravel scheduler prunes at 48 hours too; the timer keeps the stricter limit.
 - **New password.** Write a new password into the env's file (`umask 077; openssl rand -hex 16 > …password`).
   - Then rewrite the htpasswd: `printf 'homi:%s\n' "$(openssl passwd -6 -stdin < …password)" > /etc/homi/dashboards-<env>.htpasswd`.

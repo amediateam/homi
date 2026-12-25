@@ -507,8 +507,8 @@ WP-48, and with `SOURCES_NATIVE_STUBS` unset the services already run on the stu
 
 **For the next packages:**
 - **WP-47** registers for erasure `favorites`, `listing_views`, `hidden_listings`, `blocked_authors`, `listing_votes`
-  (delete, then recount the affected marks — today the cascade of a deleted user deletes the votes without a recount, so
-  a mark they crossed stays) and `found_answers`; `vote_decisions`, `listing_marks` and `author_marks` hold no user
+  (delete, then recount the affected marks: done, `VoteService::forgetVoter()`) and `found_answers`; `vote_decisions`,
+  `listing_marks` and `author_marks` hold no user
   link. Retention: `listing_votes.detail` nulled after 180 days; `vote_decisions` and `author_marks` kept 3 years (rule
   10), the lock rows without a time included; never the vote features' rows of `source_flag_changes`.
 - **WP-84**: native `rented` and `agent` crossings still mark like any listing — turn them into operator holds

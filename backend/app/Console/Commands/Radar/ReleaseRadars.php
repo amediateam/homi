@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Config;
  * `DeliveryDue` covers what is due at once, this command what comes due later (the end of quiet hours, a digest hour,
  * a back-off, a deferral) and what a lost job left behind. It releases nothing while `radar.matching_enabled` is off —
  * the one switch that stops the radars, their delivery included (an operator's stop during an incident; the job checks
- * it again) — nor while `NullRadarSender` is bound (until WP-57): the job would claim nothing anyway, and a job per
+ * it again) — nor while `NullRadarSender` is bound (tests only): the job would claim nothing anyway, and a job per
  * waiting user every minute would only fill the queue.
  */
 #[Signature('radar:release')]

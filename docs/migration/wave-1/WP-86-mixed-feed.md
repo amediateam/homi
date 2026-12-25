@@ -564,8 +564,8 @@ staging.
 ## Handoff
 
 - **Production track:** the regular deploy; no migration, no env key, no flag change. `OWNER_LISTINGS_PUBLIC` fails
-  closed (above): only blank, `true`, `1`, `yes` or `on` keeps native listings public. `.env.example` (a shared file,
-  not edited here) still says that only `false` turns it off; its comment belongs in the next shared-files PR. With
+  closed (above): only blank, `true`, `1`, `yes` or `on` keeps native listings public, as the comment in `.env.example`
+  says. With
   the cabinet switch off there are no native rows, so every listing method answers as before this package.
 - **Cursor after a rollback:** a feed cursor written by this package (`m1.`, or `l1.` with `"a"`) is refused by the
   code before it, which ends that list quietly; the client starts the feed again. No stored data depends on it.
@@ -605,8 +605,8 @@ staging.
 
 ## Closeout (2026-12-24)
 
-Decided by the lead on the developer's word; where it differs from the text above, this section counts. Not run yet:
-the gates and the owed tests belong to the lead's run.
+Decided by the lead on the developer's word; where it differs from the text above, this section counts. Merged
+with its tests in #285 on 2026-12-25, after a green CI; no server has it.
 
 - **Rooms.** `NativeRow` takes no median for a room, so `comparison`, the tone and the difference of its card are `null` and
   `NativeListingFilter` leaves it out of `below_median`; the owner's statistics and the demand count (`DemandMatcher`)
