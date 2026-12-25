@@ -7,14 +7,14 @@ source-of-truth: this session; overwritten every session — owned by the develo
 Written for whoever continues the **development track**. The servers' state is in `docs/ai/reports/production-notes.md` §18; since 2026-12-24 the same session does the server work too, production included (the developer's word, the first developer agreed).
 
 ## State at handoff, 2026-12-25
-- **Merged:** #283 to #310 (`main` `17ac9190` after #312; #303 to #310 on the developer's word of 2026-12-25). The pin of the legacy release is `index-cC-e-lty` and stays.
+- **Merged:** #283 to #313 (`main` `a1a6c7dd`; #303 to #310 on the developer's word of 2026-12-25). The pin of the legacy release is `index-cC-e-lty` and stays.
 - **DEC-154 (2026-12-25):** nothing more is taken from the old product; `telegram.uz` pushes the listings and a colleague maintains it. Record: `docs/migration/decisions/2026-12-25-own-data.md`; what the collector has to send: `docs/api/intake-telegram-uz-request.md`.
 - **DEC-155 (2026-12-25):** HOMI launches with every region of Uzbekistan (WP-96 to WP-98; #313 merged).
 - **#314 (WP-96) is open and not merged:** the developer is asked before the merge. Two review rounds done, findings fixed.
 - Codex is out of credits since 2026-12-25; the developer: «Сделай все сам Codex нет».
 - #311 (WP-48 part B) is closed without a merge, its branch kept. #5 (dependabot, TypeScript 7) is open: a conflict and a failed check.
 - `integration/2026-12-24` exists only locally and is not merged: it conflicts with `main`, and its lines were not compared one by one. Do not push it blindly: the repository is public.
-- Next numbers: AM-140, KI-95, DEC-156, ADR-0024, WP-99.
+- Next numbers: AM-140, KI-96, DEC-156, ADR-0024, WP-99.
 - Verify: `gh pr list`; `cd backend && php artisan test --compact --parallel --processes=4`; `cd frontend && pnpm test`; `scripts/security/scan-secrets.sh tree`.
 
 ## Developer's standing instruction
