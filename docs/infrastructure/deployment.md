@@ -40,7 +40,7 @@ homi-deploy production             # add --migrate when the plan lists new migra
 | `git fetch`; the plan (commits, changed files, new migrations) | always |
 | stop the scheduler's timer and wait for its run to end (up to 300 s); it starts again after the Horizon restart. Only if the timer is enabled | anything under `backend/` changed |
 | checkout — fast-forward `main` to `origin/main`, or `--ref` as a detached HEAD | the target differs from the checkout |
-| `composer install --no-dev --optimize-autoloader`, `chown -R www-data` on `storage/` and `bootstrap/cache/`, `php artisan migrate --force` as `www-data` | anything under `backend/` changed |
+| `composer install --no-dev --optimize-autoloader`, `chown -R www-data` on `storage/` and `bootstrap/cache/`, `php artisan migrate --force`, then `php artisan reference:load` (the committed cities and districts, WP-96), both as `www-data` | anything under `backend/` changed |
 | `npm ci && npm run build` (the frozen starter UI) | `backend/resources/`, `package*.json`, `vite.config.ts` or `tsconfig.json` changed, or `public/build/manifest.json` is missing |
 | `horizon:terminate`, then wait until systemd has started a new Horizon master | anything under `backend/` changed |
 | write `frontend/app/.env.production.local`, `pnpm install --frozen-lockfile`, `pnpm -r build`, `chown` the three `.next`, restart the three Next units | anything under `frontend/` changed, or a `.next/BUILD_ID` is missing |
@@ -82,6 +82,7 @@ cd backend
 composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
 chown -R www-data:www-data storage bootstrap/cache          # root-run composer/artisan create files there (AM-42)
 runuser -u www-data -- php artisan migrate --force
+runuser -u www-data -- php artisan reference:load             # the committed cities and districts (WP-96)
 npm ci && npm run build                                      # only when the frozen starter UI's inputs changed
 runuser -u www-data -- php artisan horizon:terminate         # systemd restarts Horizon on the new code
 systemctl start homi-schedule.timer

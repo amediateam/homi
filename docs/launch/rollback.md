@@ -38,7 +38,7 @@ When personal data or a secret leaks, use [the incident note](../security/incide
 
 ### 3.1 Listings do not load
 
-**There is no switch that helps while legacy is down.** No feature has a `native` driver: `sources:set <feature> native` is refused.
+**There is no switch that helps while legacy is down.** No listing method has a `native` driver, so `sources:set <feature> native` is refused for them; only `source.reference` and `source.cities` have one (WP-96).
 
 1. `php artisan legacy:ping`. It prints the outcome and the milliseconds; exit 1 means legacy does not answer well.
 2. `php artisan sources:list` and `php artisan sources:check`. If a feature has no usable driver, go to 3.2.
@@ -202,7 +202,7 @@ The id of that user: `php artisan user:find <number of an owner listing or ULID 
 
 ### 3.12 A bad release
 
-1. `homi-deploy production --ref <commit>`. The last good commits are in `/var/lib/homi-deploy/production.history`.
+1. `homi-deploy production --ref <commit>`. The last good commits are in `/var/lib/homi-deploy/production.history`. Going back to a commit older than WP-96, first run `php artisan sources:list`: if `source.reference` or `source.cities` is on `native`, move it to another driver (3.2). The stored rule outlives the code, and the older code answers `503` for it. After the rollback run `php artisan sources:check`.
 2. Check: `homi-deploy production --dry-run` runs the health checks; then `php artisan launch:check`. Read each `FAIL` against the last run before the deploy: some rows depend on legacy and Telegram, not on the release.
 3. Forward again: `homi-deploy production` returns to `main`.
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-25, sixth session (#283 to #310 merged, the servers prepared up to the deploy, DEC-154)
+updated: 2026-12-25, sixth session (#283 to #313 merged, WP-96 in review as #314, DEC-155)
 source-of-truth: this session; overwritten every session — owned by the development track (KI-20)
 ---
 
@@ -7,11 +7,14 @@ source-of-truth: this session; overwritten every session — owned by the develo
 Written for whoever continues the **development track**. The servers' state is in `docs/ai/reports/production-notes.md` §18; since 2026-12-24 the same session does the server work too, production included (the developer's word, the first developer agreed).
 
 ## State at handoff, 2026-12-25
-- **Merged:** #283 to #310 (`main` `17ac9190` after #312; #303 to #310 on the developer's word of 2026-12-25). The pin of the legacy release is `index-cC-e-lty` and stays.
+- **Merged:** #283 to #313 (`main` `a1a6c7dd`; #303 to #310 on the developer's word of 2026-12-25). The pin of the legacy release is `index-cC-e-lty` and stays.
 - **DEC-154 (2026-12-25):** nothing more is taken from the old product; `telegram.uz` pushes the listings and a colleague maintains it. Record: `docs/migration/decisions/2026-12-25-own-data.md`; what the collector has to send: `docs/api/intake-telegram-uz-request.md`.
+- **DEC-155 (2026-12-25):** HOMI launches with every region of Uzbekistan (WP-96 to WP-98; #313 merged).
+- **#314 (WP-96) is open and not merged:** the developer is asked before the merge. Two review rounds done, findings fixed.
+- Codex is out of credits since 2026-12-25; the developer: «Сделай все сам Codex нет».
 - #311 (WP-48 part B) is closed without a merge, its branch kept. #5 (dependabot, TypeScript 7) is open: a conflict and a failed check.
 - `integration/2026-12-24` exists only locally and is not merged: it conflicts with `main`, and its lines were not compared one by one. Do not push it blindly: the repository is public.
-- Next numbers: AM-140, KI-95, DEC-156, ADR-0024, WP-99.
+- Next numbers: AM-140, KI-96, DEC-156, ADR-0024, WP-99.
 - Verify: `gh pr list`; `cd backend && php artisan test --compact --parallel --processes=4`; `cd frontend && pnpm test`; `scripts/security/scan-secrets.sh tree`.
 
 ## Developer's standing instruction
@@ -24,7 +27,7 @@ Written for whoever continues the **development track**. The servers' state is i
 - All decisions of 2026-12-24 and 2026-12-25: DEC-136 to DEC-153, `docs/migration/decisions/2026-12-24-developer-answers.md`.
 
 ## Waiting for the developer (do NOT start on your own)
-1. Nothing to merge is waiting for a word given before.
+1. The merge of #314 (WP-96). After it, the servers' copy of `homi-deploy` has to be installed again (a production action; compare first, AM-139), or a deploy does not run `reference:load`.
 2. The reload of the PHP 8.6 service that HOMI shares with other projects (step A3; it cuts their running requests), then nginx (B1). Asked on 2026-12-25, not answered.
 3. The bot tokens in the servers' `backend/.env`; the deploy (B6) waits for them. Better new ones, by `/revoke`.
 4. A copy of both servers' `backend/.env` in the password manager: the keys made on 2026-12-24 exist nowhere else.
@@ -34,7 +37,7 @@ Written for whoever continues the **development track**. The servers' state is i
 8. `docs/security/incident.md` §6: whether and how soon the law wants users and authorities told after a leak.
 
 ## What to build next
-1. WP-96, WP-97, WP-98: HOMI's own reference data for every region (DEC-155).
+1. WP-97, then WP-98: the reference data and boundaries of every region (DEC-155). The developer reads the uz and ru names.
 2. A `native` listing driver, so that owner listings show in the feed without the `legacy` driver.
 3. The intake of `docs/api/intake-telegram-uz-request.md`.
 4. Photo copies, districts, deduplication, own medians, the owner or realtor tag.
@@ -42,6 +45,10 @@ Written for whoever continues the **development track**. The servers' state is i
 A new launch plan is owed: the Wave 1 one assumes the old product.
 
 ## Gotchas learned this session
+- CI's first backend step is `composer ci:check`: it formats-checks every file under `backend/resources` (`vp check`), committed JSON included. Run it whole before a push.
+- Laravel's `between()` of a schedule reads the clock when the schedule is defined: use a cron expression to test the hours.
+- Guzzle's `stream => true` leaves curl, and `timeout` no longer bounds the whole transfer.
+- A check against today's date in code that loads committed data breaks the tests that freeze the clock.
 - A worktree needs its own `backend/.env` with an `APP_KEY`, and `npm run build`, or `ExampleTest` fails with "Vite manifest not found". The parallel suite needs `php -d memory_limit=3G`.
 - jsdom sets `inert` and does not enforce it: a unit test about the focus has to ask whether the element was usable at that moment (`watchFocus` in `tests/shell/covering-layers.test.tsx`). Only a browser proves the rest (`e2e/layer-focus.spec.ts`).
 - Compare a server's own scripts with the repository's before you install over them (AM-139: the backup script).

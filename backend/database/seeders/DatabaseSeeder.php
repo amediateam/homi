@@ -23,5 +23,6 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $this->call(UserSettingSeeder::class);
+        $this->call(ReferenceSeeder::class);
     }
 }

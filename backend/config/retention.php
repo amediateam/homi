@@ -100,6 +100,11 @@ return [
         'owner_listing_opens' => ['kept' => 'Opens per day of an owner listing, no user: kept for the statistics of a purged listing and deleted with the listing (foreign key, cascade).'],
         'geo_boundaries' => ['kept' => 'HOMI\'s boundaries (DEC-79): a public dataset, no user data; replaced by geo:load-boundaries.'],
 
+        // HOMI's reference data (WP-96).
+        'reference_cities' => ['kept' => 'HOMI\'s cities (DEC-155): public directory data, no user data; replaced by reference:load.'],
+        'reference_areas' => ['kept' => 'Districts and zones of those cities, replaced with them by reference:load.'],
+        'exchange_rates' => ['kept' => 'One row per currency, the Central Bank\'s rate of the day: a new rate overwrites it.'],
+
         // Contact requests (WP-85).
         'bot_notices' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 90, 'executor' => 'model:prune', 'condition' => 'Other notices expire after owner.notices.retention_days. Owner request notices expire when their request is gone or seven days after its texts were pruned. A row whose redaction started and has not landed (erasing tombstones) is never pruned here; notices:sweep-erasing gives it up 30 days after the redaction started (WP-89, P19, P20).']],
         'contact_requests' => ['rule' => ['action' => 'null_columns', 'columns' => ['seeker_first_name', 'message', 'move_in'], 'column' => ['closed_at', 'answered_at'], 'days' => 90, 'executor' => 'requests:prune-texts', 'condition' => 'A request that is not pending, 90 days after it closed, else after its answer (owner.requests.texts_retention_days); the row keeps its status and times, texts_erased_at is set. The rows themselves go with their owner listing: owner:purge deletes them when it purges the listing, and a deleted listing takes them (foreign key, cascade); every such path redacts the owner notices first (OwnerNoticeRedactor, WP-89 P17).']],

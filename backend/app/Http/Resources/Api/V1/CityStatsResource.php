@@ -19,6 +19,27 @@ class CityStatsResource extends JsonResource
         parent::__construct($stats);
     }
 
+    /**
+     * The contract types `price_presets` and `typical_price` as objects, and one without a deal would be written as
+     * the list `[]`: PHP has no empty map. Done here, so that `toArray()` keeps their typed keys for the OpenAPI
+     * export.
+     *
+     * @param  Request|null  $request
+     * @return array<array-key, mixed>
+     */
+    public function resolve($request = null): array
+    {
+        $data = parent::resolve($request);
+
+        foreach (['price_presets', 'typical_price'] as $key) {
+            if (($data[$key] ?? null) === []) {
+                $data[$key] = new \stdClass;
+            }
+        }
+
+        return $data;
+    }
+
     /** @return array<string, mixed> */
     public function toArray(Request $request): array
     {

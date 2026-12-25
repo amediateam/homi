@@ -1,0 +1,326 @@
+{
+    "rate": {
+        "usd_uzs": 12106.23,
+        "date": "2026-12-25"
+    },
+    "features": ["pets"],
+    "locales": [
+        {
+            "code": "ru",
+            "name": "Русский"
+        },
+        {
+            "code": "uz",
+            "name": "Oʻzbekcha"
+        },
+        {
+            "code": "en",
+            "name": "English"
+        }
+    ],
+    "cities": [
+        {
+            "code": "tashkent",
+            "name": {
+                "ru": "Ташкент",
+                "uz": "Toshkent",
+                "en": "Tashkent"
+            },
+            "center": {
+                "lat": 41.3111,
+                "lon": 69.2797
+            },
+            "zoom": 12,
+            "is_region": false,
+            "has_metro": true,
+            "districts": [
+                {
+                    "code": "bektemir",
+                    "name": {
+                        "ru": "Бектемир",
+                        "uz": "Bektemir",
+                        "en": "Bektemir"
+                    }
+                },
+                {
+                    "code": "chilonzor",
+                    "name": {
+                        "ru": "Чиланзар",
+                        "uz": "Chilonzor",
+                        "en": "Chilanzar"
+                    }
+                },
+                {
+                    "code": "mirobod",
+                    "name": {
+                        "ru": "Мирабад",
+                        "uz": "Mirobod",
+                        "en": "Mirabad"
+                    }
+                },
+                {
+                    "code": "mirzo_ulugbek",
+                    "name": {
+                        "ru": "Мирзо-Улугбек",
+                        "uz": "Mirzo Ulugʻbek",
+                        "en": "Mirzo Ulugbek"
+                    }
+                },
+                {
+                    "code": "olmazor",
+                    "name": {
+                        "ru": "Алмазар",
+                        "uz": "Olmazor",
+                        "en": "Almazar"
+                    }
+                },
+                {
+                    "code": "sergeli",
+                    "name": {
+                        "ru": "Сергели",
+                        "uz": "Sergeli",
+                        "en": "Sergeli"
+                    }
+                },
+                {
+                    "code": "shayxontohur",
+                    "name": {
+                        "ru": "Шайхантахур",
+                        "uz": "Shayxontohur",
+                        "en": "Shaykhantahur"
+                    }
+                },
+                {
+                    "code": "uchtepa",
+                    "name": {
+                        "ru": "Учтепа",
+                        "uz": "Uchtepa",
+                        "en": "Uchtepa"
+                    }
+                },
+                {
+                    "code": "yakkasaroy",
+                    "name": {
+                        "ru": "Яккасарай",
+                        "uz": "Yakkasaroy",
+                        "en": "Yakkasaray"
+                    }
+                },
+                {
+                    "code": "yangihayot",
+                    "name": {
+                        "ru": "Янгихаёт",
+                        "uz": "Yangihayot",
+                        "en": "Yangihayot"
+                    }
+                },
+                {
+                    "code": "yashnobod",
+                    "name": {
+                        "ru": "Яшнабад",
+                        "uz": "Yashnobod",
+                        "en": "Yashnabad"
+                    }
+                },
+                {
+                    "code": "yunusobod",
+                    "name": {
+                        "ru": "Юнусабад",
+                        "uz": "Yunusobod",
+                        "en": "Yunusabad"
+                    }
+                }
+            ],
+            "zones": [
+                {
+                    "code": "center",
+                    "name": {
+                        "ru": "Центр (внутри кольца)",
+                        "uz": "Markaz (halqa ichida)",
+                        "en": "Centre (inside the ring)"
+                    }
+                },
+                {
+                    "code": "near_center",
+                    "name": {
+                        "ru": "Ближе к центру",
+                        "uz": "Markazga yaqin",
+                        "en": "Near the centre"
+                    }
+                }
+            ],
+            "price_presets": {
+                "rent_long": [300, 400, 500, 600, 800, 1000, 1500],
+                "rent_daily": [30, 50, 80, 120],
+                "sale": [40000, 60000, 80000, 100000, 150000, 200000]
+            }
+        },
+        {
+            "code": "tashkent_region",
+            "name": {
+                "ru": "Ташкентская область",
+                "uz": "Toshkent viloyati",
+                "en": "Tashkent Region"
+            },
+            "center": {
+                "lat": 41.2213,
+                "lon": 69.8597
+            },
+            "zoom": 9,
+            "is_region": true,
+            "has_metro": false,
+            "districts": [
+                {
+                    "code": "chirchiq",
+                    "name": {
+                        "ru": "Чирчик",
+                        "uz": "Chirchiq",
+                        "en": "Chirchiq"
+                    }
+                },
+                {
+                    "code": "olmaliq",
+                    "name": {
+                        "ru": "Алмалык",
+                        "uz": "Olmaliq",
+                        "en": "Almalyk"
+                    }
+                },
+                {
+                    "code": "qibray",
+                    "name": {
+                        "ru": "Кибрай",
+                        "uz": "Qibray",
+                        "en": "Kibray"
+                    }
+                },
+                {
+                    "code": "toshkent_tumani",
+                    "name": {
+                        "ru": "Ташкентский район",
+                        "uz": "Toshkent tumani",
+                        "en": "Tashkent district"
+                    }
+                },
+                {
+                    "code": "zangiota",
+                    "name": {
+                        "ru": "Зангиата",
+                        "uz": "Zangiota",
+                        "en": "Zangiata"
+                    }
+                }
+            ],
+            "zones": [],
+            "price_presets": {
+                "rent_long": [200, 250, 300, 450]
+            }
+        },
+        {
+            "code": "andijan",
+            "name": {
+                "ru": "Андижан",
+                "uz": "Andijon",
+                "en": "Andijan"
+            },
+            "center": {
+                "lat": 40.7821,
+                "lon": 72.3442
+            },
+            "zoom": 12,
+            "is_region": false,
+            "has_metro": false,
+            "districts": [],
+            "zones": [],
+            "price_presets": {
+                "rent_long": [200, 300, 350, 500]
+            }
+        }
+    ],
+    "renovations": {
+        "rent_long": [
+            {
+                "code": "euro",
+                "name": {
+                    "ru": "Евроремонт",
+                    "uz": "Yevroremont",
+                    "en": "Euro-style renovation"
+                }
+            },
+            {
+                "code": "cosmetic",
+                "name": {
+                    "ru": "Косметический ремонт",
+                    "uz": "Kosmetik taʼmir",
+                    "en": "Cosmetic repair"
+                }
+            },
+            {
+                "code": "none",
+                "name": {
+                    "ru": "Без ремонта",
+                    "uz": "Taʼmirsiz",
+                    "en": "No renovation"
+                }
+            }
+        ],
+        "rent_daily": [],
+        "sale": [
+            {
+                "code": "euro",
+                "name": {
+                    "ru": "Евроремонт",
+                    "uz": "Yevroremont",
+                    "en": "Euro-style renovation"
+                }
+            },
+            {
+                "code": "cosmetic",
+                "name": {
+                    "ru": "Косметический ремонт",
+                    "uz": "Kosmetik taʼmir",
+                    "en": "Cosmetic repair"
+                }
+            },
+            {
+                "code": "shell",
+                "name": {
+                    "ru": "Черновая отделка",
+                    "uz": "Qora suvoq",
+                    "en": "Shell and core"
+                }
+            }
+        ]
+    },
+    "appliances": [
+        {
+            "code": "washer",
+            "name": {
+                "ru": "Стиральная машина",
+                "uz": "Kir yuvish mashinasi",
+                "en": "Washing machine"
+            }
+        },
+        {
+            "code": "fridge",
+            "name": {
+                "ru": "Холодильник",
+                "uz": "Muzlatgich",
+                "en": "Fridge"
+            }
+        },
+        {
+            "code": "air_conditioner",
+            "name": {
+                "ru": "Кондиционер",
+                "uz": "Konditsioner",
+                "en": "Air conditioner"
+            }
+        }
+    ],
+    "price_presets": {
+        "rent_long": [300, 400, 500, 600, 800, 1000, 1500],
+        "rent_daily": [30, 50, 80, 120],
+        "sale": [40000, 60000, 80000, 100000, 150000, 200000]
+    }
+}

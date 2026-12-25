@@ -39,6 +39,11 @@ Schedule::command('sanctum:prune-expired --hours=24')->daily();
 
 Schedule::command('landing:refresh')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
 
+// HOMI's own dollar rate (WP-96): the Central Bank's rate, read at 09:05, 10:05 and 11:05 in Tashkent, so that a
+// deploy or a short outage of the bank does not cost the day. A failed read keeps the stored rate and logs a warning; a
+// changed rate runs owner:reprice.
+Schedule::command('reference:refresh-rate')->cron('5 9-11 * * *')->timezone('Asia/Tashkent')->withoutOverlapping(10)->onOneServer();
+
 // Radar delivery (WP-46): the users with outbox items due by the database clock get their delivery job. The overlap
 // mutex expires after 10 minutes, so a run killed outright (OOM, SIGKILL) stops the minute commands for that long, not
 // for the framework's default day.
@@ -96,8 +101,9 @@ Schedule::command('owner:purge')->dailyAt('04:45')->timezone('Asia/Tashkent')->w
 // died before it deleted them or by a storage that refused, are deleted daily at 05:10 in Tashkent on one server.
 Schedule::command('owner:sweep-photos')->dailyAt('05:10')->timezone('Asia/Tashkent')->withoutOverlapping(60)->onOneServer();
 
-// Owner prices (WP-84 part B): owner:reprice recomputes price_usd of the UZS-priced owner listings from the day's
-// reference rate, daily at 05:00 Asia/Tashkent, on one server. Its overlap mutex expires after 30 minutes.
+// Owner prices (WP-84 part B): owner:reprice recomputes price_usd of the UZS-priced owner listings from the reference
+// rate of that hour, daily at 05:00 Asia/Tashkent, on one server; reference:refresh-rate runs it again when the rate
+// changes (WP-96). Its overlap mutex expires after 30 minutes.
 Schedule::command('owner:reprice')->dailyAt('05:00')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
 
 // Contact requests (WP-85): a pending request whose owner did not answer within owner.requests.expire_hours expires,
