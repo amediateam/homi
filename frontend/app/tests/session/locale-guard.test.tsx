@@ -6,20 +6,34 @@ const state = vi.hoisted(() => ({ status: "booting", prepared: true, me: null as
 vi.mock("@/lib/session/SessionProvider", () => ({ useSession: () => ({ status: state.status, prepared: state.prepared, me: state.me }) }));
 vi.mock("next-intl", () => ({ useLocale: () => state.locale }));
 vi.mock("@/i18n/navigation", () => ({ usePathname: () => state.pathname, useRouter: () => ({ replace: state.replace }) }));
+const load = vi.hoisted(() => ({ allowed: true, inLocale: vi.fn(), store: vi.fn() }));
+vi.mock("@/lib/session/localeLoad", () => ({
+  loadInLocale: (locale: string, path: string) => {
+    load.inLocale(`/${locale}${path}`);
+    return load.allowed;
+  },
+  storeLocale: load.store,
+}));
 
-import { LocaleGuard } from "@/lib/session/LocaleGuard";
+import { pushEntry, resetDepth } from "@/lib/navigation/history";
+import { LocaleGuard, resetLocaleGuard } from "@/lib/session/LocaleGuard";
 
 let fake: FakeTelegram | null = null;
 
 beforeEach(() => {
   Object.assign(state, { status: "booting", prepared: true, me: null, locale: "ru", pathname: "/map" });
   state.replace.mockReset();
+  load.allowed = true;
+  load.inLocale.mockReset();
+  load.store.mockReset();
   document.cookie = "NEXT_LOCALE=; max-age=0; path=/";
   window.history.replaceState(null, "", "/ru/map?deal=rent");
 });
 
 afterEach(() => {
   cleanup();
+  resetLocaleGuard();
+  resetDepth("/ru");
   fake?.uninstall();
   fake = null;
 });
@@ -99,17 +113,99 @@ describe("LocaleGuard (BR-APP-050, 25 §3.4 step 5)", () => {
   it("moves once while a move to the wanted locale is underway, and never hands the router a locale segment (WP-33)", () => {
     fake = fakeTelegram({ initData: syntheticInitData({ language_code: "uz" }) });
     // The address is already /en/…, the page's locale is still ru, so next-intl leaves the /en segment in the pathname.
-    window.history.replaceState(null, "", "/en/listing/100001");
-    Object.assign(state, { status: "ready", me: { locale: "en" }, locale: "ru", pathname: "/en/listing/100001" });
+    window.history.replaceState(null, "", "/en/saved");
+    Object.assign(state, { status: "ready", me: { locale: "en" }, locale: "ru", pathname: "/en/saved" });
     render(<LocaleGuard />);
     expect(state.replace).not.toHaveBeenCalled();
 
     cleanup();
     // Another locale's segment left in the pathname is dropped before the move.
-    window.history.replaceState(null, "", "/ru/listing/100001");
-    Object.assign(state, { status: "ready", me: { locale: "en" }, locale: "uz", pathname: "/ru/listing/100001" });
+    window.history.replaceState(null, "", "/ru/saved");
+    Object.assign(state, { status: "ready", me: { locale: "en" }, locale: "uz", pathname: "/ru/saved" });
     render(<LocaleGuard />);
-    expect(state.replace).toHaveBeenCalledWith("/listing/100001", { locale: "en" });
+    expect(state.replace).toHaveBeenCalledWith("/saved", { locale: "en" });
+    expect(load.inLocale).not.toHaveBeenCalled();
+  });
+});
+
+describe("LocaleGuard on the address of a layer: an intercepted route keeps the page's locale", () => {
+  const LAYERS = ["/listing/100001", "/listing/100001/photos", "/radars/01JD0000000000000000000001", "/filters", "/filters/price", "/sort", "/city", "/owner/new"];
+
+  it.each(LAYERS)("%s waits for me.locale and is then loaded anew in it, its query kept", (pathname) => {
+    fake = fakeTelegram({ initData: syntheticInitData({ language_code: "uz" }) });
+    window.history.replaceState(null, "", `/ru${pathname}?deal=sale`);
+    state.pathname = pathname;
+    const view = render(<LocaleGuard />);
+    expect(load.inLocale).not.toHaveBeenCalled();
+
+    Object.assign(state, { status: "ready", me: { locale: "en" } });
+    view.rerender(<LocaleGuard />);
+    expect(load.inLocale.mock.calls).toEqual([[`/en${pathname}?deal=sale`]]);
+    expect(state.replace).not.toHaveBeenCalled();
+  });
+
+  it("an address that a soft move has changed without its page is loaded as well", () => {
+    window.history.replaceState(null, "", "/en/sort");
+    Object.assign(state, { status: "ready", me: { locale: "en" }, locale: "ru", pathname: "/en/sort" });
+    render(<LocaleGuard />);
+    expect(load.inLocale.mock.calls).toEqual([["/en/sort"]]);
+  });
+
+  it("with pages below it the layer stays until it closes: a new document would lose the search and the way back", () => {
+    window.history.replaceState(null, "", "/ru/listing/100001");
+    resetDepth("/ru?deal=sale");
+    pushEntry("/ru/listing/100001");
+    Object.assign(state, { status: "ready", me: { locale: "en" }, pathname: "/listing/100001" });
+    const view = render(<LocaleGuard />);
+    expect(load.inLocale).not.toHaveBeenCalled();
+    expect(state.replace).not.toHaveBeenCalled();
+
+    window.history.replaceState(null, "", "/ru?deal=sale");
+    state.pathname = "/";
+    view.rerender(<LocaleGuard />);
+    expect(state.replace.mock.calls).toEqual([["/?deal=sale", { locale: "en" }]]);
+  });
+
+  it("Back onto the layer the document was opened at does not load it either, once a page was opened from it", () => {
+    window.history.replaceState(null, "", "/ru/filters");
+    resetDepth("/ru/filters");
+    Object.assign(state, { status: "ready", me: { locale: "ru" }, pathname: "/filters" });
+    const view = render(<LocaleGuard />);
+
+    pushEntry("/ru/settings");
+    window.history.replaceState(null, "", "/ru/settings");
+    state.pathname = "/settings";
+    view.rerender(<LocaleGuard />);
+
+    resetDepth("/ru/filters");
+    window.history.replaceState(null, "", "/ru/filters");
+    Object.assign(state, { me: { locale: "en" }, pathname: "/filters" });
+    view.rerender(<LocaleGuard />);
+    expect(load.inLocale).not.toHaveBeenCalled();
+    expect(state.replace).not.toHaveBeenCalled();
+  });
+
+  it("where no document may be loaded the layer stays as it is", () => {
+    load.allowed = false;
+    window.history.replaceState(null, "", "/ru/sort");
+    Object.assign(state, { status: "ready", me: { locale: "en" }, pathname: "/sort" });
+    render(<LocaleGuard />);
+    expect(load.inLocale).toHaveBeenCalledTimes(1);
+    expect(state.replace).not.toHaveBeenCalled();
+  });
+
+  it("a page in the right locale under another one's address gets its address put right", () => {
+    window.history.replaceState(null, "", "/ru/listing/100001");
+    Object.assign(state, { status: "ready", me: { locale: "en" }, locale: "en", pathname: "/ru/listing/100001" });
+    const view = render(<LocaleGuard />);
+    expect(state.replace.mock.calls).toEqual([["/listing/100001", { locale: "en" }]]);
+    expect(load.store.mock.calls).toEqual([["en"]]);
+    expect(load.inLocale).not.toHaveBeenCalled();
+
+    window.history.replaceState(null, "", "/en/listing/100001");
+    state.pathname = "/listing/100001";
+    view.rerender(<LocaleGuard />);
+    expect(state.replace).toHaveBeenCalledTimes(1);
   });
 });
 

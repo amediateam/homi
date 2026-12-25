@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { clearTracked, track } from "@/lib/analytics/events";
-import { BODY_MAX_BYTES, bodyOf, discard, flush, queuedEvents, QUEUE_MAX, resetJournal } from "@/lib/analytics/journal";
+import { BODY_MAX_BYTES, bodyOf, delivered, discard, flush, queuedEvents, QUEUE_MAX, resetJournal } from "@/lib/analytics/journal";
 import { clearAuth, setCookieAuth, setHeaderAuth } from "@/lib/session/store";
 
 type Sent = { url: string; init: RequestInit };
@@ -94,6 +94,34 @@ describe("the journal (WP-32, 03 §3.3; DEC-41, DEC-44)", () => {
     await Promise.resolve();
 
     expect(sent.map((call) => call.url)).toEqual(["/bff/events", "/bff/events"]);
+  });
+
+  it("delivered() sends the queue and waits for its answers, an event of the same tick included", async () => {
+    setCookieAuth(null);
+    const answers: (() => void)[] = [];
+    answer = () => new Promise((resolve) => answers.push(() => resolve(new Response(null, { status: 204 }))));
+    track("follow_prompt_shown");
+    let done = false;
+    const wait = delivered(10_000).then(() => (done = true));
+    track("contact_write", { listing_id: 7 });
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+    await tick();
+    expect(sent).toHaveLength(2);
+    answers[0]();
+    await tick();
+    expect(done).toBe(false);
+    answers[1]();
+    await wait;
+    expect(done).toBe(true);
+  });
+
+  it("delivered() does not wait longer than it was told", async () => {
+    setCookieAuth(null);
+    answer = () => new Promise(() => {});
+    track("follow_prompt_shown");
+    await delivered(20);
+    expect(sent).toHaveLength(1);
   });
 
   it("sends nothing without a session in the store", () => {

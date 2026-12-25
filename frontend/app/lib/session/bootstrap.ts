@@ -13,6 +13,7 @@ import {
   type SdkOutcome,
 } from "@/lib/telegram";
 
+import { takeLaunchGoesOn } from "./localeLoad";
 import { clearAuth, getAuth, setCookieAuth, setHeaderAuth, tokenExpiry } from "./store";
 import { accessReason, type AccessReason, type Me } from "./types";
 
@@ -295,16 +296,20 @@ async function run(): Promise<void> {
   }
   if (launch === null) {
     launch = parseLaunch(tg.initData(), typeof window === "undefined" ? "" : window.location.search);
-    track("app_launch", {
-      entry: launch.entry,
-      ...(launch.filter?.source === "web" ? { source: "web" } : {}),
-      ms: Math.round(performance.now()),
-      v: BUILD_VERSION,
-      sdk: outcome,
-      js: String(jsStart),
-      platform: tg.platform(),
-      tg: tg.version(),
-    });
+    // The journal has this launch already when the locale of the address made the document anew.
+    opened = takeLaunchGoesOn();
+    if (!opened) {
+      track("app_launch", {
+        entry: launch.entry,
+        ...(launch.filter?.source === "web" ? { source: "web" } : {}),
+        ms: Math.round(performance.now()),
+        v: BUILD_VERSION,
+        sdk: outcome,
+        js: String(jsStart),
+        platform: tg.platform(),
+        tg: tg.version(),
+      });
+    }
   }
   const recheck = state.status === "denied";
   update(recheck ? { prepared: true, error: null, retryAfter: null } : { status: "booting", prepared: true, error: null, retryAfter: null });
