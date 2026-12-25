@@ -107,8 +107,8 @@ Mercator. Keep the extent and the 1 800 × 1 125 proportions when you draw it ag
   contact, and `NEXT_PUBLIC_LLM_VENDOR` and `NEXT_PUBLIC_TRANSCRIPTION_VENDOR` the providers named on the
   privacy page. `API_URL` overrides the server's API base. `CSP_REPORT_URI` sets an optional CSP reporting
   endpoint. The Mini App sets its own `NEXT_PUBLIC_SITE_URL` for the owners' and privacy links.
-- `e2e/{sections,showcase,pages,analytics,parity}.spec.ts` cover the sections, routes and pages, the keyless
-  analytics check and the 47 parity scenarios.
+- `e2e/{sections,showcase,pages,analytics,parity}.spec.ts` cover the sections, routes and pages, analytics
+  without a key and with one, and the 47 parity scenarios.
 
 ## Run the end-to-end checks
 
@@ -124,6 +124,9 @@ API_URL=https://api.homi.loc/api/v1 NODE_EXTRA_CA_CERTS="$(mkcert -CAROOT)/rootC
 reuse a running server on port 3000 locally. If using that option, start a production build with
 the same stub API, bot and `NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000`. The API URL must be local.
 Use `API_URL=http://127.0.0.1:8080/api/v1` when using the CI stub server over HTTP locally.
+
+Add `E2E_ANALYTICS=1` for the `@analytics` tests alone, against a build with a fake PostHog key, or
+`E2E_FULL=1` and `--project=landing-ios` for the phone in WebKit.
 
 The routing spec checks the raw response HTML for legacy brand words, including each localized
 404. It also compares both server-rendered counters with the stub API without following Telegram

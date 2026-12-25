@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { formatMoney, formatNumber } from "../lib/landing/format";
 import type { PhonePin, PhonePins } from "../lib/landing/pins";
+import { onPhone, tabKey } from "./device";
 
 const listing = (number: number) => `https://t.me/homi_ci_bot?startapp=l_${number}-web`;
 const button = (layer: Locator, name: string) => layer.getByRole("button", { name, exact: true });
@@ -26,7 +27,7 @@ function phoneOf(page: Page) {
 }
 
 async function tap(target: Locator) {
-  if (test.info().project.name === "landing-phone") await target.tap();
+  if (onPhone()) await target.tap();
   else await target.click();
 }
 
@@ -103,7 +104,7 @@ test("v1 ignores a tap during the show and hands the same map to the visitor at 
   const box = (await pin(101).boundingBox())!;
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
-  if (test.info().project.name === "landing-phone") await page.touchscreen.tap(x, y);
+  if (onPhone()) await page.touchscreen.tap(x, y);
   else await page.mouse.click(x, y);
   await expect(card).toHaveAttribute("inert", "");
   await expect(map.locator("[data-chosen]")).toHaveCount(0);
@@ -133,10 +134,10 @@ test("Tab skips the covered feed and reaches older prices, Enter and Space selec
   await expect(feed.locator(`a[href="${listing(131)}"]`)).toHaveCount(0);
   await expect(pin(131)).not.toBeInViewport();
   await control("Без риелторов").focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tabKey());
   await expect(pin(0)).toBeFocused();
   for (const [number, key] of [[101, "Enter"], [131, "Space"]] as const) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey());
     await expect(pin(number)).toBeFocused();
     await expect(pin(number)).toBeInViewport({ ratio: 0.99 });
     await expect(pin(number)).toHaveAccessibleName(number === 101 ? /^\$500 · 2.комн\.$/ : /^\$970 · 3.комн\.$/);

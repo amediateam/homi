@@ -78,8 +78,11 @@ function canLoadPostHog(): boolean {
   return !connection?.saveData && connection?.effectiveType !== "2g" && connection?.effectiveType !== "slow-2g";
 }
 
-/** PostHog 1.457.5 checks localStorage for its debug preference even in cookieless mode. */
-function withoutStorageProbe(init: () => void): void {
+/**
+ * PostHog 1.457.5 checks localStorage by writing a key, even in cookieless mode: when its module runs on a page that has
+ * loaded, and for its debug preference in `init`. The guard therefore spans the load of the code too.
+ */
+async function withoutStorageProbe(start: () => Promise<void>): Promise<void> {
   const storage = Storage.prototype;
   const { setItem, removeItem } = storage;
   try {
@@ -89,7 +92,7 @@ function withoutStorageProbe(init: () => void): void {
     storage.removeItem = function (key: string) {
       if (key !== "__mplssupport__") removeItem.call(this, key);
     };
-    init();
+    await start();
   } finally {
     storage.setItem = setItem;
     storage.removeItem = removeItem;
@@ -131,7 +134,7 @@ async function startPostHog(key: string, host: string, visit: string): Promise<v
     }),
   };
 
-  withoutStorageProbe(() => posthog.init(key, options));
+  posthog.init(key, options);
 }
 
 /** Schedules one SDK start per document and cancels pending work on unmount. */
@@ -147,7 +150,7 @@ export function schedulePostHog(visit: string): (() => void) | undefined {
     timer = window.setTimeout(() => {
       if (started || !canLoadPostHog()) return;
       started = true;
-      void startPostHog(key, host, visit).catch(() => {
+      void withoutStorageProbe(() => startPostHog(key, host, visit)).catch(() => {
         // Analytics failures must not affect the landing.
       });
     }, Math.max(0, AFTER_LOAD_MS - elapsed));
