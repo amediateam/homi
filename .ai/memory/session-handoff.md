@@ -13,7 +13,7 @@ Written for whoever continues the **development track**. The servers' state is i
 - **WP-97 is merged (#315).** 15 cities and regions, 206 towns and districts, Yangi Toshkent among them on the developer's word; source and naming rules in `backend/resources/reference/README.md`.
 - **WP-98 is merged (#316):** the boundaries of the whole country and the location row by region outlines (KI-96 resolved). The boundary file loads only where the reference is on `native`, so the owner cabinet of a server waits for that switch.
 - **WP-99 is merged (#317):** a search of the whole Andijan region takes in the city of Andijan (DEC-156, `SearchCities`).
-- **WP-100 is built** on `feat/wp-100-native-listing-source`: the `native` listing driver over the owner listings. The developer allowed its merge once CI is green, and WP-101 (the landing on `native`) after it (2026-12-26).
+- **WP-100 is #318** (`feat/wp-100-native-listing-source`): the `native` listing driver over the owner listings. The developer allowed its merge once CI is green, and WP-101 (the landing on `native`) after it (2026-12-26).
 - Codex is back since 2026-12-26: `gpt-6.3-astra` for complex code and reviews, `gpt-6.2-sol` for mechanical work; the lead specifies, runs the gates and commits. Give every run of `scripts/ai/run.py` its own `--label`: two runs of one second share a task folder.
 - #311 (WP-48 part B) is closed without a merge, its branch kept. #5 (dependabot, TypeScript 7) is open: a conflict and a failed check.
 - `integration/2026-12-24` exists only locally and is not merged: it conflicts with `main`, and its lines were not compared one by one. Do not push it blindly: the repository is public.
