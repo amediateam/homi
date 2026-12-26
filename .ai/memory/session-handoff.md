@@ -1,23 +1,22 @@
 ---
-updated: 2026-12-26, eighth session (#318 merged, WP-101 in review)
+updated: 2026-12-26, eighth session (#319 merged, first deploy of Wave 1)
 source-of-truth: this session; overwritten every session — owned by the development track (KI-20)
 ---
 
 # Session handoff
-Written for whoever continues the **development track**. The servers' state is in `docs/ai/reports/production-notes.md` §18; since 2026-12-24 the same session does the server work too, production included (the developer's word, the first developer agreed).
+Written for whoever continues the **development track**. The servers' state is in `docs/ai/reports/production-notes.md` §18 and §20; since 2026-12-24 the same session does the server work too, production included (the developer's word, the first developer agreed).
 
 ## State at handoff, 2026-12-26
-- **Merged:** #283 to #318 (`main` `2be3e675`). The pin of the legacy release is `index-cC-e-lty` and stays.
+- **Merged:** #283 to #319 (`main` `95503e77`). The pin of the legacy release is `index-cC-e-lty` and stays.
 - **DEC-154 (2026-12-25):** nothing more is taken from the old product; `telegram.uz` pushes the listings and a colleague maintains it. Record: `docs/migration/decisions/2026-12-25-own-data.md`; what the collector has to send: `docs/api/intake-telegram-uz-request.md`.
 - **DEC-155 (2026-12-25):** HOMI launches with every region of Uzbekistan (WP-96 to WP-98; #313 merged).
 - **WP-97 is merged (#315).** 15 cities and regions, 206 towns and districts, Yangi Toshkent among them on the developer's word; source and naming rules in `backend/resources/reference/README.md`.
 - **WP-98 is merged (#316):** the boundaries of the whole country and the location row by region outlines (KI-96 resolved). The boundary file loads only where the reference is on `native`, so the owner cabinet of a server waits for that switch.
 - **WP-99 is merged (#317):** a search of the whole Andijan region takes in the city of Andijan (DEC-156, `SearchCities`).
 - **WP-100 is merged (#318):** the `native` listing driver over the owner listings; no default changed.
-- **WP-101 is #319** (`feat/wp-101-native-landing`): the landing's `native` driver, the note beside the publish button and the sentence in both privacy texts (DEC-157). The developer allowed its merge once CI is green, accepted that the addresses of a listing's other photos can be guessed from the cover's, and approved the bot's shorter sentence (2026-12-26).
+- **WP-101 is merged (#319):** the landing's `native` driver, the note beside the publish button and the sentence in both privacy texts (DEC-157).
 - Codex is back since 2026-12-26: `gpt-6.3-astra` for complex code and reviews, `gpt-6.2-sol` for mechanical work; the lead specifies, runs the gates and commits. Give every run of `scripts/ai/run.py` its own `--label`: two runs of one second share a task folder.
-- #311 (WP-48 part B) is closed without a merge, its branch kept. #5 (dependabot, TypeScript 7) is open: a conflict and a failed check.
-- `integration/2026-12-24` exists only locally and is not merged: it conflicts with `main`, and its lines were not compared one by one. Do not push it blindly: the repository is public.
+- #311 (WP-48 part B) is closed without a merge; its branch is deleted, the commits stay under `refs/pull/311/head`. #5 (dependabot, TypeScript 7) is open: its `ci` check fails, so it was not merged on 2026-12-26.
 - Next numbers: AM-140, KI-97, DEC-158, ADR-0024, WP-102.
 - Verify: `gh pr list`; `cd backend && php artisan test --compact --parallel --processes=4`; `cd frontend && pnpm test`; `scripts/security/scan-secrets.sh tree`.
 
@@ -27,13 +26,13 @@ Written for whoever continues the **development track**. The servers' state is i
 - Servers: «Всё сам, включая production» (2026-12-24), for HOMI only. Files and services of other projects are never touched; a backup comes before a change of the production database.
 - 2026-12-24: «на хостинг сейчас не смотри»: no work on hosting or on where the data is stored.
 - 2026-12-24: the repository stays public for now and is closed later (line 14a of `docs/launch/checklist.md`). So no server detail, address or personal detail goes into a new document.
-- Nothing unused is removed («Ничего не удалять»).
+- Nothing unused is removed from the code («Ничего не удалять»). On 2026-12-26 the developer had old branches, worktrees and leftovers of the work deleted: what holds no commit of its own may go.
 - All decisions of 2026-12-24 and 2026-12-25: DEC-136 to DEC-153, `docs/migration/decisions/2026-12-24-developer-answers.md`.
 
 ## Waiting for the developer (do NOT start on your own)
 1. When `source.reference` goes to `native` (what is left before it: `WP-97-all-regions-data.md`, last section).
-2. The reload of the PHP 8.6 service that HOMI shares with other projects (step A3; it cuts their running requests), then nginx (B1). Asked on 2026-12-25, not answered.
-3. The bot tokens in the servers' `backend/.env`; the deploy (B6) waits for them. Better new ones, by `/revoke`.
+2. Whether HOMI launches with the owners' listings alone or waits for the channels (asked on 2026-12-26; the lead recommends to wait). The new launch plan depends on it.
+3. The bot tokens in the servers' `backend/.env`. Both servers run `95503e77` since 2026-12-26 without them: no sign-in, no bot. Then B7 to B10 of `docs/infrastructure/deployment.md`.
 4. A copy of both servers' `backend/.env` in the password manager: the keys made on 2026-12-24 exist nowhere else.
 5. The logo file, the two public PostHog keys, the numeric Telegram id of the person on duty.
 6. The Uzbek texts, which the developer reads in a page made for it.
@@ -42,7 +41,7 @@ Written for whoever continues the **development track**. The servers' state is i
 
 ## What to build next
 1. What is left before `source.reference` goes to `native`: `docs/migration/wave-1/WP-97-all-regions-data.md`, last section.
-2. The merge of WP-101 (#319), see above.
+2. The new launch plan.
 3. The intake of `docs/api/intake-telegram-uz-request.md`.
 4. Photo copies, districts, deduplication, own medians, the owner or realtor tag.
 

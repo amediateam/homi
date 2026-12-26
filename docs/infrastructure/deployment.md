@@ -98,7 +98,7 @@ systemctl restart homi-next-landing homi-next-app homi-next-arm
 
 ## First deploy of Wave 1
 
-From `d9a5328` (2026-11-13) to `main`: PHP 8.6, every migration after the first 13, the first scheduler, the first real bot webhook. Every launch branch must be on `main` first, `infra/` included, except `feat/wp-48-server-defaults`: it waits for the soak on production (WP-48), and merged earlier it would take the demo data from staging. Part A once for the host, part B for **staging**, its checks, then part B again for **production**, then part C. Written on 2026-12-24. **Executed so far (2026-12-24, 21:30–21:56 UTC):** A1, A2, A4, and B2 … B5 in both environments; the record is `docs/ai/reports/production-notes.md` §18. A3 and B1 wait for a word about the shared PHP-FPM, B6 for the bot tokens. Correct it here as you go.
+From `d9a5328` (2026-11-13) to `main`: PHP 8.6, every migration after the first 13, the first scheduler, the first real bot webhook. Every launch branch must be on `main` first, `infra/` included, except `feat/wp-48-server-defaults`: it waits for the soak on production (WP-48), and merged earlier it would take the demo data from staging. Part A once for the host, part B for **staging**, its checks, then part B again for **production**, then part C. Written on 2026-12-24. **Executed so far (2026-12-24, 21:30–21:56 UTC):** A1, A2, A4, and B2 … B5 in both environments; the record is `docs/ai/reports/production-notes.md` §18. **On 2026-12-26:** A3, B1, B4 and B6 in both environments, on the developer's word without the bot tokens (§20). Left: B7 to B12 and part C, from the tokens on. Correct it here as you go.
 
 - **[SHARED]** marks a step that touches something other projects use: the FPM master, nginx, Prometheus, the MinIO host, the PostgreSQL cluster. Run its test command first, and stop if the test fails.
 - Everything runs as `root` on `159.253.19.121` in one `bash` session, unless the step names another host. A new session starts with B0. No command prints a secret. Do not add `set -x`, and do not `cat` an `.env`.
@@ -333,6 +333,8 @@ db "$R/backend" -c 'select postgis_version()'                  # 3.7 …; an err
 homi-deploy "$E" --dry-run $([[ $E == production ]] && echo --migrate)   # read the plan: 1400+ commits, the new migrations
 homi-deploy "$E" $([[ $E == production ]] && echo --migrate)
 ```
+
+- Started through `systemd-run`, so that a lost connection does not stop it, it needs `--setenv=HOME=/root`: Composer refuses to run without `HOME`.
 
 - Production: the plan's target must be the commit staging runs (`cat /var/lib/homi-deploy/staging.sha`). If `main` has moved on, deploy staging again first (DEC-147).
 - Expected end: only `ok` lines, among them `https://app.$D/ → 307 https://app.$D/ru` and `the Mini App carries the deployment id …`; then `security:check` with the names still to set; then `deployed <sha>`.

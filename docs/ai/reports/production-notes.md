@@ -804,3 +804,15 @@ On the developer's word («да сделай»), after #314 was merged: the serv
 
 - Nothing was deployed: both checkouts stay at `d9a5328`.
 - `--dry-run` for staging and for production stops in the preflight, because HOMI's PHP-FPM sockets are missing. They come with A3 (§18, 7).
+
+## 20. Done 2026-12-26 — first deploy of Wave 1 (staging and production)
+
+On the developer's word, given after both facts were named: the bots have no tokens, and the reload of the shared PHP-FPM cuts running requests («PHP сейчас, staging и production»). Times are UTC.
+
+1. **A3, 08:52.** HOMI's two PHP 8.6 pools are installed. The shared master was reloaded at a moment when no connection to a neighbour's socket was open. The neighbours' addresses that were compared answered the same codes before and after.
+2. **B1.** The vhosts of both environments are those of `main`; nginx reloaded.
+3. **B4, 08:53.** A backup of both databases: `staging/20261226T085340Z`, `production/20261226T085345Z`.
+4. **B6.** Both environments run `95503e77`: staging since 08:59, production since 09:08, with 61 new migrations and `reference:load`. The first attempt on staging stopped in `composer install`, before the migrations: a unit started with `systemd-run` has no `HOME`. Start it with `--setenv=HOME=/root`.
+5. **Checks.** `security:check` names `TELEGRAM_BOT_TOKEN` on both, and on staging `SOURCES_ALLOW_STUB`, which is wanted there. `check-headers.sh`: on staging only the report-only CSP, on production only `/api/v1/reference` with `503`. The landing in three languages, its privacy page and the Mini App's `/ru` answer `200`; the webhook host answers `403` without the secret. In a browser the landing opens on both; the Mini App says to open it from the bot.
+6. **What does not work yet, as expected.** No sign-in and no bot on either server. On production every listing method and `/reference` answer `503`, and the landing shows no live numbers. The site is open to search engines and its buttons lead to a bot that is silent.
+7. **Not done.** B7 (both scheduler timers stay disabled: without a webhook `telegram:health` would log an error every five minutes), B8, B10, B11, B12 and part C. A silence for `HomiApi5xx` and `HomiLaravelErrors` ends on 2026-12-29 at 09:07.
