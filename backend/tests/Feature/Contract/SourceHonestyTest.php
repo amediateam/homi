@@ -69,6 +69,17 @@ describe('with stubs forbidden', function (): void {
         config(['sources.allow_stub' => false]);
     });
 
+    it('answers native for a page of owner listings', function (): void {
+        $this->artisan('reference:load')->assertSuccessful();
+        ContractSamples::useDriver(HONEST_FEATURES, 'native');
+        [, , $request] = ContractSamples::flagged()['GET /listings'];
+
+        $request('native')->assertOk()
+            ->assertJsonPath('meta.source', 'native')
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.origin', 'native');
+    });
+
     it('refuses to store a stub rule for any feature', function (string $feature): void {
         $this->artisan('sources:set', ['feature' => $feature, 'driver' => 'stub', '--by' => 'operator', '--reason' => 'WP-48'])->assertFailed();
 

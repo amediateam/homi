@@ -21,14 +21,15 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Sleep;
 use Laravel\Pennant\Feature;
 use Tests\Support\FakeListingSource;
+use Tests\Support\NativeListings;
 use Tests\Support\Telegram\FakeBotApi;
 use Tests\Support\Telegram\UpdateFactory;
 
 /*
  * WP-52, "Welcome counters" and feature row 1: `/start` never calls the listing source. `WelcomeCounters::get()` reads
  * `bot:welcome:counts`; a value older than `counters_ttl` dispatches the unique `RefreshWelcomeCounters` and is shown
- * meanwhile, one older than `counters_keep` is not shown at all. The job sums `count()` over every city of the
- * reference and the three deals with every type of the deal (`active`), and the same with `posted_days = 1` (`new`),
+ * meanwhile, one older than `counters_keep` is not shown at all. The job skips cities another reference entry covers
+ * and sums `count()` over the three deals with every type of the deal (`active`), and again with `posted_days = 1` (`new`),
  * one call after another at most `counters_calls_per_second` a second; one `SourceUnavailable` is retried once after a
  * second, a second one keeps the old value and logs once. `DemoDataState` says whether a listing method answers this
  * user from the stub driver.
@@ -108,6 +109,22 @@ it('sums every city and deal with every type of the deal, and the same posted wi
     }
 
     Sleep::assertSleptTimes(0);
+});
+
+it('counts the native listings of Andijan and of its region once each', function (): void {
+    $this->artisan('reference:load')->assertSuccessful();
+    Feature::globally()->activate('source.reference', ['everyone' => 'native']);
+    NativeListings::onNative();
+    config(['owner.public' => true]);
+    NativeListings::publish(['city' => 'andijan', 'district_code' => null]);
+    NativeListings::publish(['city' => 'andijan_region', 'district_code' => null]);
+
+    app()->call([new RefreshWelcomeCounters, 'handle']);
+
+    $counts = app(WelcomeCounters::class)->get();
+    expect($counts?->driver)->toBe(SourceDriver::Native)
+        ->and($counts?->active)->toBe(2)
+        ->and($counts?->new)->toBe(2);
 });
 
 it('paces the calls to a driver other than the stub at counters_calls_per_second', function (): void {

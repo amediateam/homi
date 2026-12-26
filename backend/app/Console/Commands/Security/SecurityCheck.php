@@ -5,6 +5,7 @@ namespace App\Console\Commands\Security;
 use App\Services\Listings\AuthorKey;
 use App\Services\Listings\CallLinkService;
 use App\Services\Privacy\SubjectKey;
+use App\Services\Sources\SourceRuleStore;
 use App\Services\Telegram\PhoneHmac;
 use App\Telegram\Client\TelegramBotIdentity;
 use Closure;
@@ -36,10 +37,13 @@ use Laravel\Telescope\Telescope;
  * | `owner-cabinet`   | servers, with the cabinet on       | its secret, moderators, limits and test group are right     |
  * | `meta-ads`        | everywhere, with Meta ads on       | both keys are set; no test event code on production         |
  *
- * Servers are every environment but `local` and `testing`. A secret of a service that is not in use is not asked for:
- * the Redis password of a Redis on the loopback, the legacy key while the fixtures answer, the key of a language model
- * nobody configured, PostHog's keys without a project, the mail password of a mailer that has none (`log`, `sendmail`, a
- * relay on the loopback), the storage keys while every disk is local, Reverb's while nothing broadcasts through it.
+ * Servers are every environment but `local` and `testing`. They need `LEGACY_SERVICE_KEY` only when `legacy.fake` is off
+ * and a reference or listing feature names `legacy` in this environment's default or a stored rule. An unreadable rule
+ * also requires the key. The landing reads public files.
+ *
+ * Other secrets are skipped for services that do not use them, including Redis on the loopback, an unconfigured
+ * language model, PostHog without a project, a mailer without a password (`log`, `sendmail`, a relay on the loopback),
+ * local storage and Reverb when nothing broadcasts through it.
  */
 #[Signature('security:check')]
 #[Description('Check the secrets and the security switches of this environment (prints names only, never a value)')]
@@ -55,7 +59,7 @@ class SecurityCheck extends Command
     /** @var list<array{0: string, 1: string, 2: string|null}> rule, setting, problem (`null` = passed) */
     private array $results = [];
 
-    public function handle(): int
+    public function handle(SourceRuleStore $rules): int
     {
         $this->results = [];
         $server = ! app()->environment(['local', 'testing']);
@@ -65,7 +69,7 @@ class SecurityCheck extends Command
         $this->add('app-key', 'APP_KEY', self::encryptionKey('app.key'));
 
         if ($server) {
-            $this->requiredSecrets();
+            $this->requiredSecrets($rules);
             $this->add('debug-off', 'APP_DEBUG', Config::get('app.debug') === false ? null : 'must be false on a server');
             $this->add('cors', 'CORS_ALLOWED_ORIGINS', self::origins());
             $this->add('stubs-off', 'SOURCES_ALLOW_STUB', Config::get('sources.allow_stub') === false ? null : 'must be false on a server');
@@ -90,7 +94,7 @@ class SecurityCheck extends Command
         return $this->report();
     }
 
-    private function requiredSecrets(): void
+    private function requiredSecrets(SourceRuleStore $rules): void
     {
         $rule = 'required-secret';
         $connection = Config::string('database.default');
@@ -107,7 +111,7 @@ class SecurityCheck extends Command
         $this->add($rule, 'AUTHOR_KEY_SECRET', self::missingOrShort('contacts.author_key_secret', AuthorKey::MIN_SECRET_BYTES));
         $this->add($rule, 'CALL_LINK_SIGNING_KEY', self::missingOrShort('contacts.call_link_signing_key', CallLinkService::MIN_SECRET_BYTES));
 
-        if (! Config::boolean('legacy.fake')) {
+        if (! Config::boolean('legacy.fake') && $rules->usesLegacyApi()) {
             $this->add($rule, 'LEGACY_SERVICE_KEY', self::missingOrShort('legacy.service_key'));
         }
 

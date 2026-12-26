@@ -78,7 +78,9 @@ Every answer of a source method says which driver produced `data`:
 | `native` | HOMI's own code |
 
 The reference capability has a `native` driver (WP-96): HOMI's own cities, districts and dollar rate, loaded by
-`php artisan reference:load` and `reference:refresh-rate`. It counts no listings yet, so it is no default anywhere.
+`php artisan reference:load` and `reference:refresh-rate`. `GET /cities` counts the public owner listings
+of each city. The listing capability has one too (WP-100), over the owner listings alone: the flow has no widen options,
+and a number below `10000000` is `404 not_found`. Neither is a default anywhere.
 
 It always names the driver that actually answered. When a method falls back, `meta.source` names the driver it fell
 back to. In listing lists it names the driver of the shared part; items placed by HOMI's own owners carry
@@ -90,7 +92,7 @@ Where stubs are forbidden (`SOURCES_ALLOW_STUB=false`, on the servers after WP-4
 `503 source_unavailable`. `POST /settings/card-sample`, the one native method without native code before WP-57,
 answers `503 source_unavailable` there too (the Mini App says the sample was not sent and keeps the style). The
 contract tests of WP-48 (`backend/tests/Feature/Contract`) hold this: a flagged method answers the same status and
-the same shape on every bound driver (`DriverParityTest`), every answer fits `openapi.json` (`OpenApiConformanceTest`),
+the same shape on every bound driver, but for what `native` does not have (named in `DriverParityTest`), every answer fits `openapi.json` (`OpenApiConformanceTest`),
 `meta.source` tells the truth (`SourceHonestyTest`) and the stub classes are named in real code only by the boot, the
 native-stub switch, the stub-photo command and the card sample (`StubIsolationTest`).
 
@@ -348,14 +350,14 @@ package lands, and `php artisan sources:list` shows the current driver of each s
 | `GET /settings`, `PATCH /settings` | `api.v1.settings.show`, `.update` | `app:read`, `app:write` | native |
 | `POST /settings/card-sample` | `api.v1.settings.card-sample` | `app:write` | native |
 | `GET /reference` | `api.v1.reference.show` | public | `native` or legacy, cached (`source.reference`) |
-| `GET /cities` | `api.v1.cities.index` | public | `native` or legacy, cached (`source.cities`) |
-| `GET /listings` | `api.v1.listings.index` | `app:read` | legacy + overlay (`source.listings.feed`) |
-| `GET /listings/count`, `GET /listings/flow` | `api.v1.listings.count`, `.flow` | `app:read` | legacy (`source.listings.count`, `.flow`) |
-| `GET /listings/new` | `api.v1.listings.new` | `app:read` | legacy (`source.listings.new`) |
-| `GET /listings/map` | `api.v1.listings.map` | `app:read` | legacy + overlay (`source.listings.map`) |
-| `GET /listings/{number}` | `api.v1.listings.show` | `app:read` | legacy + overlay (`source.listings.card`) |
-| `POST /listings/{number}/contact` | `api.v1.listings.contact` | `app:read` | legacy (`source.listings.contact`) |
-| `POST /listings/{number}/translation` | `api.v1.listings.translation` | `app:read` | legacy (`source.listings.translation`) |
+| `GET /cities` | `api.v1.cities.index` | public | `native` or cached `legacy` (`source.cities`) |
+| `GET /listings` | `api.v1.listings.index` | `app:read` | `native` or legacy + overlay (`source.listings.feed`) |
+| `GET /listings/count`, `GET /listings/flow` | `api.v1.listings.count`, `.flow` | `app:read` | `native` or legacy (`source.listings.count`, `.flow`) |
+| `GET /listings/new` | `api.v1.listings.new` | `app:read` | `native` or legacy (`source.listings.new`) |
+| `GET /listings/map` | `api.v1.listings.map` | `app:read` | `native` or legacy + overlay (`source.listings.map`) |
+| `GET /listings/{number}` | `api.v1.listings.show` | `app:read` | `native` or legacy + overlay (`source.listings.card`) |
+| `POST /listings/{number}/contact` | `api.v1.listings.contact` | `app:read` | `native` or legacy (`source.listings.contact`) |
+| `POST /listings/{number}/translation` | `api.v1.listings.translation` | `app:read` | `native` or legacy (`source.listings.translation`) |
 | `POST /listings/{number}/share` | `api.v1.listings.share` | `app:read` | native |
 | `GET /favorites`, `PUT /favorites/{number}`, `DELETE /favorites/{number}` | `api.v1.favorites.index`, `.update`, `.destroy` | `app:read`, `app:write` | native |
 | `GET /history`, `DELETE /history` | `api.v1.history.index`, `.destroy` | `app:read`, `app:write` | native |

@@ -7,12 +7,12 @@ use App\Services\Sources\Legacy\LegacyFeedCursor;
 use JsonException;
 
 /**
- * The cursor of the mixed feed (WP-86, "Paging and the `m1.` cursor"): `m1.` + base64url (no padding) of
+ * The mixed and native feeds share a cursor (WP-86, WP-100). It is `m1.` + base64url (no padding) of
  * `{"s": <sort>, "l": <legacy state or null>, "n": <native position>}`.
  *
- * - `s` — the sort it was made for; the merge ends the list quietly on a cursor of another sort.
+ * - `s` — the sort it was made for. Both feeds end the list quietly on a cursor of another sort.
  * - `l` — `LegacyFeedCursor::state()`, which resumes the legacy stream (its `c` goes on to legacy, so it is checked by
- *   the rules of `LegacyFeedCursor`), or `null` when the legacy stream has ended.
+ *   the rules of `LegacyFeedCursor`), or `null` when the legacy stream has ended. The native feed ignores it and writes `null`.
  * - `n` — `[key, number]` of the last native item delivered (`FeedSortKey`; the key may be `null`), `[]` before the
  *   first one, or `null` when the native stream has ended.
  *
@@ -42,7 +42,7 @@ final readonly class MergeCursor
         return strlen($encoded) <= self::MAX_BYTES ? $encoded : null;
     }
 
-    /** The cursor, or `null` for one the mixed feed did not give. */
+    /** The cursor, or `null` for an invalid encoding or state. */
     public static function decode(string $cursor): ?self
     {
         if (strlen($cursor) > self::MAX_BYTES || ! str_starts_with($cursor, self::PREFIX)) {

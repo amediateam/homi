@@ -212,7 +212,7 @@ it('lists every feature with its capability, default, rule and bound drivers', f
                 ['source.reference', 'reference', 'stub', '(none)', 'stub, legacy, native'],
                 ['source.cities', 'reference', 'stub', '(none)', 'stub, legacy, native'],
                 ...array_map(
-                    fn (string $method): array => ["source.listings.{$method}", 'listings', 'stub', '(none)', 'stub, legacy'],
+                    fn (string $method): array => ["source.listings.{$method}", 'listings', 'stub', '(none)', 'stub, legacy, native'],
                     ['feed', 'count', 'new', 'flow', 'map', 'card', 'contact', 'translation'],
                 ),
                 ['source.landing.live', 'landing', 'stub', '(none)', 'stub, legacy'],

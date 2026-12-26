@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Enums\ListingSort;
+use App\Enums\SourceDriver;
 use App\Models\OwnerListing;
 use App\Models\User;
 use App\Services\Search\ListingQuery;
@@ -19,9 +20,8 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Pennant\Feature;
 
 /**
- * The mixed feed's test kit (WP-86): the listing features on `legacy`, native rows published through WP-84's factory,
- * and a synthetic legacy feed sorted by a sort's key, answered over `LegacyListingsHttp`. A class, not Pest functions:
- * global helper names of the test files collide.
+ * The mixed and native feeds' test kit (WP-86, WP-100). It selects a driver for all listing features, publishes
+ * owner listings through WP-84's factory and can serve a synthetic legacy feed over `LegacyListingsHttp`.
  */
 final class NativeListings
 {
@@ -30,8 +30,18 @@ final class NativeListings
 
     public static function onLegacy(): void
     {
+        self::on(SourceDriver::Legacy);
+    }
+
+    public static function onNative(): void
+    {
+        self::on(SourceDriver::Native);
+    }
+
+    private static function on(SourceDriver $driver): void
+    {
         foreach (self::FEATURES as $method) {
-            Feature::globally()->activate("source.listings.{$method}", ['everyone' => 'legacy']);
+            Feature::globally()->activate("source.listings.{$method}", ['everyone' => $driver->value]);
         }
     }
 
@@ -45,7 +55,7 @@ final class NativeListings
         return OwnerListing::factory()->active()->create($overrides);
     }
 
-    /** The listing source of a feature as the controllers get it (the merge around the legacy driver). */
+    /** The listing source of a feature as the controllers get it. */
     public static function source(string $method = 'feed', ?SourceContext $context = null): ListingSource
     {
         return app(SourceManager::class)->listings("source.listings.{$method}", $context ?? self::context())->source;

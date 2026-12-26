@@ -4,6 +4,7 @@ use App\Services\Sources\SourceManager;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\ContractSamples;
+use Tests\Support\NativeListings;
 use Tests\Support\RadarApi;
 
 /*
@@ -20,17 +21,50 @@ beforeEach(function (): void {
     $this->artisan('reference:load')->assertSuccessful();
 });
 
-it('answers each flagged method on every bound driver as the contract says', function (array $features, string $operation, Closure $request, int $status, array $sources): void {
+it('answers each flagged method on every bound driver as the contract says', function (array $features, string $operation, Closure $request, int $status, array $sources, array $statuses = []): void {
     $drivers = app(SourceManager::class)->boundDrivers($features[0]);
     expect($drivers)->not->toBeEmpty();
 
     foreach ($drivers as $driver) {
         ContractSamples::useDriver($features, $driver);
-        $response = $request($driver)->assertStatus($status)->assertJsonPath('meta.source', $sources[$driver] ?? $driver);
+        $expectedStatus = $statuses[$driver] ?? $status;
+        $response = $request($driver)->assertStatus($expectedStatus);
+
+        if ($expectedStatus === 404) {
+            $response->assertJsonPath('code', 'not_found');
+        } else {
+            $response->assertJsonPath('meta.source', $sources[$driver] ?? $driver);
+        }
 
         expect(ContractSamples::contractErrors($operation, $response))->toBe([], "{$operation} on {$driver}");
     }
 })->with(ContractSamples::flagged());
+
+it('answers an empty feed and a second page on the native driver as the contract says', function (bool $empty): void {
+    ContractSamples::useDriver(['source.listings.feed'], 'native');
+    $listingCount = $empty ? 1 : 6;
+
+    for ($i = 0; $i < $listingCount; $i++) {
+        NativeListings::publish();
+    }
+
+    $uri = '/api/v1/listings?'.ContractSamples::SEARCH.'&limit=5';
+
+    if ($empty) {
+        $uri .= '&price_max=1';
+    } else {
+        $cursor = test()->getJson($uri)->assertOk()->assertJsonCount(5, 'data')->json('meta.next_cursor');
+        expect($cursor)->toBeString();
+        $uri .= '&cursor='.urlencode((string) $cursor);
+    }
+
+    $response = test()->getJson($uri)->assertOk()
+        ->assertJsonPath('meta.source', 'native')
+        ->assertJsonCount($empty ? 0 : 1, 'data')
+        ->assertJsonPath('meta.next_cursor', null);
+
+    expect(ContractSamples::contractErrors('GET /listings', $response))->toBe([]);
+})->with(['empty feed' => [true], 'second page' => [false]]);
 
 it('answers each native method as the contract says', function (string $operation, Closure $request, int $status): void {
     $response = $request($this->user)->assertStatus($status);

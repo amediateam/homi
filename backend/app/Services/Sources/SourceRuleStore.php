@@ -2,6 +2,7 @@
 
 namespace App\Services\Sources;
 
+use App\Enums\SourceDriver;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\SourceFlagChange;
 use Closure;
@@ -11,9 +12,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use Laravel\Pennant\Feature;
+use Throwable;
 
 /**
- * Reads and changes the stored rule of a source feature for the `sources:*` commands (WP-10). A change runs in one
+ * Reads source rules for the security and launch checks and changes them for the `sources:*` commands. A change runs in one
  * transaction behind a lock per feature — `pg_advisory_xact_lock` on PostgreSQL, a cache lock elsewhere — and reads
  * the stored rule again after `Feature::flushCache()`, so two changes cannot lose each other. Each change writes one
  * `source_flag_changes` row and a `notice` log line.
@@ -25,6 +27,7 @@ final class SourceRuleStore
 
     public function __construct(
         private readonly SourceConfig $config,
+        private readonly SourceSelector $selector,
         private readonly Application $app,
     ) {}
 
@@ -39,6 +42,35 @@ final class SourceRuleStore
         Feature::flushCache();
 
         return Feature::globally()->value($feature);
+    }
+
+    /**
+     * The landing reads public files. Only reference and listing features can call the legacy API.
+     * An unreadable rule keeps the key and ping checks in force (WP-100).
+     */
+    public function usesLegacyApi(): bool
+    {
+        foreach ($this->config->features() as $feature) {
+            if (! in_array($this->config->feature($feature)['capability'], ['reference', 'listings'], true)) {
+                continue;
+            }
+
+            if ($this->selector->defaultFor($feature) === SourceDriver::Legacy->value) {
+                return true;
+            }
+
+            try {
+                $rule = SourceRule::fromStored($this->stored($feature));
+            } catch (Throwable) {
+                return true;
+            }
+
+            if (in_array(SourceDriver::Legacy->value, [$rule->everyone, $rule->shareDriver, ...$rule->users], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

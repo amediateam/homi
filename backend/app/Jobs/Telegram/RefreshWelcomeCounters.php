@@ -6,6 +6,7 @@ use App\Enums\Deal;
 use App\Enums\PropertyType;
 use App\Enums\SourceDriver;
 use App\Exceptions\Sources\SourceUnavailable;
+use App\Services\Search\SearchCities;
 use App\Services\Search\SearchFilters;
 use App\Services\Search\SearchFiltersNormaliser;
 use App\Services\Sources\Contracts\ListingSource;
@@ -21,8 +22,8 @@ use Illuminate\Support\Sleep;
 
 /**
  * Refreshes the welcome's numbers (WP-52, "Welcome counters"; Q-BOT-036 closed by specification): `active` is the sum
- * of `ListingSource::count()` over every city of the reference and the three deals, with `types` set to every type of
- * the deal and every other filter empty; `new` is the same with `posted_days = 1` — 36 calls for six cities. The calls
+ * of `ListingSource::count()` over the cities of the reference and the three deals. A city is skipped when its region
+ * is also in the reference. Each deal uses every type and no other filters. `new` adds `posted_days = 1`. The calls
  * go one after another, at most `bot.welcome.counters_calls_per_second` a second to a driver other than the in-memory
  * stub (the legacy driver gives background callers a share of its limit and answers `SourceUnavailable` beyond it).
  * One `SourceUnavailable` is retried once after a second; a second ends the run, keeps the previous value and starts
@@ -59,8 +60,13 @@ final class RefreshWelcomeCounters implements ShouldBeUnique, ShouldQueue
             $resolved = $sources->listings('source.listings.count', $context);
             $pace = $resolved->driver === SourceDriver::Stub ? 0 : intdiv(1000, max(1, Config::integer('bot.welcome.counters_calls_per_second', 2)));
             $cities = $sources->reference('source.reference', $context)->source->reference($context)->cities;
+            $codes = array_column($cities, 'code');
 
             foreach ($cities as $city) {
+                if (array_intersect(SearchCities::coveringRegions($city->code), $codes) !== []) {
+                    continue;
+                }
+
                 foreach (Deal::cases() as $deal) {
                     $raw = ['city' => $city->code, 'deal' => $deal->value, 'types' => array_map(fn (PropertyType $type): string => $type->value, PropertyType::forDeal($deal))];
 

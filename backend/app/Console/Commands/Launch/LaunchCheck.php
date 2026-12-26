@@ -38,15 +38,15 @@ use Throwable;
 
 /**
  * The machine-checkable lines of the launch checklist (WP-71, `docs/launch/checklist.md`), one row per check with `ok`
- * or `FAIL`; exits 1 on any failure. It changes nothing HOMI serves. What it does do is what the commands it calls do:
- * one `GET /api/cities` to the legacy API and the reference through its source (`GET /api/meta`, or its cached copy),
- * reads of the Bot API, and the gauges of `telegram:health`.
+ * or `FAIL`. It exits 1 on any failure. It reads the reference through its source, calls the Bot API and updates the
+ * gauges of `telegram:health`. It pings the legacy API only when a reference or listing feature names `legacy` in the
+ * default for this environment or a stored rule, or when such a rule cannot be read.
  *
  * | #  | Check                 | Passes when                                                                              |
  * | -- | --------------------- | ---------------------------------------------------------------------------------------- |
  * | 1  | source flags          | no feature answers from a stub, no stored rule names one, stubs are not allowed          |
  * | 2  | driver binding        | `sources:check` passes                                                                   |
- * | 3  | legacy API            | `legacy:ping` passes                                                                     |
+ * | 3  | legacy API            | no reference or listing feature needs the legacy API, or `legacy:ping` passes             |
  * | 4  | radar switches        | the four switches are on and a real sender is bound                                      |
  * | 5  | bot interim list      | `bot.interim_commands` is empty; WP-58 removed the key, which is the same                |
  * | 6  | bot profile           | `telegram:profile diff` finds no change, for the support bot too when it is configured   |
@@ -81,7 +81,7 @@ class LaunchCheck extends Command
 
     private const string HIDE_RULES_SCOPE = 'radar';
 
-    public function handle(): int
+    public function handle(SourceRuleStore $rules): int
     {
         $approved = $this->approvedFlags();
 
@@ -92,7 +92,9 @@ class LaunchCheck extends Command
         $checks = [
             'source flags' => $this->sourceFlags(...),
             'driver binding' => fn (): array => $this->passes('sources:check'),
-            'legacy API' => fn (): array => $this->passes('legacy:ping'),
+            'legacy API' => fn (): array => $rules->usesLegacyApi()
+                ? $this->passes('legacy:ping')
+                : [[], ['no reference or listing feature names legacy']],
             'radar switches' => $this->radarSwitches(...),
             'bot interim list' => $this->interimList(...),
             'bot profile' => $this->botProfile(...),

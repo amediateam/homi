@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\Enums\ContactMode;
 use App\Enums\Identity\BotChatState;
 use App\Models\ContactRequest;
 use App\Models\ListingView;
@@ -90,16 +91,23 @@ final class ContractSamples
     }
 
     /**
-     * The flagged methods: `[features, operation, request, status, sources]`, the method's own feature first. The request
-     * runs once per driver bound for the capability of that feature, with every listed feature on that driver; `meta.source` names that driver
-     * unless `sources` says otherwise (WP-86: an owner listing's card answers `native` under the legacy driver).
+     * The flagged methods: `[features, operation, request, status, sources, statuses?]`, the method's own feature
+     * first. The request runs once per bound driver with every listed feature on that driver. `sources` overrides
+     * `meta.source` on success and `statuses` overrides the status for a driver.
      *
-     * @return array<string, array{0: list<string>, 1: string, 2: Closure(string): TestResponse, 3: int, 4: array<string, string>}>
+     * @return array<string, array{0: list<string>, 1: string, 2: Closure(string): TestResponse, 3: int, 4: array<string, string>, 5?: array<string, int>}>
      */
     public static function flagged(): array
     {
         $listings = ['source.listings.feed', 'source.listings.count', 'source.listings.new', 'source.listings.flow', 'source.listings.map', 'source.listings.card'];
         $get = fn (string $uri, string $locale = 'ru'): Closure => fn (string $driver): TestResponse => test()->getJson($uri, ['Accept-Language' => $locale]);
+        $search = fn (string $uri): Closure => function (string $driver) use ($uri, $get): TestResponse {
+            if ($driver === 'native') {
+                NativeListings::publish();
+            }
+
+            return $get($uri)($driver);
+        };
         $landing = static fn (string $uri): Closure => static function (string $driver) use ($uri): TestResponse {
             if ($driver === 'legacy') {
                 config(['legacy.fake' => true, 'legacy.landing.base_url' => 'https://legacy-landing.test']);
@@ -112,25 +120,51 @@ final class ContractSamples
         return [
             'GET /reference' => [['source.reference'], 'GET /reference', $get('/api/v1/reference'), 200, []],
             'GET /cities' => [['source.cities'], 'GET /cities', $get('/api/v1/cities'), 200, []],
-            'GET /listings' => [$listings, 'GET /listings', $get('/api/v1/listings?'.self::SEARCH), 200, []],
+            'GET /listings' => [$listings, 'GET /listings', $search('/api/v1/listings?'.self::SEARCH), 200, []],
             'GET /listings, mixed with owner listings' => [$listings, 'GET /listings', function (string $driver): TestResponse {
                 NativeListings::publish();
 
                 return test()->getJson('/api/v1/listings?'.self::SEARCH);
             }, 200, []],
-            'GET /listings/count' => [$listings, 'GET /listings/count', $get('/api/v1/listings/count?'.self::SEARCH), 200, []],
-            'GET /listings/new' => [$listings, 'GET /listings/new', fn (string $driver): TestResponse => test()->getJson('/api/v1/listings/new?'.self::SEARCH.'&since='.now()->subDay()->getTimestamp()), 200, []],
-            'GET /listings/flow' => [$listings, 'GET /listings/flow', $get('/api/v1/listings/flow?'.self::SEARCH.'&rooms[]=1&price_max=300'), 200, []],
-            'GET /listings/map' => [$listings, 'GET /listings/map', $get('/api/v1/listings/map?'.self::SEARCH), 200, []],
-            'GET /listings/{number}' => [$listings, 'GET /listings/{number}', $get('/api/v1/listings/100001'), 200, []],
-            'GET /listings/{number}, preview' => [$listings, 'GET /listings/{number}', $get('/api/v1/listings/100001?preview=1'), 200, []],
+            'GET /listings/count' => [$listings, 'GET /listings/count', $search('/api/v1/listings/count?'.self::SEARCH), 200, []],
+            'GET /listings/new' => [$listings, 'GET /listings/new', function (string $driver): TestResponse {
+                if ($driver === 'native') {
+                    NativeListings::publish();
+                }
+
+                return test()->getJson('/api/v1/listings/new?'.self::SEARCH.'&since='.now()->subDay()->getTimestamp());
+            }, 200, []],
+            'GET /listings/flow' => [$listings, 'GET /listings/flow', function (string $driver) use ($get, $search): TestResponse {
+                return $driver === 'native'
+                    ? $search('/api/v1/listings/flow?'.self::SEARCH)($driver)
+                    : $get('/api/v1/listings/flow?'.self::SEARCH.'&rooms[]=1&price_max=300')($driver);
+            }, 200, []],
+            'GET /listings/map' => [$listings, 'GET /listings/map', $search('/api/v1/listings/map?'.self::SEARCH), 200, []],
+            'GET /listings/{number}' => [$listings, 'GET /listings/{number}', function (string $driver) use ($get): TestResponse {
+                $number = $driver === 'native' ? NativeListings::publish()->number : 100001;
+
+                return $get("/api/v1/listings/{$number}")($driver);
+            }, 200, []],
+            'GET /listings/{number}, preview' => [$listings, 'GET /listings/{number}', function (string $driver) use ($get): TestResponse {
+                $number = $driver === 'native' ? NativeListings::publish()->number : 100001;
+
+                return $get("/api/v1/listings/{$number}?preview=1")($driver);
+            }, 200, []],
             'GET /listings/{number}, an owner listing' => [$listings, 'GET /listings/{number}', function (string $driver): TestResponse {
                 $number = $driver === 'stub' ? 10000001 : NativeListings::publish()->number;
 
                 return test()->getJson("/api/v1/listings/{$number}");
             }, 200, ['legacy' => 'native']],
-            'POST /listings/{number}/contact' => [['source.listings.contact', ...$listings], 'POST /listings/{number}/contact', $post('/api/v1/listings/100001/contact'), 200, []],
-            'POST /listings/{number}/translation' => [['source.listings.translation', ...$listings], 'POST /listings/{number}/translation', $post('/api/v1/listings/100001/translation', 'uz'), 200, []],
+            'POST /listings/{number}/contact' => [['source.listings.contact', ...$listings], 'POST /listings/{number}/contact', function (string $driver) use ($post): TestResponse {
+                $number = $driver === 'native' ? RequestFixtures::listing(['contact_mode' => ContactMode::Phone])->number : 100001;
+
+                return $post("/api/v1/listings/{$number}/contact")($driver);
+            }, 200, []],
+            'POST /listings/{number}/translation' => [['source.listings.translation', ...$listings], 'POST /listings/{number}/translation', function (string $driver) use ($post): TestResponse {
+                $number = $driver === 'native' ? NativeListings::publish()->number : 100001;
+
+                return $post("/api/v1/listings/{$number}/translation", 'uz')($driver);
+            }, 200, [], ['native' => 404]],
             'GET /landing/live' => [['source.landing.live'], 'GET /landing/live', $landing('/api/v1/landing/live'), 200, []],
             'GET /landing/pins' => [['source.landing.pins'], 'GET /landing/pins', $landing('/api/v1/landing/pins?deal=rent'), 200, []],
             'GET /landing/pins, sale' => [['source.landing.pins'], 'GET /landing/pins', $landing('/api/v1/landing/pins?deal=sale'), 200, []],

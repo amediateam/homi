@@ -3,12 +3,15 @@
 use App\Enums\Access\AccessGrantState;
 use App\Features\LlmQueryParsing;
 use App\Models\AccessGrant;
+use App\Models\ExchangeRate;
 use App\Models\GeoBoundary;
+use App\Models\ReferenceCity;
 use App\Services\Delivery\Contracts\RadarSender;
 use App\Services\Delivery\DeliveryPause;
 use App\Services\Delivery\NullRadarSender;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Client\TelegramBot;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -98,6 +101,22 @@ function launchBoundaries(): void
     }
 }
 
+/** The landing still reads public files. Only the reference and listings use the native drivers. */
+function launchNativeSources(): void
+{
+    $features = config('sources.features');
+
+    foreach ($features as $name => $feature) {
+        if (in_array($feature['capability'], ['reference', 'listings'], true)) {
+            $features[$name]['default'] = ['*' => 'native'];
+        }
+    }
+
+    config(['sources.features' => $features]);
+    ReferenceCity::factory()->create(['code' => 'tashkent']);
+    ExchangeRate::factory()->create();
+}
+
 /** @param  list<string>  $running */
 function launchSupervisors(array $running, string $status = 'running'): void
 {
@@ -152,6 +171,36 @@ it('exits 0 when every check passes, and shows the state of the language models'
     $this->api->assertNoViolations();
 });
 
+it('skips the legacy API when only the landing names legacy', function (array $settings): void {
+    launchNativeSources();
+    config($settings);
+
+    ['exit' => $exit, 'output' => $output, 'failed' => $failed] = launchCheck();
+
+    expect($exit)->toBe(0)
+        ->and($failed)->toBe([])
+        ->and($output)->toMatch('/\|\s*legacy API\s*\|\s*ok\s*\|\s*no reference or listing feature names legacy\s*\|/');
+    Http::assertNotSent(fn (Request $request): bool => str_starts_with($request->url(), 'https://legacy.test/'));
+})->with([
+    'without a key' => [['legacy.service_key' => '']],
+    'with a configured key' => [[]],
+]);
+
+it('checks the legacy API and key when a rule names legacy or cannot be read', function (array|string $rule, array $failedRows): void {
+    launchNativeSources();
+    config(['legacy.service_key' => '']);
+    Feature::globally()->activate('source.listings.count', $rule);
+
+    ['exit' => $exit, 'output' => $output, 'failed' => $failed] = launchCheck();
+
+    expect($exit)->toBe(1)
+        ->and($failed)->toBe($failedRows)
+        ->and($output)->toContain('legacy:ping fails', 'security:check fails');
+})->with([
+    'one user' => [['users' => [42 => 'legacy']], [3, 9]],
+    'a malformed rule' => ['native', [1, 2, 3, 9]],
+]);
+
 it('fails on one broken line, names it and exits 1', function (Closure $break, array $failedRows, string $detail): void {
     $break->call($this);
 
@@ -188,7 +237,12 @@ it('fails on one broken line, names it and exits 1', function (Closure $break, a
     'stubs allowed' => [fn () => config(['sources.allow_stub' => true]), [1, 9], 'SOURCES_ALLOW_STUB is not false'],
     'native stubs on' => [fn () => config(['sources.native_stubs' => true]), [1], 'SOURCES_NATIVE_STUBS is on'],
     'a driver that is not bound' => [
-        fn () => Feature::globally()->activate('source.listings.count', ['everyone' => 'native']), [2], 'sources:check fails',
+        function (): void {
+            $drivers = config('sources.capabilities.listings.drivers');
+            unset($drivers['native']);
+            config(['sources.capabilities.listings.drivers' => $drivers]);
+            Feature::globally()->activate('source.listings.count', ['everyone' => 'native']);
+        }, [2], 'sources:check fails',
     ],
     'the legacy fixtures' => [fn () => config(['legacy.fake' => true]), [3], 'legacy:ping fails'],
     'radars that cannot be created' => [fn () => config(['radar.creation_enabled' => false]), [4], 'RADAR_CREATION_ENABLED is off'],

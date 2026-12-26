@@ -16,8 +16,8 @@ use Tests\Support\NativeListings;
 
 /*
  * WP-48 part A, `DriverParityTest`: every sample request of the flagged methods runs once per driver bound for its
- * capability (`stub` and `legacy`; `native` for the reference capability since WP-96) and must answer the same status
- * and the same shape (`JsonShape`, compared both ways: same keys at every depth, same types, `null` fits any type, an
+ * capability unless listed as an exception and must answer the same status and shape (`JsonShape`, compared both
+ * ways: same keys at every depth, same types, `null` fits any type, an
  * array's shape is the union of its elements'), with `meta.source` naming the driver. Switching a flag therefore
  * cannot change what the frontend receives. A failure is fixed in the translator or the stub fixture, never by
  * loosening the comparison (RK-26).
@@ -39,15 +39,35 @@ beforeEach(function (): void {
 });
 
 /*
- * What `native` does not have yet (WP-96): no listings of its own, so no city has a typical price. It is taken out of
- * every driver's cities before the shapes are compared; `NativeReferenceSourceTest` asserts the native values.
+ * `native` has no typical prices for cities. Remove that field from every driver's cities before comparing shapes.
+ * `NativeReferenceSourceTest` asserts the native values.
  */
 const PARITY_NATIVE_LACKS = 'typical_price';
+
+// The native listing driver serves owner listings only and has no flow widen options.
+const PARITY_NATIVE_UNSUPPORTED_SAMPLES = [
+    'flow, a narrow search with widen options',
+    'card 100001 (rent, apartment)',
+    'card 100002 (rent, house, link only)',
+    'card 100004 (rent, commercial)',
+    'card 100005 (daily, apartment)',
+    'card 100009 (sale, house)',
+    'card 100011 (sale, land)',
+    'card 100014 (minimal)',
+    'card 100024 (no phone)',
+    'card, preview=1',
+    'card, a merged number',
+    'card, en',
+    'contact, a listing with a phone',
+    'contact, link only',
+    'translation, uz',
+    'translation, en',
+];
 
 /** The default search of the Mini App (WP-24). */
 const PARITY_SEARCH = 'city=tashkent&deal=rent_long';
 
-/** A narrow search: few listings on every driver, so the flow offers its widen options. */
+/** A narrow search that returns flow widen options on `stub` and `legacy`. */
 const PARITY_NARROW = 'city=tashkent&deal=rent_long&rooms[]=1&price_max=300';
 
 /** Puts the features of a sample on one driver for everyone. */
@@ -130,6 +150,13 @@ function parityShape(mixed $shape): mixed
 function paritySamples(): array
 {
     $get = fn (string $uri, string $locale = 'ru'): Closure => fn (string $driver): TestResponse => test()->getJson($uri, ['Accept-Language' => $locale]);
+    $search = fn (string $uri, array $ownerListing = []): Closure => function (string $driver) use ($uri, $ownerListing, $get): TestResponse {
+        if ($driver === 'native') {
+            NativeListings::publish($ownerListing);
+        }
+
+        return $get($uri)($driver);
+    };
     $post = fn (string $uri, string $locale = 'ru'): Closure => fn (string $driver): TestResponse => test()->postJson($uri, [], ['Accept-Language' => $locale]);
     $listings = ['source.listings.feed', 'source.listings.count', 'source.listings.new', 'source.listings.flow', 'source.listings.map', 'source.listings.card'];
     $samples = [];
@@ -139,17 +166,33 @@ function paritySamples(): array
         $samples["cities {$locale}"] = [['source.cities'], $get('/api/v1/cities', $locale), 200, false];
     }
 
-    $samples['feed, default search'] = [$listings, $get('/api/v1/listings?'.PARITY_SEARCH), 200, false];
+    $samples['feed, default search'] = [$listings, $search('/api/v1/listings?'.PARITY_SEARCH), 200, false];
     $samples['feed, page 2'] = [$listings, function (string $driver): TestResponse {
+        if ($driver === 'native') {
+            for ($i = 0; $i < 6; $i++) {
+                NativeListings::publish();
+            }
+        }
+
         $cursor = test()->getJson('/api/v1/listings?'.PARITY_SEARCH.'&limit=5')->assertOk()->json('meta.next_cursor');
         expect($cursor)->toBeString();
 
-        return test()->getJson('/api/v1/listings?'.PARITY_SEARCH.'&limit=5&cursor='.urlencode((string) $cursor));
+        $response = test()->getJson('/api/v1/listings?'.PARITY_SEARCH.'&limit=5&cursor='.urlencode((string) $cursor));
+
+        if ($driver === 'native') {
+            $response->assertJsonCount(1, 'data');
+        }
+
+        return $response;
     }, 200, false];
     $samples['feed, an empty result'] = [$listings, function (string $driver): TestResponse {
         LegacyListingsHttp::answer(fn ($request): mixed => LegacyListingsHttp::path($request) === '/api/feed'
             ? Http::response(LegacyFixtures::golden('feed.empty'))
             : null);
+
+        if ($driver === 'native') {
+            NativeListings::publish();
+        }
 
         return test()->getJson('/api/v1/listings?'.PARITY_SEARCH.'&price_max=1');
     }, 200, false];
@@ -166,11 +209,12 @@ function paritySamples(): array
     }, 200, false];
 
     foreach (['count', 'flow', 'map'] as $method) {
-        $samples["{$method}, default search"] = [$listings, $get("/api/v1/listings/{$method}?".PARITY_SEARCH), 200, false];
+        $samples["{$method}, default search"] = [$listings, $search("/api/v1/listings/{$method}?".PARITY_SEARCH), 200, false];
     }
 
-    $samples['count, a narrow search'] = [$listings, $get('/api/v1/listings/count?'.PARITY_NARROW), 200, false];
-    $samples['map, a narrow search'] = [$listings, $get('/api/v1/listings/map?'.PARITY_NARROW), 200, false];
+    $narrowListing = ['rooms' => 1, 'price' => 250, 'price_usd' => 250];
+    $samples['count, a narrow search'] = [$listings, $search('/api/v1/listings/count?'.PARITY_NARROW, $narrowListing), 200, false];
+    $samples['map, a narrow search'] = [$listings, $search('/api/v1/listings/map?'.PARITY_NARROW, $narrowListing), 200, false];
     $samples['flow, a narrow search with widen options'] = [$listings, function (string $driver): TestResponse {
         $response = test()->getJson('/api/v1/listings/flow?'.PARITY_NARROW);
 
@@ -186,9 +230,15 @@ function paritySamples(): array
         return test()->getJson('/api/v1/listings/map?'.PARITY_SEARCH);
     }, 200, false];
 
-    $since = fn (string $query, int $since): Closure => fn (string $driver): TestResponse => test()->getJson("/api/v1/listings/new?{$query}&since={$since}");
+    $since = fn (string $query, int $since, array $ownerListing = []): Closure => function (string $driver) use ($query, $since, $ownerListing): TestResponse {
+        if ($driver === 'native') {
+            NativeListings::publish($ownerListing);
+        }
+
+        return test()->getJson("/api/v1/listings/new?{$query}&since={$since}");
+    };
     $samples['new, since a day ago'] = [$listings, $since(PARITY_SEARCH, Date::parse('2026-11-26 09:00:00')->getTimestamp()), 200, false];
-    $samples['new, a narrow search'] = [$listings, $since(PARITY_NARROW, Date::parse('2026-11-26 09:00:00')->getTimestamp()), 200, false];
+    $samples['new, a narrow search'] = [$listings, $since(PARITY_NARROW, Date::parse('2026-11-26 09:00:00')->getTimestamp(), $narrowListing), 200, false];
     $samples['new, since in the future'] = [$listings, $since(PARITY_SEARCH, Date::parse('2026-11-28 09:00:00')->getTimestamp()), 200, false];
 
     foreach ([100001 => 'rent, apartment', 100002 => 'rent, house, link only', 100004 => 'rent, commercial', 100005 => 'daily, apartment', 100009 => 'sale, house', 100011 => 'sale, land', 100014 => 'minimal', 100024 => 'no phone'] as $number => $name) {
@@ -211,15 +261,27 @@ function paritySamples(): array
     return $samples;
 }
 
-dataset('parity samples', paritySamples(...));
+dataset('parity samples', function (): Generator {
+    foreach (paritySamples() as $name => $sample) {
+        yield $name => [...$sample, $name];
+    }
+});
 
-it('answers every sample with the same status and shape on every bound driver', function (array $features, Closure $request, int $status, bool $phoneFree): void {
+it('answers every supported sample with the same status and shape on every bound driver', function (array $features, Closure $request, int $status, bool $phoneFree, string $name): void {
     $drivers = app(SourceManager::class)->boundDrivers($features[0]);
     expect($drivers)->toContain('stub', 'legacy');
+
+    if (str_starts_with($features[0], 'source.listings.')) {
+        expect($drivers)->toContain('native');
+    }
 
     $shapes = [];
 
     foreach ($drivers as $driver) {
+        if ($driver === 'native' && in_array($name, PARITY_NATIVE_UNSUPPORTED_SAMPLES, true)) {
+            continue;
+        }
+
         parityUse($features, $driver);
         /** @var TestResponse $response */
         $response = $request($driver);

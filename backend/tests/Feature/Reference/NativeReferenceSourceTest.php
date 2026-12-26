@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\ExchangeRate;
+use App\Models\OwnerListing;
 use App\Models\ReferenceCity;
 use App\Models\User;
 use App\Services\Sources\Native\NativeReferenceSource;
@@ -11,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Laravel\Pennant\Feature;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\NativeListings;
 
 /*
  * WP-96, the `native` driver of the reference capability: the answers of `GET /reference` and `GET /cities` from HOMI's
@@ -43,8 +45,7 @@ it('answers the directories of the stub fixtures and every region in every langu
         ->and($native['cities'])->toHaveCount(15)
         ->and(array_unique(array_column($native['cities'], 'has_median')))->toBe([false]);
 
-    // What differs on purpose: the rate is HOMI's, no city has medians without listings of its own, and HOMI has more
-    // regions, and more districts in the Tashkent region, than the three cities of the stub.
+    /** HOMI has its own rate, no medians yet, more regions and more districts in the Tashkent region. */
     $known = array_column($stub['cities'], null, 'code');
     $stub['rates'] = $native['rates'];
     $stub['cities'] = array_map(fn (array $city): array => [...$city, 'has_median' => false], $stub['cities']);
@@ -56,7 +57,7 @@ it('answers the directories of the stub fixtures and every region in every langu
     expect($native)->toBe($stub);
 })->with(['ru', 'uz', 'en']);
 
-it('counts no listings yet and names no typical price, with the presets of each city', function (): void {
+it('returns zero counts for empty cities and names no typical price, with the presets of each city', function (): void {
     $this->artisan('reference:load')->assertSuccessful();
     referenceDriver('native');
 
@@ -69,6 +70,64 @@ it('counts no listings yet and names no typical price, with the presets of each 
         ->and($cities[1]['price_presets'])->toBe(['rent_long' => [200, 250, 300, 450]])
         // An object with no deal is `{}`, as the contract types it, never the list `[]`.
         ->and(substr_count((string) $response->getContent(), '"typical_price":{}'))->toBe(15);
+});
+
+it('counts only listed owner rentals by city and reads them again after publication', function (): void {
+    $this->artisan('reference:load')->assertSuccessful();
+    referenceDriver('native');
+    config(['owner.public' => true]);
+    NativeListings::publish();
+    NativeListings::publish(['held_at' => now()]);
+    OwnerListing::factory()->paused()->create();
+    NativeListings::publish(['withdrawn_at' => now()]);
+    NativeListings::publish(['city' => 'tashkent_region', 'district_code' => null]);
+    $this->getJson('/api/v1/reference')->assertOk();
+    $this->getJson('/api/v1/cities')->assertOk()->assertJsonPath('data.0.counts.rent_long', 1);
+
+    NativeListings::publish(['room' => true, 'rooms' => null]);
+    $queries = 0;
+    DB::listen(function (QueryExecuted $query) use (&$queries): void {
+        if (str_contains($query->sql, 'owner_listings')) {
+            $queries++;
+        }
+    });
+
+    $cities = $this->getJson('/api/v1/cities')->assertOk()->assertJsonPath('meta.source', 'native')->json('data');
+    $counts = array_column($cities, 'counts', 'code');
+
+    expect($queries)->toBe(1)
+        ->and($counts['tashkent'])->toBe(['rent_long' => 2, 'rent_daily' => 0, 'sale' => 0])
+        ->and($counts['tashkent_region']['rent_long'])->toBe(1)
+        ->and($counts['andijan']['rent_long'])->toBe(0);
+});
+
+it('counts Andijan in the whole region just as the native search does', function (): void {
+    $this->artisan('reference:load')->assertSuccessful();
+    referenceDriver('native');
+    NativeListings::onNative();
+    config(['owner.public' => true]);
+    Sanctum::actingAs(User::factory()->telegram()->create(), ['app:read']);
+    NativeListings::publish(['city' => 'andijan', 'district_code' => null, 'room' => true, 'rooms' => null]);
+    NativeListings::publish(['city' => 'andijan_region', 'district_code' => null]);
+    NativeListings::publish();
+
+    $counts = array_column($this->getJson('/api/v1/cities')->assertOk()->json('data'), 'counts', 'code');
+    $search = $this->getJson('/api/v1/listings/count?city=andijan_region&deal=rent_long&types[]=apartment&types[]=room')
+        ->assertOk()->assertJsonPath('meta.source', 'native')->assertJsonPath('data.count', 2);
+
+    expect($counts['andijan']['rent_long'])->toBe(1)
+        ->and($counts['andijan_region']['rent_long'])->toBe($search->json('data.count'));
+});
+
+it('returns zero counts in every city while owner listings are private', function (): void {
+    $this->artisan('reference:load')->assertSuccessful();
+    referenceDriver('native');
+    config(['owner.public' => false]);
+    NativeListings::publish(['city' => 'andijan', 'district_code' => null]);
+
+    $cities = $this->getJson('/api/v1/cities')->assertOk()->json('data');
+
+    expect(array_column($cities, 'counts'))->toHaveCount(15)->each->toBe(['rent_long' => 0, 'rent_daily' => 0, 'sale' => 0]);
 });
 
 it('takes a new region and its town as the city of a user and of a search', function (): void {

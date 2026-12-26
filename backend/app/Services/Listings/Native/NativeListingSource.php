@@ -15,11 +15,13 @@ use App\Services\Owner\MedianBook;
 use App\Services\Owner\OwnerStats;
 use App\Services\Owner\PublicPhotoWriter;
 use App\Services\Requests\ResponseTime;
+use App\Services\Search\ListingQuery;
 use App\Services\Search\SearchCities;
 use App\Services\Search\SearchFilters;
 use App\Services\Sources\Data\ListingDetails;
 use App\Services\Sources\Data\ListingSummary;
 use App\Services\Sources\Data\MapPoint;
+use App\Services\Sources\Data\MapPoints;
 use App\Services\Sources\SourceContext;
 use App\Services\Sources\SourceManager;
 use Carbon\CarbonImmutable;
@@ -30,15 +32,16 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * The native part of every listing answer (WP-86, "Native candidates"): the owner listings HOMI's owners placed, read
- * from WP-84's `owner_listings` per request and never cached across users.
+ * The owner listings shared by the native driver and the mixed feed (WP-86, WP-100).
+ * Both read `owner_listings` per request and never cache listings across users.
  *
  * - Candidates of a search: one query — `active`, neither held, withdrawn nor purged, with a number, in the search's
  *   cities (`SearchCities`) — then `NativeListingFilter::matches()` on every row. At most `owner.merge.native_cap` rows
  *   are read, the newest kept; above that one warning is logged an hour and the day counter
  *   `listings:native:capped:<Y-m-d>` (kept two days, as WP-42's legacy counters) counts it (RK-36). A search of another
  *   deal than long-term rent reads nothing (the cabinet has rent only).
- * - The count, the new-since count, the flow's week and the map points are counts and projections of the candidates.
+ * - The search count, the new-since count, the flow's week and the map points use the candidates. `GET /cities` counts
+ *   all listed rentals in one grouped query, without the search's row cap.
  * - A card, a preview and previews by number: `active` → the card of the presenter; `paused`, `rented` or `removed` →
  *   its unlisted card; held, withdrawn, purged, never published or an unknown number → `SourceNotFound`, one answer for
  *   all, so a walk of the numbers tells nothing (`OwnerListing::known()`).
@@ -48,6 +51,8 @@ use Throwable;
  */
 final class NativeListingSource
 {
+    public const int FLOW_DAYS = 7;
+
     public function __construct(
         private readonly SourceManager $sources,
         private readonly NativeListingPresenter $presenter,
@@ -70,6 +75,21 @@ final class NativeListingSource
         return self::public() && self::listedQuery()->where('number', $number)->exists();
     }
 
+    /** @return array<string, int> listed rentals by their own city, before regions include the cities they cover */
+    public static function countsByCity(): array
+    {
+        if (! self::public()) {
+            return [];
+        }
+
+        /** @var array<string, int|string> $counts */
+        $counts = self::listedQuery()->whereNotNull('city')
+            ->selectRaw('city, count(*) as total')->groupBy('city')
+            ->toBase()->pluck('total', 'city')->all();
+
+        return array_map(intval(...), $counts);
+    }
+
     /**
      * The matching listings as previews, in the order of the sort (`FeedSortKey::precedes()`).
      *
@@ -79,22 +99,36 @@ final class NativeListingSource
      */
     public function feedItems(SearchFilters $filters, ListingSort $sort, SourceContext $context, ?CarbonImmutable $now = null): array
     {
-        $now ??= CarbonImmutable::now();
-        $rows = $this->rows($filters, $now, photos: true);
+        return array_column($this->candidates(new ListingQuery($filters, $sort), $context, [], $now ?? CarbonImmutable::now()), 'item');
+    }
 
-        if ($rows === []) {
-            return [];
+    /**
+     * The sorted candidates after the cursor's native position, each with its sort key.
+     *
+     * @param  array{0: float|null, 1: int}|array{}  $after
+     * @return list<array{item: ListingSummary, key: float|null}>
+     *
+     * @throws SourceUnavailable when the reference data cannot be read
+     */
+    public function candidates(ListingQuery $query, SourceContext $context, array $after, CarbonImmutable $now): array
+    {
+        $sort = $query->sort;
+        $rows = $this->rows($query->filters, $now, photos: true);
+        $views = $this->views($rows, $context, $now);
+        $keyed = [];
+
+        foreach ($rows as $row) {
+            $item = $this->presenter->summary($row, $views[$row->city ?? '']);
+            $key = FeedSortKey::of($sort, $item, $now);
+
+            if ($after === [] || FeedSortKey::precedes($sort, $after[0], $after[1], $key, $item->number)) {
+                $keyed[] = ['item' => $item, 'key' => $key];
+            }
         }
 
-        $views = $this->views($rows, $context, $now);
-        $keyed = array_map(function (NativeRow $row) use ($views, $sort, $now): array {
-            $item = $this->presenter->summary($row, $views[$row->city ?? '']);
-
-            return ['item' => $item, 'key' => FeedSortKey::of($sort, $item, $now)];
-        }, $rows);
         usort($keyed, fn (array $a, array $b): int => FeedSortKey::precedes($sort, $a['key'], $a['item']->number, $b['key'], $b['item']->number) ? -1 : 1);
 
-        return array_map(fn (array $entry): ListingSummary => $entry['item'], $keyed);
+        return $keyed;
     }
 
     public function count(SearchFilters $filters): int
@@ -111,13 +145,13 @@ final class NativeListingSource
     /** The matching listings published in the last 7 days (the flow's `week`). */
     public function week(SearchFilters $filters): int
     {
-        $from = CarbonImmutable::now()->subDays(7);
+        $from = CarbonImmutable::now()->subDays(self::FLOW_DAYS);
 
         return count(array_filter($this->rows($filters, CarbonImmutable::now()), fn (NativeRow $row): bool => $row->publishedAt !== null && $row->publishedAt->greaterThanOrEqualTo($from)));
     }
 
     /**
-     * One map point per matching listing, at its shown point.
+     * The pins the mixed map adds to both its counts.
      *
      * @return list<MapPoint>
      *
@@ -125,16 +159,22 @@ final class NativeListingSource
      */
     public function points(SearchFilters $filters, SourceContext $context): array
     {
+        return $this->map($filters, $context)->points;
+    }
+
+    /**
+     * Every match counts toward the total. Only listings with a shown point have a pin.
+     *
+     * @throws SourceUnavailable when the reference data cannot be read
+     */
+    public function map(SearchFilters $filters, SourceContext $context): MapPoints
+    {
         $now = CarbonImmutable::now();
         $rows = $this->rows($filters, $now);
-
-        if ($rows === []) {
-            return [];
-        }
-
         $views = $this->views($rows, $context, $now);
+        $points = array_values(array_filter(array_map(fn (NativeRow $row): ?MapPoint => $this->presenter->point($row, $views[$row->city ?? '']), $rows)));
 
-        return array_values(array_filter(array_map(fn (NativeRow $row): ?MapPoint => $this->presenter->point($row, $views[$row->city ?? '']), $rows)));
+        return new MapPoints($points, count($rows), count($points));
     }
 
     /** @throws SourceNotFound|SourceUnavailable */
