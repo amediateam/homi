@@ -7,7 +7,9 @@ use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\ExchangeRate;
 use App\Models\ReferenceArea;
 use App\Models\ReferenceCity;
+use App\Services\Listings\Native\NativeListingSource;
 use App\Services\Reference\ReferenceFile;
+use App\Services\Search\SearchCities;
 use App\Services\Sources\Contracts\ReferenceSource;
 use App\Services\Sources\Data\CityStats;
 use App\Services\Sources\Data\ReferenceData;
@@ -24,9 +26,10 @@ use InvalidArgumentException;
  * leave the Mini App without a city to pick; without a stored rate `GET /reference` does, and so does a data file it
  * cannot read.
  *
- * HOMI has no listings of its own to count yet, so every count is zero, no city has a typical price and `has_median` is
- * false. The reference answer is kept per language (`reference.cache_seconds`) under a version that `forget()` renews
- * after a load or a new rate: an answer whose build began before that lands under the old version and is never read.
+ * `GET /cities` counts public owner rentals on each call. Regions include the cities they cover (WP-100, DEC-156).
+ * No city has a typical price yet and `has_median` is false. Only `GET /reference` is cached per language
+ * (`reference.cache_seconds`). A load or a new rate renews the version through `forget()`, so an answer whose build
+ * began before the change lands under the old version and is never read.
  */
 final class NativeReferenceSource implements ReferenceSource
 {
@@ -59,14 +62,25 @@ final class NativeReferenceSource implements ReferenceSource
 
     public function cities(SourceContext $context): array
     {
+        $cities = $this->loadedCities();
+        $rentals = [];
+
+        foreach (NativeListingSource::countsByCity() as $city => $count) {
+            foreach (SearchCities::reaching($city) as $code) {
+                $rentals[$code] = ($rentals[$code] ?? 0) + $count;
+            }
+        }
+
+        $zero = array_fill_keys(Deal::values(), 0);
+
         return array_map(
             fn (ReferenceCity $city): CityStats => new CityStats(
                 code: $city->code,
-                counts: array_fill_keys(Deal::values(), 0),
+                counts: [...$zero, Deal::RentLong->value => $rentals[$city->code] ?? 0],
                 pricePresets: $city->price_presets,
                 typicalPrice: [],
             ),
-            $this->loadedCities(),
+            $cities,
         );
     }
 

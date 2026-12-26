@@ -154,7 +154,7 @@ The media methods (`/media*`) answer `native`, their `DELETE` answers `204`.
 |---|---|
 | 1 | source flags |
 | 2 | driver binding |
-| 3 | legacy API |
+| 3 | legacy API; asked only while a reference or listing feature names `legacy` or has a rule that cannot be read (WP-100) |
 | 4 | radar switches |
 | 5 | bot interim list |
 | 6 | bot profile |

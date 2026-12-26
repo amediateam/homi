@@ -97,7 +97,7 @@ final readonly class OwnerListingMerge implements ListingSource
             $nativeAt = $cursor->native;
         }
 
-        $natives = $nativeAt === null ? [] : $this->natives($query, $context, $nativeAt, $now);
+        $natives = $nativeAt === null ? [] : $this->native->candidates($query, $context, $nativeAt, $now);
 
         if ($query->cursor === null && $natives === []) {
             return $this->legacy->feed($query, $context);
@@ -220,28 +220,6 @@ final readonly class OwnerListingMerge implements ListingSource
         }
 
         return $this->legacy->translation($number, $context);
-    }
-
-    /**
-     * The native candidates after the cursor's native position, each with its key.
-     *
-     * @param  array{0: float|null, 1: int}|array{}  $after
-     * @return list<array{item: ListingSummary, key: float|null}>
-     */
-    private function natives(ListingQuery $query, SourceContext $context, array $after, CarbonImmutable $now): array
-    {
-        $keyed = array_map(
-            fn (ListingSummary $item): array => ['item' => $item, 'key' => FeedSortKey::of($query->sort, $item, $now)],
-            $this->native->feedItems($query->filters, $query->sort, $context, $now),
-        );
-
-        if ($after === []) {
-            return $keyed;
-        }
-
-        [$key, $number] = $after;
-
-        return array_values(array_filter($keyed, fn (array $entry): bool => FeedSortKey::precedes($query->sort, $key, $number, $entry['key'], $entry['item']->number)));
     }
 
     /** @param  array{item: ListingSummary, key: float|null}  $native */

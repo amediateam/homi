@@ -27,7 +27,13 @@ final class SearchCities
      */
     public static function reaching(string $city): array
     {
-        return [$city, ...array_keys(array_filter(self::covers(), fn (array $covered): bool => in_array($city, $covered, true)))];
+        return [$city, ...self::coveringRegions($city)];
+    }
+
+    /** @return list<string> the regions whose searches already count this city */
+    public static function coveringRegions(string $city): array
+    {
+        return array_keys(array_filter(self::covers(), fn (array $covered): bool => in_array($city, $covered, true)));
     }
 
     /** @return array<string, list<string>> */

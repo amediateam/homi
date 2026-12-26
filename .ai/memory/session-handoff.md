@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-26, seventh session (#315 merged, WP-98 built)
+updated: 2026-12-26, eighth session (#317 merged, WP-100 built)
 source-of-truth: this session; overwritten every session — owned by the development track (KI-20)
 ---
 
@@ -7,16 +7,17 @@ source-of-truth: this session; overwritten every session — owned by the develo
 Written for whoever continues the **development track**. The servers' state is in `docs/ai/reports/production-notes.md` §18; since 2026-12-24 the same session does the server work too, production included (the developer's word, the first developer agreed).
 
 ## State at handoff, 2026-12-26
-- **Merged:** #283 to #315 (`main` `4469703b`). The pin of the legacy release is `index-cC-e-lty` and stays.
+- **Merged:** #283 to #317 (`main` `e68e28e0`). The pin of the legacy release is `index-cC-e-lty` and stays.
 - **DEC-154 (2026-12-25):** nothing more is taken from the old product; `telegram.uz` pushes the listings and a colleague maintains it. Record: `docs/migration/decisions/2026-12-25-own-data.md`; what the collector has to send: `docs/api/intake-telegram-uz-request.md`.
 - **DEC-155 (2026-12-25):** HOMI launches with every region of Uzbekistan (WP-96 to WP-98; #313 merged).
 - **WP-97 is merged (#315).** 15 cities and regions, 206 towns and districts, Yangi Toshkent among them on the developer's word; source and naming rules in `backend/resources/reference/README.md`.
-- **WP-98 is built** on `feat/wp-98-all-regions-boundaries` (#316): the boundaries of the whole country and the location row by region outlines (KI-96 resolved). The boundary file loads only where the reference is on `native`, so the owner cabinet of a server waits for that switch.
-- **WP-99 is #317** (`feat/wp-99-andijan-in-region`), merged after #316: a search of the whole Andijan region takes in the city of Andijan (DEC-156, `SearchCities`). The developer allowed the merge of both once their CI is green (2026-12-26).
-- Codex is out of credits since 2026-12-25; the developer: «Сделай все сам Codex нет».
+- **WP-98 is merged (#316):** the boundaries of the whole country and the location row by region outlines (KI-96 resolved). The boundary file loads only where the reference is on `native`, so the owner cabinet of a server waits for that switch.
+- **WP-99 is merged (#317):** a search of the whole Andijan region takes in the city of Andijan (DEC-156, `SearchCities`).
+- **WP-100 is built** on `feat/wp-100-native-listing-source`: the `native` listing driver over the owner listings. The developer allowed its merge once CI is green, and WP-101 (the landing on `native`) after it (2026-12-26).
+- Codex is back since 2026-12-26: `gpt-6.3-astra` for complex code and reviews, `gpt-6.2-sol` for mechanical work; the lead specifies, runs the gates and commits. Give every run of `scripts/ai/run.py` its own `--label`: two runs of one second share a task folder.
 - #311 (WP-48 part B) is closed without a merge, its branch kept. #5 (dependabot, TypeScript 7) is open: a conflict and a failed check.
 - `integration/2026-12-24` exists only locally and is not merged: it conflicts with `main`, and its lines were not compared one by one. Do not push it blindly: the repository is public.
-- Next numbers: AM-140, KI-97, DEC-157, ADR-0024, WP-100.
+- Next numbers: AM-140, KI-97, DEC-157, ADR-0024, WP-102.
 - Verify: `gh pr list`; `cd backend && php artisan test --compact --parallel --processes=4`; `cd frontend && pnpm test`; `scripts/security/scan-secrets.sh tree`.
 
 ## Developer's standing instruction
@@ -40,7 +41,7 @@ Written for whoever continues the **development track**. The servers' state is i
 
 ## What to build next
 1. What is left before `source.reference` goes to `native`: `docs/migration/wave-1/WP-97-all-regions-data.md`, last section.
-2. A `native` listing driver, so that owner listings show in the feed without the `legacy` driver.
+2. The landing on `native` (WP-101): research done, one question about owner listings on the public site is with the developer.
 3. The intake of `docs/api/intake-telegram-uz-request.md`.
 4. Photo copies, districts, deduplication, own medians, the owner or realtor tag.
 

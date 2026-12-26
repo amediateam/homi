@@ -22,10 +22,9 @@ use LogicException;
  *     $page = $resolved->source->feed($query, $context);
  *     return $this->cursorPage(ListingPreviewResource::collection($page->items), $page->nextCursor, $resolved->driver);
  *
- * `listings()` gives the `legacy` driver of the listing capability wrapped in `OwnerListingMerge` (WP-86), so its answers
- * hold the owner listings HOMI's owners placed as well. `MeteredListingSource` counts the calls of the resulting listing
- * source (WP-70), and the takedown decorator wraps both, whichever driver answers. `resolve()` of a listing feature goes
- * through `listings()`, so no listing driver leaves here unwrapped (WP-57, G12; `ListingSourceWrapTest`).
+ * `listings()` wraps only the `legacy` driver in `OwnerListingMerge` (WP-86). The `native` driver already reads owner
+ * listings directly (WP-100). Every listing driver gets `MeteredListingSource` (WP-70) inside `TakedownListingSource`.
+ * `resolve()` also uses `listings()`, so no listing driver leaves here unwrapped (WP-57, G12, `ListingSourceWrapTest`).
  */
 final class SourceManager
 {

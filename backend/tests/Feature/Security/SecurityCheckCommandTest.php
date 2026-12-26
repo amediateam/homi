@@ -1,16 +1,19 @@
 <?php
 
 use Illuminate\Support\Facades\Http;
+use Laravel\Pennant\Feature;
 use Laravel\Telescope\Telescope;
 use Tests\Support\LeakServerConfig;
 
 /*
  * WP-70, "Tests" row 7 and SEC-REQ-034: `security:check` passes on a complete configuration, fails on each broken rule
- * alone and names its setting, and prints neither a value nor the length of one.
+ * alone and names its setting, and prints neither a value nor the length of one. Pennant stays on the test connection
+ * while `LeakServerConfig` makes the synthetic connection the default for the password check.
  */
 
 beforeEach(function (): void {
     Http::preventStrayRequests();
+    config(['pennant.stores.database.connection' => config('database.default')]);
 });
 
 it('exits 0 on a complete production configuration and lists every rule', function (): void {
@@ -23,6 +26,7 @@ it('exits 0 on a complete production configuration and lists every rule', functi
 });
 
 it('fails on one broken rule alone and names its setting', function (array $broken, string $failure, string $environment = 'production'): void {
+    Feature::globally()->activate('source.reference', ['everyone' => 'legacy']);
     $config = [...LeakServerConfig::production(), ...$broken];
 
     ['exit' => $exit, 'output' => $output, 'failed' => $failed] = LeakServerConfig::check($config, $environment);
@@ -94,6 +98,42 @@ it('fails on one broken rule alone and names its setting', function (array $brok
     'a Meta test code on production' => [['meta_ads.test_event_code' => 'TEST'.str_repeat('7', 5)], 'meta-ads META_TEST_EVENT_CODE: must be blank on production'],
 ]);
 
+it('needs no legacy key for public landing files or a default of another environment', function (): void {
+    Http::fake();
+    $features = config('sources.features');
+    $features['source.cities']['default'] = ['production' => 'native', '*' => 'legacy'];
+    Feature::globally()->activate('source.landing.live', ['everyone' => 'legacy']);
+
+    $result = LeakServerConfig::check([...LeakServerConfig::production(), 'sources.features' => $features, 'legacy.service_key' => '']);
+
+    expect($result['exit'])->toBe(0)
+        ->and($result['output'])->not->toContain('LEGACY_SERVICE_KEY');
+    Http::assertNothingSent();
+});
+
+it('requires the legacy key for the server default even when a rule overrides it', function (): void {
+    $features = config('sources.features');
+    $features['source.cities']['default'] = ['production' => 'legacy', '*' => 'native'];
+    Feature::globally()->activate('source.cities', ['everyone' => 'native']);
+
+    $result = LeakServerConfig::check([...LeakServerConfig::production(), 'sources.features' => $features, 'legacy.service_key' => '']);
+
+    expect($result['failed'])->toBe(['required-secret LEGACY_SERVICE_KEY: missing']);
+});
+
+it('requires the legacy key when a listing rule names legacy or cannot be read', function (array|string $rule): void {
+    Feature::globally()->activate('source.listings.map', $rule);
+
+    $result = LeakServerConfig::check([...LeakServerConfig::production(), 'legacy.service_key' => '']);
+
+    expect($result['exit'])->toBe(1)
+        ->and($result['failed'])->toBe(['required-secret LEGACY_SERVICE_KEY: missing']);
+})->with([
+    'one user' => [['users' => [42 => 'legacy']]],
+    'a share even at zero percent' => [['share' => ['driver' => 'legacy', 'percent' => 0]]],
+    'a malformed rule' => ['native'],
+]);
+
 it('takes a staging Telescope with the filter of the cabinet and refuses one without it', function (): void {
     $config = [...LeakServerConfig::production(), 'telescope.enabled' => true, 'telescope.record_all' => true, 'owner.allowed_ids' => [700100500]];
 
@@ -105,6 +145,7 @@ it('takes a staging Telescope with the filter of the cabinet and refuses one wit
 });
 
 it('prints no configured value and no length of one, whether the checks pass or fail', function (array $broken): void {
+    Feature::globally()->activate('source.reference', ['everyone' => 'legacy']);
     $config = [...LeakServerConfig::production(), ...$broken];
 
     ['output' => $output] = LeakServerConfig::check($config);
@@ -169,6 +210,7 @@ it('asks for less in local: a key, and the shape of a token that is set', functi
 });
 
 it('does not ask for a secret of a service that is not in use', function (array $unused, string $setting): void {
+    Feature::globally()->activate('source.reference', ['everyone' => 'legacy']);
     ['exit' => $exit, 'output' => $output] = LeakServerConfig::check([...LeakServerConfig::production(), ...$unused]);
 
     expect($exit)->toBe(0)

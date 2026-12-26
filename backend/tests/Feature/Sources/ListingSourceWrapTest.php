@@ -18,7 +18,7 @@ it('wraps every listing driver of every listing feature in the takedown decorato
     $features = array_values(array_filter($config->features(), fn (string $feature): bool => $config->feature($feature)['capability'] === 'listings'));
     $resolved = [];
 
-    expect($features)->not->toBeEmpty()->and($drivers)->toContain('stub', 'legacy');
+    expect($features)->not->toBeEmpty()->and($drivers)->toContain('stub', 'legacy', 'native');
 
     foreach ($features as $feature) {
         foreach ($drivers as $driver) {
