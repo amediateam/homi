@@ -39,13 +39,15 @@ numbers. This package adds `native` over the owner listings and tells the owner 
 | `own.siteNote` | После публикации квартиру увидят и на открытом сайте HOMI: фото, цену, район и ориентир. Номера телефона там нет. | E’lon chiqqach, kvartira HOMI’ning ochiq saytida ham ko‘rinadi: rasm, narx, tuman va mo‘ljal. Telefon raqami u yerda ko‘rsatilmaydi. | Once published, the flat is also shown on HOMI’s public website: a photo, the price, the district and the landmark. Your phone number is not there. |
 | privacy, owners | Объявление, которое показывается в ленте, видно и на открытом сайте: фото, цена, комнаты, площадь, этаж, район, ориентир и сдвинутая точка на карте. Номера телефона и описания там нет. Снятое объявление уходит с сайта в течение часа, но поисковые системы могут хранить копию страницы дольше. | Lentada ko‘rinayotgan e’lon ochiq saytda ham ko‘rinadi: rasm, narx, xonalar, maydon, qavat, tuman, mo‘ljal va xaritadagi surilgan nuqta. Telefon raqami va tavsif u yerda yo‘q. Olib tashlangan e’lon saytdan bir soat ichida yo‘qoladi, lekin qidiruv tizimlari sahifa nusxasini uzoqroq saqlashi mumkin. | A listing shown in the feed is also visible on the public website: a photo, the price, rooms, area, floor, district, landmark and the shifted point on the map. The phone number and the description are not there. A listing taken down leaves the website within an hour, but search engines may keep a copy of the page longer. |
 
-## Open: the developer's decision before the merge
+## Limits
+
+Accepted by the developer on 2026-12-26 («фото оставить так»):
 
 - **The other photos of a listing** share the random folder of the cover (`owner/<token>/1.jpg`), so somebody who reads
   the cover's address on the site can guess theirs. The site itself shows one photo, and the texts speak of one. The Mini
   App shows all of them to everybody who opens the listing.
 
-## Limits, known and accepted by the lead
+Accepted by the lead:
 
 - **A page that stays open** keeps what it has loaded until it is reloaded.
 - **More than 1 000 listings for rent in Tashkent:** the search stops at the newest 1 000 before the rules of N2, so the
