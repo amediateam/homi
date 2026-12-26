@@ -11,6 +11,11 @@ describe("Tashkent district codes", () => {
     expect(tashkentDistricts.map(canonicalDistrict)).toEqual([...tashkentDistricts]);
   });
 
+  it("knows the district only HOMI's reference has, outside the fixed list", () => {
+    expect(canonicalDistrict("yangi_toshkent")).toBe("yangi_toshkent");
+    expect(tashkentDistricts).not.toContain("yangi_toshkent");
+  });
+
   it("maps the supported legacy alias", () => {
     expect(canonicalDistrict("chilanzar")).toBe("chilonzor");
   });

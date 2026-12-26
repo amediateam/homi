@@ -203,6 +203,9 @@ export function ModeStep() {
               {t("own.mine")}
             </Button>
           ) : null}
+          {draft ? (
+            <p className="text-[13px] leading-[1.4] text-hint">{t("own.siteNote")}</p>
+          ) : null}
           <Button data-action={draft ? "publish" : "edit-done"} disabled={busy} onClick={() => void finish()} {...saveButtonProps(phase)}>
             <SaveState phase={phase}>{draft ? t("own.publish") : t("own.edit.done")}</SaveState>
           </Button>

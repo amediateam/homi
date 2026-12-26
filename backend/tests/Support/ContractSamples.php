@@ -109,8 +109,12 @@ final class ContractSamples
             return $get($uri)($driver);
         };
         $landing = static fn (string $uri): Closure => static function (string $driver) use ($uri): TestResponse {
+            config(['brand.bot_username' => 'homi_fixture_bot']);
             if ($driver === 'legacy') {
                 config(['legacy.fake' => true, 'legacy.landing.base_url' => 'https://legacy-landing.test']);
+            } elseif ($driver === 'native') {
+                config(['owner.public' => true]);
+                NativeListings::publish();
             }
 
             return test()->getJson($uri);

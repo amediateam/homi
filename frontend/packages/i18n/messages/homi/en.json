@@ -110,6 +110,7 @@
       "text": "We are checking the listing — it is not in the feed yet. Once checked, it will appear on its own."
     },
     "phoneKept": "HOMI keeps the number and shows it only the way you choose in the next step.",
+    "siteNote": "Once published, the flat is also shown on HOMI’s public website: a photo, the price, the district and the landmark. Your phone number is not there.",
     "landmarkHint": "Everyone who views the listing sees the landmark.",
     "demandFew": "A few people with a radar are looking for one like this now",
     "limitTitle": "{max, plural, one {# flat already} other {# flats already}}",

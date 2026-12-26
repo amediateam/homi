@@ -32,8 +32,8 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * The owner listings shared by the native driver and the mixed feed (WP-86, WP-100).
- * Both read `owner_listings` per request and never cache listings across users.
+ * The owner listings shared by the native driver, the mixed feed and the public landing (WP-86, WP-100, WP-101).
+ * Only the landing caches its public answers across users.
  *
  * - Candidates of a search: one query — `active`, neither held, withdrawn nor purged, with a number, in the search's
  *   cities (`SearchCities`) — then `NativeListingFilter::matches()` on every row. At most `owner.merge.native_cap` rows
@@ -48,6 +48,8 @@ use Throwable;
  * - While `owner.public` is off (`OWNER_LISTINGS_PUBLIC=false`) there are no candidates and every number is not found.
  *
  * It never reads the true point or the owner's number: `NativeRow::COLUMNS` selects neither.
+ *
+ * @phpstan-type LandingItems array<int, array{row: NativeRow, summary: ListingSummary}>
  */
 final class NativeListingSource
 {
@@ -100,6 +102,28 @@ final class NativeListingSource
     public function feedItems(SearchFilters $filters, ListingSort $sort, SourceContext $context, ?CarbonImmutable $now = null): array
     {
         return array_column($this->candidates(new ListingQuery($filters, $sort), $context, [], $now ?? CarbonImmutable::now()), 'item');
+    }
+
+    /**
+     * The landing needs the unrounded verdict alongside the localised preview, newest first. The map also
+     * shows district medians for which this search has no flat, so it takes the whole city's book.
+     *
+     * @return array{items: LandingItems, medians: array<int, HarvestedMedian>}
+     */
+    public function landingRows(SearchFilters $filters, SourceContext $context, CarbonImmutable $now, bool $photos): array
+    {
+        $medians = MedianBook::forCity($filters->city);
+        $rows = $this->rows($filters, $now, $photos, [$filters->city => $medians]);
+        $views = $this->views($rows, $context, $now);
+        $items = [];
+
+        foreach ($rows as $row) {
+            if ($row->priceUsd !== null && $row->rooms !== null && $row->publishedAt !== null) {
+                $items[$row->number] = ['row' => $row, 'summary' => $this->presenter->summary($row, $views[$row->city ?? ''])];
+            }
+        }
+
+        return ['items' => $items, 'medians' => $medians];
     }
 
     /**
@@ -238,9 +262,10 @@ final class NativeListingSource
     /**
      * The matching rows of a search, newest first.
      *
+     * @param  array<string, array<int, HarvestedMedian>>  $medians  books already read, by city
      * @return list<NativeRow>
      */
-    private function rows(SearchFilters $filters, CarbonImmutable $now, bool $photos = false): array
+    private function rows(SearchFilters $filters, CarbonImmutable $now, bool $photos = false, array $medians = []): array
     {
         if (! self::public() || $filters->deal !== Deal::RentLong) {
             return [];
@@ -256,7 +281,6 @@ final class NativeListingSource
             $this->capped($filters->city, $cap);
         }
 
-        $medians = [];
         $rows = [];
 
         foreach ($listings as $listing) {

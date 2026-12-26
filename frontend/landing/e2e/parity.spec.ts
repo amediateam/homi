@@ -6,6 +6,7 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test";
 
 import liveFixture from "../../../backend/resources/fixtures/v1/landing/live.json";
 import saleFixture from "../../../backend/resources/fixtures/v1/landing/pins.sale.json";
+import { tashkentDistricts } from "../lib/landing/districts";
 import { formatMoney, formatNumber } from "../lib/landing/format";
 import { phoneMessages } from "../lib/landing/phoneMessages";
 import type { PhonePin, PhonePins } from "../lib/landing/pins";
@@ -548,7 +549,11 @@ async function expectShowcaseSale(page: Page, locale: "ru" | "uz") {
   async function expectCounts(deal: "rent" | "sale") {
     const rows = liveFixture.showcase[deal];
     await expect(districts.locator("small")).toHaveCount(rows.length);
-    for (const [code, label] of Object.entries(dist)) {
+    // The list always has the fixed districts; one more of HOMI's reference stands there only with a count.
+    const listed = Object.entries(dist).filter(([code]) =>
+      tashkentDistricts.some((fixed) => fixed === code) || rows.some(({ district_code }) => district_code === code));
+    await expect(districts.getByRole("link")).toHaveCount(listed.length);
+    for (const [code, label] of listed) {
       const link = districts.getByRole("link").filter({ hasText: label });
       await expect(link).toHaveAttribute("href", `${bot}?startapp=f_${deal}-ctashkent-d${code}-web`);
       const row = rows.find(({ district_code }) => district_code === code);

@@ -31,7 +31,8 @@
     "a8": "The site sets no cookies and sends a visit number to the bot. The bot stores your Telegram ID and settings. If you list an apartment, we store your phone number in plain text with the listing. You and the people you reply to can see it. If you turn on “Show number”, anyone who taps the button can also see it. We delete the number 90 days after the listing permanently leaves the feed. Send /privacy to the bot for details."
   },
   "dist": {
-    "shayxontohur": "Shaykhantahur"
+    "shayxontohur": "Shaykhantahur",
+    "yangi_toshkent": "Yangi Toshkent"
   },
   "qr": {
     "alt": "QR code: HOMI in Telegram",

@@ -44,12 +44,12 @@ export function flatFacts(
   return facts.join(" · ");
 }
 
-/** BR-LND-015: the radar line and the number on the sheet's button. */
+/** BR-LND-015: the radar line and the number on the sheet's button. A zero says nothing: the plain button, no line. */
 export function sheetFooter(counts: { count: number; per_day: number }, locale: Locale, words: Words) {
+  const week = Math.round(counts.per_day * 7);
+  const flow = week === 0 ? null : words("flowWeek", { n: formatNumber(week, locale) });
   return {
-    radar: counts.per_day >= 1
-      ? words("flowDay", { n: formatNumber(Math.round(counts.per_day), locale) })
-      : words("flowWeek", { n: formatNumber(Math.round(counts.per_day * 7), locale) }),
-    show: words("showN", { n: formatNumber(counts.count, locale) }),
+    radar: counts.per_day >= 1 ? words("flowDay", { n: formatNumber(Math.round(counts.per_day), locale) }) : flow,
+    show: counts.count === 0 ? words("show") : words("showN", { n: formatNumber(counts.count, locale) }),
   };
 }

@@ -7,6 +7,7 @@ use Illuminate\Routing\Route;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\ContractSamples;
+use Tests\Support\NativeListings;
 use Tests\Support\OpenApiSchema;
 
 function landingDriverDocument(): array
@@ -19,11 +20,12 @@ function landingDriverDocument(): array
     return $document ??= app(Generator::class)->generate($config)->spec();
 }
 
-it('validates the stub and legacy answers against the same landing schema', function (string $path, string $operation, string $feature): void {
-    config(['legacy.fake' => true, 'brand.bot_username' => 'homi_fixture_bot']);
+it('validates the stub, legacy and native answers against the same landing schema', function (string $path, string $operation, string $feature): void {
+    config(['legacy.fake' => true, 'brand.bot_username' => 'homi_fixture_bot', 'owner.public' => true]);
+    NativeListings::publish();
     $schema = OpenApiSchema::fromDocument(landingDriverDocument());
 
-    foreach (['stub', 'legacy'] as $driver) {
+    foreach (['stub', 'legacy', 'native'] as $driver) {
         ContractSamples::useDriver([$feature], $driver);
         $response = $this->getJson("/api/v1{$path}")->assertOk()->assertJsonPath('meta.source', $driver);
         $body = (string) $response->getContent();
@@ -55,7 +57,7 @@ it('documents both methods with response headers, a bodyless 304 and the 503 err
 });
 
 it('switches on the legacy driver and resets back to the stub in the isolated test database', function (): void {
-    config(['legacy.fake' => true]);
+    config(['legacy.fake' => true, 'brand.bot_username' => 'homi_fixture_bot']);
     $args = ['feature' => 'source.landing.live', '--by' => 'wp-60-test', '--reason' => 'local check'];
 
     $this->getJson('/api/v1/landing/live')->assertOk()->assertJsonPath('meta.source', 'stub');

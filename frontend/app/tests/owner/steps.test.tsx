@@ -1,3 +1,4 @@
+import { getMessages } from "@homi/i18n";
 import { fakeTelegram, type FakeTelegram } from "@homi/testing";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -52,6 +53,7 @@ import { cityOf, feedReference } from "../helpers/reference";
 import { withIntl } from "../settings/harness";
 
 const ID = "01JF0000000000000000000004";
+const siteNote = getMessages("ru").own.siteNote;
 const ok = (data: unknown): ActionResult<unknown> => ({ ok: true, data, meta: { source: "stub" } });
 const failure = (code: string, status = 409, detail?: Record<string, unknown>): ActionResult<unknown> =>
   ({ ok: false, error: status === 409 ? "conflict" : "server", status, code, ...(detail === undefined ? {} : { detail }), method: "POST", path: "p" }) as never;
@@ -119,6 +121,7 @@ describe("ModeStep (WP-81, SCR-055, BR-APP-086, BR-APP-087)", () => {
   it("publish flushes first, then opens the done step through closeThen", async () => {
     state.publish.mockResolvedValue(ok(raw({ status: "active", number: 10000013 })));
     render(inForm(normalizeOwnerListing(raw())!, <ModeStep />));
+    expect(button("publish").previousElementSibling?.textContent).toBe(siteNote);
     await act(async () => fireEvent.click(button("publish")));
 
     expect(state.flush).toHaveBeenCalled();
@@ -188,8 +191,9 @@ describe("ModeStep (WP-81, SCR-055, BR-APP-086, BR-APP-087)", () => {
   });
 
   it("an edit says «Готово», sends no publish and shows the done step", async () => {
-    render(inForm(normalizeOwnerListing(raw({ status: "paused", number: 10000009 }))!, <ModeStep />));
+    const { queryByText } = render(inForm(normalizeOwnerListing(raw({ status: "paused", number: 10000009 }))!, <ModeStep />));
     expect(button("edit-done").textContent).toContain("Готово");
+    expect(queryByText(siteNote)).toBeNull();
     await act(async () => fireEvent.click(button("edit-done")));
     await act(async () => new Promise((resolve) => setTimeout(resolve, 1000)));
 

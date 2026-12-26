@@ -191,7 +191,8 @@ its row is its place in the queue.
 | [WP-97](WP-97-all-regions-data.md) | Every region in the reference data | WP-96 | DONE (merged in #315 on 2026-12-26) |
 | [WP-98](WP-98-all-regions-boundaries.md) | Boundaries of every region | WP-97 | DONE (merged in #316 on 2026-12-26) |
 | [WP-99](WP-99-andijan-in-region.md) | The city of Andijan in a search of its region | WP-97 | DONE (merged in #317 on 2026-12-26) |
-| [WP-100](WP-100-native-listings.md) | The `native` listing driver | WP-86, WP-96, WP-99 | REVIEW (#318) |
+| [WP-100](WP-100-native-listings.md) | The `native` listing driver | WP-86, WP-96, WP-99 | DONE (merged in #318 on 2026-12-26) |
+| [WP-101](WP-101-native-landing.md) | The landing on HOMI's own listings | WP-100, WP-61 | REVIEW (#319) |
 | [WP-48](WP-48-stubs-off.md) | Stubs off: contract tests across drivers, flags to real sources | WP-41 … WP-47, WP-84 … WP-86 | WAITING (part A merged in #167; part B as written is dropped by DEC-154: no `legacy` default on a server; the `native` listing driver is WP-100, the landing's is WP-101; #311 closed, its branch kept) |
 | [WP-87](WP-87-request-relay.md) | Relay of requests on legacy `gate` listings | WP-85, WP-41, WP-50 | WAITING (will not be built as specified: DEC-154, nothing more is taken from the old product) |
 

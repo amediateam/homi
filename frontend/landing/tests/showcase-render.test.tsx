@@ -57,6 +57,15 @@ it("puts the brand, weekly lead, real GET form, card and counts in the server HT
   expect(dom.querySelectorAll("[data-demo-marker]")).toHaveLength(1);
 });
 
+it("lists the district outside the fixed twelve only while listings are counted there", () => {
+  const rows = [{ district_code: "yangi_toshkent" as const, count: 3 }];
+  render(block({ ...snapshot, data: { ...snapshot.data, showcase: { rent: rows, sale: [] } } } as LiveSnapshot));
+  expect(districts()).toHaveLength(13);
+  expect(districts()[12].textContent).toContain("Янги Ташкент");
+  expect(districts()[12].textContent).toContain("3 квартиры");
+  expect(districts()[12].getAttribute("href")).toContain("dyangi_toshkent");
+});
+
 it("keeps all the district targets, a plain lead and an editable search without either snapshot", () => {
   const { container } = render(block(null, null));
   expect(screen.getByText(messages.vit.lead._.replaceAll("\u00a0", " "))).toBeTruthy();
