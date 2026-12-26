@@ -86,6 +86,7 @@ for (const mode of ["cookie", "header"] as const) {
       await launchApp(page, { mode, path: `/owner/${COMPLETE}/mode` });
       const publish = page.locator('[data-action="publish"]').filter({ visible: true });
       await expect(publish).toBeEnabled();
+      await expect(page.getByText("После публикации квартиру увидят и на открытом сайте HOMI:", { exact: false })).toBeVisible();
       // The answer of the publish, and the listing as every later read shows it.
       await setScenario(page, "review");
       await publish.click();

@@ -14,9 +14,12 @@ export const tashkentDistricts = [
   "bektemir",
 ] as const;
 
-export type TashkentDistrict = (typeof tashkentDistricts)[number];
+/** HOMI's own reference has one more. The page lists it only while the API counts listings there. */
+export const knownDistricts = [...tashkentDistricts, "yangi_toshkent"] as const;
 
-const canonicalCodes: ReadonlySet<string> = new Set(tashkentDistricts);
+export type TashkentDistrict = (typeof knownDistricts)[number];
+
+const canonicalCodes: ReadonlySet<string> = new Set(knownDistricts);
 const aliases: ReadonlyMap<string, TashkentDistrict> = new Map([["chilanzar", "chilonzor"]]);
 
 export function canonicalDistrict(code: string): TashkentDistrict | null {

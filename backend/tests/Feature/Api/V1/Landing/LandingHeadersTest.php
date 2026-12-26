@@ -3,9 +3,14 @@
 use App\Models\ListingMark;
 use App\Models\ListingRef;
 use Laravel\Pennant\Feature;
+use Tests\Support\NativeListings;
 
 it('serves cacheable public representations and uses a weak comparison of ETags', function (string $path, string $feature, string $driver): void {
     config(['legacy.fake' => true, 'brand.bot_username' => 'homi_fixture_bot']);
+    if ($driver === 'native') {
+        config(['owner.public' => true]);
+        NativeListings::publish();
+    }
     Feature::globally()->activate($feature, ['everyone' => $driver]);
 
     $response = $this->getJson($path)->assertOk()->assertJsonPath('meta.source', $driver);
@@ -28,6 +33,9 @@ it('serves cacheable public representations and uses a weak comparison of ETags'
     ['/api/v1/landing/pins?deal=rent', 'source.landing.pins', 'stub'],
     ['/api/v1/landing/live', 'source.landing.live', 'legacy'],
     ['/api/v1/landing/pins?deal=sale', 'source.landing.pins', 'legacy'],
+    ['/api/v1/landing/live', 'source.landing.live', 'native'],
+    ['/api/v1/landing/pins?deal=rent', 'source.landing.pins', 'native'],
+    ['/api/v1/landing/pins?deal=sale', 'source.landing.pins', 'native'],
 ]);
 
 it('generates distinct legacy ETags after localization of the same file', function (): void {

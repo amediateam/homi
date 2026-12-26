@@ -215,8 +215,8 @@ it('lists every feature with its capability, default, rule and bound drivers', f
                     fn (string $method): array => ["source.listings.{$method}", 'listings', 'stub', '(none)', 'stub, legacy, native'],
                     ['feed', 'count', 'new', 'flow', 'map', 'card', 'contact', 'translation'],
                 ),
-                ['source.landing.live', 'landing', 'stub', '(none)', 'stub, legacy'],
-                ['source.landing.pins', 'landing', 'stub', '(none)', 'stub, legacy'],
+                ['source.landing.live', 'landing', 'stub', '(none)', 'stub, legacy, native'],
+                ['source.landing.pins', 'landing', 'stub', '(none)', 'stub, legacy, native'],
                 [FakeCapabilityController::FEATURE, 'fake', 'stub', '{"everyone":"legacy"}', 'stub, legacy'],
             ],
         )

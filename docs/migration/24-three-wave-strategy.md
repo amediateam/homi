@@ -313,6 +313,7 @@ of the owner cabinet, and DEC-136 … DEC-152 the same day, asked before the lau
 | DEC-154 | What is still taken from the old product, and where listings come from (2026-12-25) | Nothing more is taken; `telegram.uz` pushes listings, maintained by a colleague. [Record](decisions/2026-12-25-own-data.md) | — | WP-48, WP-87 |
 | DEC-155 | With which cities HOMI launches (2026-12-25) | Every region of Uzbekistan. [Record](decisions/2026-12-25-all-regions.md) | — | WP-96, WP-97, WP-98 |
 | DEC-156 | Whether a search of the whole Andijan region takes in the city of Andijan (2026-12-26) | Yes. [Record](decisions/2026-12-26-andijan-in-region.md) | — | WP-99 |
+| DEC-157 | Whether the public site shows the listings of HOMI's owners (2026-12-26) | Yes, with the photo; the owner is told before he publishes and in both privacy texts. [Record](decisions/2026-12-26-owner-listings-on-the-site.md) | — | WP-101 |
 
 The 2026-12-16 intake pins `index-Bu4n8zm5.js`. WP-91 follows the intake after WP-65 and records
 L1–L8 under “Decided by the lead”. The developer decision register stays at DEC-134. The API contract and landing pin are unchanged ([baseline](wave-1/baseline.md)).

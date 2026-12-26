@@ -51,6 +51,7 @@ it("writes the facts it has", () => {
 it("counts the radar by the day from one a day, else by the week", () => {
   expect(sheetFooter({ count: 4100, per_day: 1 }, "en", words)).toEqual({ radar: "flowDay 1", show: "showN 4,100" });
   expect(sheetFooter({ count: 30, per_day: 0.5 }, "en", words)).toEqual({ radar: "flowWeek 4", show: "showN 30" });
+  expect(sheetFooter({ count: 0, per_day: 0 }, "en", words)).toEqual({ radar: null, show: "show" });
 });
 
 it("leaves no label over another one and keeps the first pins", () => {

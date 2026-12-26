@@ -80,7 +80,9 @@ Every answer of a source method says which driver produced `data`:
 The reference capability has a `native` driver (WP-96): HOMI's own cities, districts and dollar rate, loaded by
 `php artisan reference:load` and `reference:refresh-rate`. `GET /cities` counts the public owner listings
 of each city. The listing capability has one too (WP-100), over the owner listings alone: the flow has no widen options,
-and a number below `10000000` is `404 not_found`. Neither is a default anywhere.
+and a number below `10000000` is `404 not_found`. The landing capability's `native` driver (WP-101) uses owner-listed
+flats for long-term rent in Tashkent. Sale results are empty. Answers are built at most once a minute per method,
+language and deal. Each of the three `native` drivers requires explicit selection.
 
 It always names the driver that actually answered. When a method falls back, `meta.source` names the driver it fell
 back to. In listing lists it names the driver of the shared part; items placed by HOMI's own owners carry
@@ -370,7 +372,8 @@ package lands, and `php artisan sources:list` shows the current driver of each s
 | `POST /radars`, `PUT /radars/{id}`, `PATCH /radars/{id}`, `POST /radars/{id}/relax` | `api.v1.radars.store`, `.update`, `.patch`, `.relax` | `app:write`, behind the radar switch | native |
 | `DELETE /radars/{id}` | `api.v1.radars.destroy` | `app:write` | native |
 | `POST /events` | `api.v1.events.store` | `app:write` | native |
-| `GET /landing/live`, `GET /landing/pins` | `api.v1.landing.live`, `.pins` | public, cacheable | legacy, cached (`source.landing.live`, `.pins`) |
+| `GET /landing/live` | `api.v1.landing.live` | public, cacheable | `stub`, cached `legacy` or cached `native` (`source.landing.live`) |
+| `GET /landing/pins` | `api.v1.landing.pins` | public, cacheable | `stub`, cached `legacy` or cached `native` (`source.landing.pins`) |
 | `GET /owner/listings`, `GET /owner/listings/{id}` | `api.v1.owner.listings.index`, `.show` | `app:read` | native |
 | `POST /owner/listings`, `PATCH /owner/listings/{id}` | `api.v1.owner.listings.store`, `.update` | `app:write`, switch, `throttle:owner-writes` | native |
 | `DELETE /owner/listings/{id}` | `api.v1.owner.listings.destroy` | `app:write`, `throttle:owner-writes` | native |

@@ -2,7 +2,7 @@ import type { Locale } from "@homi/config";
 import { useTranslations } from "next-intl";
 
 import type { LandingDeal } from "../../../lib/landing-data";
-import { tashkentDistricts } from "../../../lib/landing/districts";
+import { knownDistricts, tashkentDistricts } from "../../../lib/landing/districts";
 import { formatNumber } from "../../../lib/landing/format";
 import type { DistrictCounts } from "../../../lib/landing/showcase";
 import { showcaseUrl } from "../../../lib/links/telegram";
@@ -21,7 +21,7 @@ export function ShowcaseDistricts({ locale, bot, deal, counts, markCounts }: {
       <h3 id="showcase-districts-title">{t("districts")}</h3>
       {markCounts && Object.keys(counts).length > 0 && <DemoMarker source="stub" />}
       <ul>
-        {tashkentDistricts.map((district) => {
+        {knownDistricts.filter((code) => code in counts || tashkentDistricts.some((listed) => listed === code)).map((district) => {
           const count = counts[district];
           return (
             <li key={district}>

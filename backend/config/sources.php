@@ -6,6 +6,7 @@ use App\Services\Sources\Contracts\ReferenceSource;
 use App\Services\Sources\Legacy\LegacyLandingSource;
 use App\Services\Sources\Legacy\LegacyListingSource;
 use App\Services\Sources\Legacy\LegacyReferenceSource;
+use App\Services\Sources\Native\NativeLandingSource;
 use App\Services\Sources\Native\NativeListingDriver;
 use App\Services\Sources\Native\NativeReferenceSource;
 use App\Services\Sources\Stub\StubLandingSource;
@@ -45,7 +46,8 @@ return [
         'reference' => ['contract' => ReferenceSource::class, 'drivers' => ['stub' => StubReferenceSource::class, 'legacy' => LegacyReferenceSource::class, 'native' => NativeReferenceSource::class]],
         // WP-100: `native` reads owner listings directly. Only `legacy` merges them into another feed.
         'listings' => ['contract' => ListingSource::class, 'drivers' => ['stub' => StubListingSource::class, 'legacy' => LegacyListingSource::class, 'native' => NativeListingDriver::class]],
-        'landing' => ['contract' => LandingSource::class, 'drivers' => ['stub' => StubLandingSource::class, 'legacy' => LegacyLandingSource::class]],
+        // WP-101: the native landing uses the public owner flats in Tashkent. Both methods still default to stub.
+        'landing' => ['contract' => LandingSource::class, 'drivers' => ['stub' => StubLandingSource::class, 'legacy' => LegacyLandingSource::class, 'native' => NativeLandingSource::class]],
     ],
 
     'features' => [

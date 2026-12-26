@@ -51,6 +51,7 @@ it.each(locales)("renders the %s policy, including the cabinet terms even when t
   const main = screen.getByRole("main");
   expect(within(main).getAllByRole("heading", { level: 2 })).toHaveLength(5);
   expect(within(main).getByRole("heading", { level: 3, name: privacy.requests })).toBeTruthy();
+  expect(container.querySelector("time")?.dateTime).toBe("2026-12-26");
   expect(main.textContent).toContain(privacy.operator.replace("{brand}", site.name));
   expect(main.textContent).toContain(new URL(site.siteUrl).host);
   expect(main.textContent).toContain(privacy.noModel.replace("{brand}", site.name));
@@ -60,6 +61,7 @@ it.each(locales)("renders the %s policy, including the cabinet terms even when t
   expect(privacy.botAnalyticsStatus).toContain("/privacy");
   expect(main.textContent).toContain(privacy.purpose);
   expect(privacy.purpose).toContain({ ru: "не продаём", uz: "sotmaymiz", en: "do not sell" }[locale]);
+  expect(within(main).getByText(privacy.siteListing)).toBeTruthy();
   expect(main.textContent).toContain(privacy.retention);
   expect(main.textContent).toContain(privacy.answers);
   expect(main.textContent).toContain(privacy.delete);

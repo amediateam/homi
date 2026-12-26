@@ -9,7 +9,7 @@ import { Footer } from "./Footer";
 import { Header } from "./Header";
 
 /** The day the texts last changed, the ads section included. */
-const updated = "2026-12-25";
+const updated = "2026-12-26";
 
 export function PrivacyPage({ locale, site, ownerEnabled, metaAds }: {
   locale: Locale;
@@ -52,6 +52,7 @@ export function PrivacyPage({ locale, site, ownerEnabled, metaAds }: {
           <h3>{t("owners")}</h3>
           <p>{t("verify")}</p>
           <p>{t("number", { brand })}</p>
+          <p>{t("siteListing")}</p>
           <p>{t("retention")}</p>
           <p>{t("numberMarks")}</p>
           <h3>{t("requests")}</h3>

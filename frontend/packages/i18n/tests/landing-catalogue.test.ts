@@ -85,6 +85,7 @@ describe("the landing overrides", () => {
     ["owners.privacy", []],
     ["owners.list", []],
     ["owners.bot", []],
+    ["dist.yangi_toshkent", []],
   ]);
 
   it.each(locales)("has only generated keys and known HOMI additions in %s", (locale) => {
@@ -115,11 +116,11 @@ describe("the landing overrides", () => {
   );
 
   it("matches all English Tashkent district labels to the reference fixture", () => {
-    expect(getLandingMessages("en").dist).toEqual(tashkentNames);
+    expect(getLandingMessages("en").dist).toEqual({ ...tashkentNames, yangi_toshkent: "Yangi Toshkent" });
     const changed = Object.entries(landingEn.dist)
       .filter(([code, name]) => tashkentNames[code] !== name)
       .map(([code]) => code);
-    expect(Object.keys(overrideEn.dist)).toEqual(changed);
+    expect(Object.keys(overrideEn.dist)).toEqual([...changed, "yangi_toshkent"]);
   });
 
   it.each([

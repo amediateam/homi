@@ -10,6 +10,7 @@ WP-61 A1 provides the landing libraries, locale catalogue and unit tests.
   If it returns `null`, use the bot link as the card's fallback.
 - `lib/landing-data.ts` reads the live, pins and owner switch endpoints on the server using `API_URL` or
   `NEXT_PUBLIC_API_URL`. `lib/landing/` holds district normalization and display formats.
+- The live numbers can come from `stub` fixtures, the `legacy` service or `native` owner listings for long-term rentals in Tashkent.
 - `components/RichText.tsx` and `components/DemoMarker.tsx` use the landing catalogue. `lib/flags.ts`
   holds the landing's development switches.
 

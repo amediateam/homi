@@ -254,11 +254,23 @@ final class LegacyLandingSource implements LandingSource
      */
     private function withoutWithdrawn(array $items): array
     {
-        if ($items === []) {
+        $withdrawn = self::withdrawnNumbers(array_column($items, 'number'));
+
+        return array_values(array_filter($items, fn (LandingLatest|LandingPin $item): bool => ! isset($withdrawn[$item->number])));
+    }
+
+    /**
+     * Both landing drivers exclude gone and taken-down numbers, including marks on the survivor of a merge.
+     *
+     * @param  list<int>  $numbers
+     * @return array<int, true>
+     */
+    public static function withdrawnNumbers(array $numbers): array
+    {
+        if ($numbers === []) {
             return [];
         }
 
-        $numbers = array_column($items, 'number');
         $gone = ListingRef::query()
             ->select('listing_refs.listing_number')
             ->leftJoin('listing_refs as survivor', 'survivor.listing_number', '=', 'listing_refs.merged_into')
@@ -270,8 +282,10 @@ final class LegacyLandingSource implements LandingSource
                     ->orWhereNotNull('survivor_mark.taken_down_at');
             });
         $takenDown = ListingMark::query()->select('listing_number')->whereIn('listing_number', $numbers)->whereNotNull('taken_down_at');
-        $withdrawn = $gone->union($takenDown->toBase())->pluck('listing_number')->flip();
 
-        return array_values(array_filter($items, fn (LandingLatest|LandingPin $item): bool => ! $withdrawn->has($item->number)));
+        /** @var list<int> $withdrawn */
+        $withdrawn = $gone->union($takenDown->toBase())->pluck('listing_number')->all();
+
+        return array_fill_keys($withdrawn, true);
     }
 }
