@@ -1,5 +1,5 @@
 {
-    "about": "WP-55: the golden set of the query parser (prompt query.v1). Synthetic phrases in ru, uz Latin, uz Cyrillic and en; `locale` is the bot's locale the phrase is parsed in. `expected` is what `QueryParser` must return: `filters` lists the keys checked against the normalised filters (lists compared without order), `deal_defaulted`, `unknown_places` (without order) and `understood`. `model_output` is the answer of a model that understood the phrase, which `QueryParserTest` and `LlmBenchmarkTest` give through the laravel/ai fake; `llm:benchmark` sends the phrase to the configured or named provider instead. The codes are those of the reference data (the stub fixture of resources/fixtures/v1 and the legacy driver share them).",
+    "about": "WP-55: the golden set of the query parser (prompt query.v1). Synthetic phrases in ru, uz Latin, uz Cyrillic and en; `locale` is the bot's locale. `expected` holds the normalised filters to check, `deal_defaulted`, `unknown_places` and `understood`. Lists are compared without order. With native reference data (WP-97), `expected_native` overrides `expected`. Phrases without `expected` run only on native. Tests use `model_output` (or `model_output_native` on native when present); `llm:benchmark` asks the configured or named provider.",
     "prompt_version": "query.v1",
     "phrases": [
         {
@@ -49,6 +49,24 @@
                 },
                 "deal_defaulted": false,
                 "unknown_places": ["Самарканд"],
+                "understood": true
+            },
+            "model_output_native": {
+                "deal": "sale",
+                "types": ["house"],
+                "city": "samarkand_region",
+                "districts": ["samarqand"]
+            },
+            "expected_native": {
+                "filters": {
+                    "deal": "sale",
+                    "types": ["house"],
+                    "city": "samarkand_region",
+                    "districts": ["samarqand"],
+                    "zones": []
+                },
+                "deal_defaulted": false,
+                "unknown_places": [],
                 "understood": true
             }
         },
@@ -189,6 +207,18 @@
                 "deal_defaulted": true,
                 "unknown_places": [],
                 "understood": true
+            },
+            "expected_native": {
+                "filters": {
+                    "deal": "rent_long",
+                    "types": ["apartment"],
+                    "city": "tashkent",
+                    "districts": ["yunusobod"],
+                    "below_median": false
+                },
+                "deal_defaulted": true,
+                "unknown_places": [],
+                "understood": true
             }
         },
         {
@@ -284,6 +314,22 @@
                 },
                 "deal_defaulted": true,
                 "unknown_places": ["Samarqand"],
+                "understood": true
+            },
+            "model_output_native": {
+                "types": ["apartment"],
+                "city": "samarkand_region",
+                "districts": ["samarqand"]
+            },
+            "expected_native": {
+                "filters": {
+                    "deal": "rent_long",
+                    "types": ["apartment"],
+                    "city": "samarkand_region",
+                    "districts": ["samarqand"]
+                },
+                "deal_defaulted": true,
+                "unknown_places": [],
                 "understood": true
             }
         },
@@ -431,6 +477,100 @@
                 "deal_defaulted": false,
                 "unknown_places": [],
                 "understood": false
+            }
+        },
+        {
+            "id": "ru-native-01",
+            "locale": "ru",
+            "text": "сниму квартиру на долгий срок, Бухарская область",
+            "model_output": {
+                "deal": "rent_long",
+                "types": ["apartment"],
+                "city": "bukhara_region"
+            },
+            "expected_native": {
+                "filters": {
+                    "deal": "rent_long",
+                    "types": ["apartment"],
+                    "city": "bukhara_region",
+                    "districts": []
+                },
+                "deal_defaulted": false,
+                "unknown_places": [],
+                "understood": true
+            }
+        },
+        {
+            "id": "ru-native-02",
+            "locale": "ru",
+            "text": "куплю двушку в Кагане",
+            "model_output": {
+                "deal": "sale",
+                "types": ["apartment"],
+                "rooms_min": 2,
+                "rooms_max": 2,
+                "city": "bukhara_region",
+                "districts": ["kogon"]
+            },
+            "expected_native": {
+                "filters": {
+                    "deal": "sale",
+                    "types": ["apartment"],
+                    "rooms_min": 2,
+                    "rooms_max": 2,
+                    "city": "bukhara_region",
+                    "districts": ["kogon"]
+                },
+                "deal_defaulted": false,
+                "unknown_places": [],
+                "understood": true
+            }
+        },
+        {
+            "id": "uz-native-01",
+            "locale": "uz",
+            "text": "Xorazm viloyatidan hovli uy sotib olmoqchiman",
+            "model_output": {
+                "deal": "sale",
+                "types": ["house"],
+                "city": "khorezm_region"
+            },
+            "expected_native": {
+                "filters": {
+                    "deal": "sale",
+                    "types": ["house"],
+                    "city": "khorezm_region",
+                    "districts": []
+                },
+                "deal_defaulted": false,
+                "unknown_places": [],
+                "understood": true
+            }
+        },
+        {
+            "id": "uz-native-02",
+            "locale": "uz",
+            "text": "Xivada uzoq muddatga 2 xonali kvartira kerak",
+            "model_output": {
+                "deal": "rent_long",
+                "types": ["apartment"],
+                "rooms_min": 2,
+                "rooms_max": 2,
+                "city": "khorezm_region",
+                "districts": ["xiva"]
+            },
+            "expected_native": {
+                "filters": {
+                    "deal": "rent_long",
+                    "types": ["apartment"],
+                    "rooms_min": 2,
+                    "rooms_max": 2,
+                    "city": "khorezm_region",
+                    "districts": ["xiva"]
+                },
+                "deal_defaulted": false,
+                "unknown_places": [],
+                "understood": true
             }
         }
     ]

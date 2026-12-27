@@ -45,12 +45,9 @@ Depends on: WP-96. Decision: DEC-155.
 ## Before `native` becomes a server default
 
 The nearest region of the location row (KI-96) and the boundaries came with WP-98, the city of Andijan in a search of its
-region with WP-99. Left:
+region with WP-99.
 
-- The bot offers no amounts at the budget step for a city without price presets of its own, so for all twelve new
-  regions; the Mini App offers the common ones.
-- The golden phrases (`resources/fixtures/llm/phrases.json`) are written for the stub's three cities: `ru-02` and `uz-03`
-  expect Samarkand to be an unknown place, so `llm:benchmark` counts a right answer as a failure on `native`, and no
-  phrase names a new region.
+- Done. The bot's budget step uses the common presets for the deal when the city has none, as the Mini App does.
+- Done. The benchmark uses native expectations for Samarkand and the market median filter, and adds four phrases for native regions and towns.
 - The status of Yangi Toshkent, once more: a district of the city, a city of its own, or a part of the region.
 - Load the boundaries right after the switch: `launch:check` row 12 fails until then (WP-98).

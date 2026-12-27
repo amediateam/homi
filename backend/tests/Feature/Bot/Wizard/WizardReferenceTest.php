@@ -38,13 +38,14 @@ it('gives the districts and the zones of a city in the reference order, none for
         ->and($reference->districts('nowhere'))->toBe([]);
 });
 
-it('gives the presets and the typical price of a city and deal from the city statistics', function (): void {
+it('gives city presets and typical prices, with common presets as the fallback', function (): void {
     $reference = wizardReference();
 
     expect($reference->presets('tashkent', 'rent_long'))->toBe([300, 400, 500, 600, 800, 1000, 1500])
         ->and($reference->presets('tashkent', 'sale'))->toBe([40000, 60000, 80000, 100000, 150000, 200000])
-        ->and($reference->presets('andijan', 'sale'))->toBe([])
-        ->and($reference->presets('nowhere', 'rent_long'))->toBe([])
+        ->and($reference->presets('andijan', 'rent_long'))->toBe([200, 300, 350, 500])
+        ->and($reference->presets('andijan', 'sale'))->toBe([40000, 60000, 80000, 100000, 150000, 200000])
+        ->and($reference->presets('nowhere', 'rent_daily'))->toBe([30, 50, 80, 120])
         ->and($reference->typicalPrice('tashkent', 'rent_long'))->toBe(700)
         ->and($reference->typicalPrice('tashkent', 'rent_daily'))->toBeNull()
         ->and($reference->typicalPrice('andijan', 'sale'))->toBeNull();

@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Config;
 
 /**
  * The radar wizard's one adapter over the reference data (WP-54, "What comes from where"): cities with their districts
- * and zones from `ReferenceSource::reference()` (`source.reference`), presets and typical prices from
+ * and zones from `ReferenceSource::reference()` (`source.reference`), city presets and typical prices from
  * `ReferenceSource::cities()` (`source.cities`), both through the driver the source manager picks for the actor's
  * context; the radar limit from HOMI's configuration (`radar.max`, WP-45). Each answer is read at most once per adapter
  * (the legacy driver caches both for ten minutes itself); a source that is down throws `SourceUnavailable` unchanged.
@@ -77,8 +77,7 @@ final class WizardReference
     }
 
     /**
-     * The price presets of the city and deal in whole USD; none when the statistics have none (Q-BOT-044: per city and
-     * deal, not per number of rooms).
+     * The city's price presets in whole USD, falling back to the common presets for the deal.
      *
      * @return list<int>
      *
@@ -86,7 +85,9 @@ final class WizardReference
      */
     public function presets(string $city, string $deal): array
     {
-        return $this->stats()[$city]->pricePresets[$deal] ?? [];
+        $presets = $this->stats()[$city]->pricePresets[$deal] ?? [];
+
+        return $presets !== [] ? $presets : ($this->reference()->pricePresets[$deal] ?? []);
     }
 
     /** @throws SourceUnavailable */
