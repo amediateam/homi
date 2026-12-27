@@ -58,7 +58,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         // Static, like the tag callback below: Telescope keeps every callback in a static list, and a closure bound to
         // the provider would keep its whole application alive — in the single-process test run, one per test.
         Telescope::filter(static function (IncomingEntry $entry) use ($isLocal): bool {
-            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isAdClick($entry) || self::isTelegramWebhook($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry) || self::isSensitiveTelegramJob($entry) || self::isTelegramIdQuery($entry) || self::isBroadcastCommand($entry) || self::containsSupportData($entry)) {
+            if (self::isLegacyCall($entry) || self::isCallPage($entry) || self::isAdClick($entry) || self::isTelegramWebhook($entry) || self::isIntakePush($entry) || self::isBotApiCall($entry) || self::isPostHogCall($entry) || self::isSensitiveCache($entry) || self::isSensitiveRedisCommand($entry) || self::isCabinetEntry($entry) || self::isSensitiveTelegramJob($entry) || self::isTelegramIdQuery($entry) || self::isBroadcastCommand($entry) || self::containsSupportData($entry)) {
                 return false;
             }
 
@@ -277,6 +277,17 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
         $path = (string) preg_replace('#/{2,}#', '/', rawurldecode(explode('?', $uri, 2)[0]));
 
         return preg_match('#^/+telegram(/|$)#i', $path) === 1;
+    }
+
+    /**
+     * A push of a collector (WP-102): never kept, in any environment. Its items hold the authors' phone numbers deep in
+     * the body, where the hidden parameters do not reach.
+     */
+    private static function isIntakePush(IncomingEntry $entry): bool
+    {
+        $uri = $entry->type === EntryType::REQUEST ? ($entry->content['uri'] ?? null) : null;
+
+        return is_string($uri) && preg_match('#^/+api/+v1/+intake(/|\?|$)#i', rawurldecode($uri)) === 1;
     }
 
     /**

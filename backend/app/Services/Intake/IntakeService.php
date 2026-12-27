@@ -1,0 +1,172 @@
+<?php
+
+namespace App\Services\Intake;
+
+use App\Enums\IntakeEventStatus;
+use App\Enums\IntakeEventType;
+use App\Enums\IntakeItemStatus;
+use App\Enums\SourceListingStatus;
+use App\Exceptions\Intake\IdempotencyConflict;
+use App\Models\IntakeEvent;
+use App\Models\IntakeRequest;
+use App\Models\Source;
+use App\Models\SourceListing;
+use App\Services\Intake\Data\IntakeOutcome;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Takes a push of a collector (WP-102, ADR-0009 §3), in one transaction:
+ *
+ * 1. The key. The row of `intake_requests` is written first, so of two pushes with one key the second waits for the
+ *    first and then answers with its stored result; another body under the key is `IdempotencyConflict`.
+ * 2. Each item on its own: an invalid one is `rejected` with its errors and not stored, the others go on.
+ * 3. The listing's row (`source_id`, `external_id`) is locked, and the version decides: the same one is `duplicate`,
+ *    an older one `stale` (its event is kept and never applied), a newer one `accepted`.
+ * 4. The item is stored as it came, encrypted (`IntakeEvent`), and processed later.
+ *
+ * The rows are locked in the order of their external ids, so two pushes with the same listings do not wait for each
+ * other in a ring. The log names the source, the counts and the failed fields, never a value.
+ *
+ * @phpstan-import-type ItemResult from IntakeOutcome
+ */
+final class IntakeService
+{
+    /**
+     * @param  string  $hash  SHA-256 of the body as sent
+     * @param  list<array<array-key, mixed>>  $items
+     *
+     * @throws IdempotencyConflict
+     */
+    public function accept(Source $source, string $key, string $hash, #[\SensitiveParameter] array $items): IntakeOutcome
+    {
+        $outcome = DB::transaction(function () use ($source, $key, $hash, $items): IntakeOutcome {
+            $now = CarbonImmutable::now();
+            $first = IntakeRequest::query()->insertOrIgnore([
+                'source_id' => $source->id, 'idempotency_key' => $key, 'request_hash' => $hash, 'status_code' => 202,
+                'response' => '[]', 'created_at' => $now, 'updated_at' => $now,
+            ]) === 1;
+            $request = IntakeRequest::query()->whereBelongsTo($source)->where('idempotency_key', $key)->firstOrFail();
+
+            if (! $first) {
+                return $request->request_hash === $hash ? new IntakeOutcome($request->results(), true) : throw new IdempotencyConflict;
+            }
+
+            $results = $this->store($source, $request, $items, $now);
+            $request->update(['response' => $results]);
+
+            return new IntakeOutcome($results, false);
+        }, 3);
+
+        if (! $outcome->replayed) {
+            $this->report($source, $outcome);
+        }
+
+        return $outcome;
+    }
+
+    /**
+     * @param  list<array<array-key, mixed>>  $items
+     * @return list<ItemResult>
+     */
+    private function store(Source $source, IntakeRequest $request, #[\SensitiveParameter] array $items, CarbonImmutable $now): array
+    {
+        $results = [];
+        $valid = [];
+
+        foreach ($items as $position => $item) {
+            $errors = IntakeItemRules::errors($item);
+            $externalId = is_string($item['external_id'] ?? null) ? mb_substr($item['external_id'], 0, 64) : null;
+
+            if ($errors !== []) {
+                $results[$position] = self::result($externalId, null, IntakeItemStatus::Rejected, $errors);
+            } else {
+                $valid[$position] = (string) $externalId;
+            }
+        }
+
+        asort($valid, SORT_STRING);
+        $known = $valid === [] ? [] : SourceListing::query()->whereBelongsTo($source)->whereIn('external_id', array_unique($valid))
+            ->orderBy('external_id')->lockForUpdate()->get()->keyBy('external_id')->all();
+
+        foreach ($valid as $position => $externalId) {
+            $listing = $known[$externalId] ??= $this->create($source, $externalId, $now);
+            $results[$position] = $this->apply($request, $listing, $items[$position], $now);
+        }
+
+        ksort($results);
+
+        return array_values($results);
+    }
+
+    private function create(Source $source, string $externalId, CarbonImmutable $now): SourceListing
+    {
+        $listing = SourceListing::query()->createOrFirst(
+            ['source_id' => $source->id, 'external_id' => $externalId],
+            ['status' => SourceListingStatus::Active, 'first_seen_at' => $now, 'last_event_at' => $now],
+        );
+
+        return $listing->wasRecentlyCreated ? $listing : SourceListing::query()->whereKey($listing->id)->lockForUpdate()->firstOrFail();
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $item
+     * @return ItemResult
+     */
+    private function apply(IntakeRequest $request, SourceListing $listing, #[\SensitiveParameter] array $item, CarbonImmutable $now): array
+    {
+        $version = (int) $item['source_version'];
+
+        if ($listing->source_version === $version) {
+            return self::result($listing->external_id, $listing->id, IntakeItemStatus::Duplicate);
+        }
+
+        $stale = $listing->source_version !== null && $version < $listing->source_version;
+        $type = IntakeEventType::from((string) $item['event']);
+
+        IntakeEvent::query()->create([
+            'source_id' => $listing->source_id,
+            'source_listing_id' => $listing->id,
+            'intake_request_id' => $request->id,
+            'event_type' => $type,
+            'schema_version' => Config::integer('intake.schema_version'),
+            'source_version' => $version,
+            'payload' => $item,
+            'status' => $stale ? IntakeEventStatus::Stale : IntakeEventStatus::Received,
+            'received_at' => $now,
+        ]);
+
+        if (! $stale) {
+            $listing->update([
+                'source_version' => $version,
+                'status' => $type === IntakeEventType::Withdrawn ? SourceListingStatus::Withdrawn : SourceListingStatus::Active,
+                'last_event_at' => $now,
+            ]);
+        }
+
+        return self::result($listing->external_id, $listing->id, $stale ? IntakeItemStatus::Stale : IntakeItemStatus::Accepted);
+    }
+
+    /**
+     * @param  array<string, list<string>>|null  $errors
+     * @return ItemResult
+     */
+    private static function result(?string $externalId, ?string $id, IntakeItemStatus $status, ?array $errors = null): array
+    {
+        return ['external_id' => $externalId, 'id' => $id, 'status' => $status->value, 'errors' => $errors];
+    }
+
+    private function report(Source $source, IntakeOutcome $outcome): void
+    {
+        $counts = array_count_values(array_column($outcome->results, 'status'));
+        $rejected = $counts[IntakeItemStatus::Rejected->value] ?? 0;
+        Log::info('intake.push', ['source' => $source->code, 'items' => count($outcome->results)] + $counts);
+
+        if ($rejected > 0) {
+            $fields = array_unique(array_merge(...array_map(fn (array $result): array => array_keys($result['errors'] ?? []), $outcome->results)));
+            Log::warning('intake.rejected', ['source' => $source->code, 'rejected' => $rejected, 'fields' => array_slice(array_values($fields), 0, 20)]);
+        }
+    }
+}

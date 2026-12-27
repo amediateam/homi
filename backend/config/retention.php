@@ -112,11 +112,11 @@ return [
         'erased_seeker_limits' => ['rule' => ['action' => 'delete', 'column' => 'expires_at', 'days' => 0, 'key' => 'id', 'executor' => $own, 'condition' => 'At its own end date, past which it no longer counts: the number of requests of the erasure\'s day at that Asia/Tashkent midnight, an owner\'s block erasure.seeker_block_days (30) days after the erasure. An owner\'s erasure deletes his rows earlier.']],
         'request_blocks' => ['kept' => 'Kept while the user exists; the erasure removes it, and the ledger keeps the block for a returning account (DEC-125).'],
 
-        // Intake (Phase 3, paused WIP).
+        // Intake (WP-102).
         'sources' => ['kept' => 'The collectors\' registry: a handful of rows, no user data.'],
-        'source_listings' => ['kept' => 'Intake WIP (Phase 3, ADR-0009): the listing pipeline that resumes the intake sets its retention with the listing PII rules of KV-BE-049.'],
-        'intake_events' => ['kept' => 'Intake WIP (Phase 3, ADR-0009 keeps raw payloads): the package that resumes the intake sets its retention.'],
-        'intake_requests' => ['kept' => 'Intake WIP (Phase 3): idempotency rows of collector pushes; the package that resumes the intake sets their retention.'],
+        'source_listings' => ['kept' => 'The ids and versions of a collector\'s listings: no text, no phone, no user data.'],
+        'intake_events' => ['rule' => ['action' => 'delete', 'column' => 'received_at', 'days' => 90, 'key' => 'id', 'executor' => $own, 'condition' => 'The payload as sent, with the authors\' phone numbers, encrypted: kept so that HOMI can process it again without the collector.']],
+        'intake_requests' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 7, 'key' => 'id', 'executor' => $own, 'condition' => 'The stored answers for a repeated Idempotency-Key: ids and statuses only.']],
 
         // Framework and dashboard tables: pruned by their own tool.
         'cache' => ['kept' => 'Pruned by its own tool: the cache store expires its entries (Redis in every environment, ADR-0005; the table is unused there).'],

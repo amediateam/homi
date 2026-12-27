@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * A raw payload accepted from a collector, stored before normalisation (ADR-0009 §3).
+ * A raw payload accepted from a collector, stored before normalisation (ADR-0009 §3). It holds the authors' phone
+ * numbers, so the column is ciphertext and the payload is never part of an array or JSON form of the row (WP-102).
  *
  * @property string $id
  * @property int $source_id
@@ -41,6 +42,9 @@ class IntakeEvent extends Model
         'source_version', 'payload', 'status', 'error', 'received_at', 'processed_at',
     ];
 
+    /** @var list<string> */
+    protected $hidden = ['payload'];
+
     /**
      * @return array<string, string>
      */
@@ -50,7 +54,7 @@ class IntakeEvent extends Model
             'event_type' => IntakeEventType::class,
             'schema_version' => 'integer',
             'source_version' => 'integer',
-            'payload' => 'array',
+            'payload' => 'encrypted:array',
             'status' => IntakeEventStatus::class,
             'received_at' => 'immutable_datetime',
             'processed_at' => 'immutable_datetime',

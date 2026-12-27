@@ -5,6 +5,7 @@ use App\Http\Middleware\AnswerNativeStubs;
 use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\CountListingOpens;
 use App\Http\Middleware\EnsureAccessGranted;
+use App\Http\Middleware\EnsureIntakeSource;
 use App\Http\Middleware\EnsureOwnerCabinetEnabled;
 use App\Http\Middleware\EnsureRadarsEnabled;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -78,7 +79,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToPriorityList(SetRequestLocale::class, EnsureAccessGranted::class);
         $middleware->appendToPriorityList(EnsureAccessGranted::class, CheckForAnyAbility::class);
         $middleware->appendToPriorityList(CheckForAnyAbility::class, CheckAbilities::class);
-        $middleware->appendToPriorityList(CheckAbilities::class, EnsureRadarsEnabled::class);
+        $middleware->appendToPriorityList(CheckAbilities::class, EnsureIntakeSource::class);
+        $middleware->appendToPriorityList(EnsureIntakeSource::class, EnsureRadarsEnabled::class);
         $middleware->appendToPriorityList(EnsureRadarsEnabled::class, EnsureOwnerCabinetEnabled::class);
         $middleware->appendToPriorityList(EnsureOwnerCabinetEnabled::class, CountListingOpens::class);
         $middleware->appendToPriorityList(CountListingOpens::class, AnswerNativeStubs::class);

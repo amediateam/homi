@@ -4,6 +4,8 @@
 |--------------------------------------------------------------------------
 | Intake module (ADR-0009): collectors push listings into HOMI
 |--------------------------------------------------------------------------
+| The contract for a collector is `docs/api/intake.md`; `App\Services\Intake\IntakeItemRules` checks one item against
+| the values of this file.
 */
 
 return [
@@ -13,21 +15,33 @@ return [
 
     'batch_max' => 100,
 
-    // Sanctum ability granted to collector tokens (intake:token command).
+    // The largest body of one push; a longer one answers `413 payload_too_large`.
+    'max_body_bytes' => 5 * 1024 * 1024,
+
+    // Sanctum ability granted to collector tokens (intake:token command), and how long a token lives by default.
     'ability' => 'intake:write',
+    'token_days' => 365,
 
     // Lifecycle events a collector may send for an already known listing.
     'event_types' => ['created', 'updated', 'withdrawn', 'duplicate_changed', 'media_added'],
 
     // Accepted enum values for classification fields (payload v1).
     'deal_types' => ['sale', 'rent', 'buy', 'rent_wanted'],
+    'rent_terms' => ['long', 'daily'],
     'property_types' => ['apartment', 'house', 'land', 'commercial', 'room'],
     'currencies' => ['UZS', 'USD', 'EUR'],
     'price_types' => ['fixed', 'from', 'range', 'negotiable_no_price', 'on_request'],
     'contact_roles' => ['owner', 'agent', 'agency', 'unknown'],
     'media_types' => ['photo', 'video'],
+    'moderation_statuses' => ['pending', 'needs_review', 'auto_approved', 'approved', 'rejected', 'spam'],
+    'lifecycle_statuses' => ['active', 'published', 'sold', 'rented', 'stale', 'withdrawn', 'archived', 'deleted'],
 
-    // Normalisation runs on this queue once the Listings module exists (Phase 3 stores raw events only).
+    // Limits of one item.
+    'max_text' => 12_000,
+    'max_contacts' => 10,
+    'max_media' => 30,
+
+    // Normalisation of the stored events runs on this queue.
     'queue' => 'ingest',
 
 ];
