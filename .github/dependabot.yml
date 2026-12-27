@@ -19,6 +19,13 @@ updates:
     groups:
       next-react:
         patterns: ['next', 'react', 'react-dom', '@types/react*', 'eslint-config-next']
+      # Radix packages pin each other exactly: updated one by one they put copies of the shared ones into the bundle.
+      radix:
+        patterns: ['@radix-ui/*']
+    ignore:
+      # The toolchain does not run on TypeScript 7 (KI-4, ADR-0004). Remove this rule when KI-4 is resolved.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: github-actions
     directory: /

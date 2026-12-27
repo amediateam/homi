@@ -17,10 +17,10 @@ Written for whoever continues the **development track**. The servers' state is i
 
 ## State at handoff
 - #321 to #332 (WP-102 to WP-112, the leftovers of WP-97) merged on 2026-12-27, each after a green CI; #332 carries this file. All code of `docs/launch/plan.md` §4 is on `main`; no server has it.
-- The branches and worktrees of this work are deleted. `gh pr list` shows only #5.
+- The branches and worktrees of this work are deleted. #333 and #338 (dependencies) followed; `gh pr list` shows what is open.
 - The Russian text of WP-107 is approved (DEC-159); the Uzbek and English ones wait for a reading.
 - **A deploy that includes WP-111 puts all twelve methods of a server on `native`.** WP-105 is in it, as the security review asked.
-- #5 (Dependabot, TypeScript 7) is open with a red `ci`; not to be merged.
+- Dependabot, 2026-12-28: #333 merged, #334 to #337 closed. Next: one pull request that moves all eight `@radix-ui/*` packages of `@homi/ui` to their latest versions together (approved; pnpm accepts a version 24 hours after its release, so without a `minimumReleaseAgeExclude`). TypeScript 7 is ignored in `.github/dependabot.yml` (KI-4).
 - The local stack's `homi_db` is a development database on another host. All migrations up to `2026_12_27_160000` are applied and `…170000` follows with #331: `php artisan migrate:status --pending` tells. Its server is PostgreSQL 19: `pg_dump` 18 of the `PATH` refuses it, take the one of `postgresql@19`.
 - Next numbers: AM-140, KI-98, DEC-160, ADR-0024, WP-113.
 - Verify: `gh pr list`; `cd backend && php artisan test --compact --parallel --processes=4`; `scripts/security/scan-secrets.sh tree`.
