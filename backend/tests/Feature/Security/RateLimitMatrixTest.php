@@ -49,7 +49,7 @@ function limitMatrixRows(): array
 
 /**
  * Where each named limiter of `/api/v1` is crossed: `row` for one of `limitMatrixRows()`, else the text that opens its
- * case in this file or in `RateLimitTest`. The limiter `intake` has a case too, although no route uses it yet (ADR-0009).
+ * case in this file or in `RateLimitTest`.
  *
  * @return array<string, string>
  */
@@ -244,30 +244,29 @@ it('limits v1-card-sample to one in 30 seconds and ten a day, per user', functio
     $sample()->assertOk();
 });
 
-it('limits intake to 600 a minute per collector, on a route of the test: no route uses it yet', function (): void {
-    Router::middleware(['api', 'auth:sanctum', 'throttle:intake'])->post('api/v1/_test/intake', fn (): array => ['ok' => true]);
+it('limits intake to 600 a minute per collector', function (): void {
     [$first, $second] = Source::factory()->count(2)->create()
         ->map(fn (Source $source): string => $source->createToken('collector', ['intake:write'])->plainTextToken)->all();
-    $push = function (string $token): TestResponse {
+    $push = function (#[SensitiveParameter] string $token): TestResponse {
         app('auth')->forgetGuards();
 
-        return $this->postJson('/api/v1/_test/intake', [], ['Authorization' => 'Bearer '.$token]);
+        return $this->postJson('/api/v1/intake/listings', [], ['Authorization' => 'Bearer '.$token]);
     };
 
     foreach (range(1, 600) as $attempt) {
-        $response = $push($first)->assertOk();
+        $response = $push($first)->assertUnprocessable();
     }
 
     $response->assertHeader('X-RateLimit-Limit', '600')->assertHeader('X-RateLimit-Remaining', '0');
     assertLimitMatrixRefused($push($first), 60);
-    $push($second)->assertOk();
+    $push($second)->assertUnprocessable();
 });
 
 it('keys intake by the collector\'s class and id, so a user with the same id has a bucket of his own', function (): void {
     $source = Source::factory()->create();
     $user = User::factory()->create(['id' => $source->id + 1000]);
     $limitFor = function (Source|User $actor): Limit {
-        $request = Request::create('/api/v1/intake', 'POST');
+        $request = Request::create('/api/v1/intake/listings', 'POST');
         $request->setUserResolver(fn (): Source|User => $actor);
 
         return RateLimiter::limiter('intake')($request);
@@ -283,7 +282,7 @@ it('has a case for every limiter in use on /api/v1, here or in RateLimitTest', f
     $cases = file_get_contents(__FILE__).file_get_contents(base_path('tests/Feature/Api/V1/RateLimitTest.php'));
 
     expect(array_values(array_diff($names, array_keys($coverage))))->toBe([])
-        ->and(array_values(array_diff(array_keys($coverage), $names, ['intake'])))->toBe([]);
+        ->and(array_values(array_diff(array_keys($coverage), $names)))->toBe([]);
 
     foreach ($coverage as $limiter => $case) {
         expect(RateLimiter::limiter($limiter))->not->toBeNull("The limiter {$limiter} is not defined.")

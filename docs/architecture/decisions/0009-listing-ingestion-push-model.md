@@ -60,3 +60,10 @@ Options considered: HOMI pulls from `telegram.uz`; HOMI reads a shared DB/replic
 - Photo size limits and the `homi-tmp` pre-upload path for collectors that cannot serve URLs.
 - Backfill of the existing approved pool and rate/volume estimates (with the `telegram.uz` owner).
 - Whether user feedback ("already rented") flows back to collectors — default no.
+
+## Implementation note (2026-12-27, WP-102)
+
+All lifecycle events go through `POST /api/v1/intake/listings`. Each event carries the whole current listing except
+`withdrawn`, which only needs the event, external ID and version. There is no `/events` route. Reconciliation uses the
+collector's `external_id` at `GET /api/v1/intake/listings/{externalId}`. The payload is stored encrypted, and the limit
+is counted per source. See the [intake contract](../../api/intake.md).

@@ -11,12 +11,12 @@ use Laravel\Sanctum\PersonalAccessToken;
 
 /*
  * WP-70, "Tests" row 1 (SEC-REQ-004, SEC-REQ-005; ADR-0003, `docs/api/README.md` "Error codes"): the documented
- * status, `code` and envelope for every state of a bearer token, on one route of each group of `routes/api.php` —
- * public, `app:read`, `app:write` and `media:write`.
+ * status, `code` and envelope for public routes and the bearer token groups `app:read`, `app:write` and `media:write`.
+ * `IntakeAccessTest` covers the collector routes.
  *
  * The tokens are rows of `personal_access_tokens`, read by Sanctum from the `Authorization` header, never
  * `Sanctum::actingAs()`: that signs a user in past the expiry and the revocation. The Mini App's tokens come from
- * `TokenIssuer`; no sign-in issues `media:write`, so those are made as `intake:token` would. Each case sends one bearer
+ * `TokenIssuer`; the test issues `media:write` tokens directly. Each case sends one bearer
  * request, so no guard remembers the user of an earlier one, and `authMatrixControl()` proves the token good before it
  * is broken.
  */
@@ -28,7 +28,7 @@ beforeEach(function (): void {
 });
 
 /**
- * One route of each group: its method, address, body and the answer to a good token. The media route is reached without
+ * One route of each tested group: its method, address, body and the answer to a good token. The media route is reached without
  * a body, so a good token meets the validation behind the ability.
  *
  * @return array<string, array{0: string, 1: string, 2: array<string, mixed>, 3: int}>

@@ -1,15 +1,16 @@
 # What HOMI needs from `telegram.uz`
 
-For the maintainer of `telegram.uz`. A request, not yet a contract: HOMI's intake is not built, so paths and field names
-may still change. Background and the data model audit: [`intake-sources.md`](intake-sources.md). Accepted values:
-`backend/config/intake.php`.
+For the maintainer of `telegram.uz`. HOMI's intake is built. Use the [intake API contract](intake.md) to build the
+client. The [source audit](intake-sources.md) explains where the data comes from.
 
 ## Delivery
 
-- Push over HTTPS to `POST /api/v1/intake/*` with a HOMI token (ability `intake:write`); batches of at most 100.
-- An `Idempotency-Key` on every request; retries with backoff until HOMI accepts.
-- Events: `created`, `updated`, `withdrawn` (sold, rented, post deleted), `duplicate_changed`, `media_added`.
-- A backfill of the listings that are already approved.
+- Push over HTTPS to `POST /api/v1/intake/listings` with a HOMI bearer token with `intake:write`. Send at most 100 items.
+- Use an `Idempotency-Key` on every push. Retry `429`, server errors and network errors with backoff and the same key
+  and body. Fix rejected items and send them with a new key.
+- Send `created`, `updated`, `withdrawn`, `duplicate_changed` and `media_added` to the same method. Send the whole
+  current listing for every event except `withdrawn`.
+- Backfill active listings that are already approved. Check stored versions with `GET /api/v1/intake/listings/{externalId}`.
 
 ## One listing
 
@@ -21,9 +22,9 @@ may still change. Background and the data model audit: [`intake-sources.md`](int
 | Classification | deal type, property type (including `room`), rooms, areas, floor, floors |
 | Rent term | `long` or `daily` for every rent listing |
 | Price | amount in minor units, currency, price type, negotiable |
-| Location | district slug, landmark, coordinates when known |
-| Contacts | phone in E.164 (HOMI hashes it with its own key), role, Telegram username |
-| Photos | every photo of an album, in order: URL reachable by HOMI and `sha256` |
+| Location | `location.city` from `GET /api/v1/reference` whenever known, with district code, landmark and coordinates when available |
+| Contacts | phone in E.164, role, Telegram username. HOMI encrypts the raw event |
+| Media | every photo or video in order, with an HTTPS URL reachable by HOMI and `sha256` when available |
 | Status | moderation and lifecycle status |
 
 ## Also

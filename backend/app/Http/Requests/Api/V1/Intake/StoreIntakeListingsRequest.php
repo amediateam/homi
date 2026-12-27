@@ -24,6 +24,7 @@ class StoreIntakeListingsRequest extends FormRequest
             'schema_version' => ['required', 'integer', Rule::in([Config::integer('intake.schema_version')])],
             'items' => ['required', 'array', 'list', 'min:1', 'max:'.Config::integer('intake.batch_max')],
             'items.*' => ['array'],
+            /** @ignoreParam */
             'idempotency_key' => ['required', 'string', 'min:8', 'max:128', 'regex:/^[A-Za-z0-9._:-]+$/'],
         ];
     }
@@ -48,9 +49,9 @@ class StoreIntakeListingsRequest extends FormRequest
         return ['idempotency_key.*' => 'Send the header Idempotency-Key: 8 to 128 letters, digits, dots, colons, dashes or underscores.'];
     }
 
-    /** @return array<string, mixed> the key is a header; the body cannot set it */
+    /** @return array<string, mixed> the body only, whose bytes the key is tied to; the key itself is a header */
     public function validationData(): array
     {
-        return ['idempotency_key' => $this->header('Idempotency-Key')] + $this->all();
+        return ['idempotency_key' => $this->header('Idempotency-Key')] + $this->json()->all();
     }
 }
