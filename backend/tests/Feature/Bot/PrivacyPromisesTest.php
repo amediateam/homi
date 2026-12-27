@@ -305,14 +305,31 @@ it('row 8: edits the sent cards when the listing source withdraws the listing', 
     expect($copy->refresh()->state)->toBe(CardMessageState::EditedWithdrawn);
 });
 
-it('row 9: erases the number, texts and photos of an owner listing 90 days after it left the feed; other listings are not stored', function (): void {
+it('row 9: erases the number, texts and photos of an owner listing 90 days after it left the feed', function (): void {
     $rule = promiseRetention('owner_listings')['rule'];
 
     expect($rule['days'])->toBe(90)
         ->and($rule['column'])->toBe('left_feed_at')
-        ->and($rule['columns'])->toContain('phone', 'location', 'shown_location', 'description', 'photo_set')
-        ->and(BotText::get('privacy.text', ['llm_text' => '', 'privacy_url' => ''], 'ru'))->toContain('у себя не хранит');
+        ->and($rule['columns'])->toContain('phone', 'location', 'shown_location', 'description', 'photo_set');
 });
+
+it('row 9: says how long the listings of channels are kept and what stays of a removed number (WP-107)', function (string $locale, string $silence, string $purge, string $raw, string $denial, string $cards): void {
+    $rule = promiseRetention('channel_listings')['rule'];
+    $text = app(PrivacyText::class)->full($locale);
+
+    expect($rule['days'])->toBe(config('intake.purge_after_days'))
+        ->and($rule['columns'])->toContain('text', 'phone', 'contact_username', 'landmark', 'location', 'post_url')
+        ->and($text)->toContain(sprintf($silence, config('intake.expire_after_days')))
+        ->toContain(sprintf($purge, $rule['days']))
+        ->toContain(sprintf($raw, promiseRetention('intake_events')['rule']['days']))
+        ->toContain(sprintf($cards, config('delivery.recheck_days')))
+        ->and(promiseRetention('channel_phone_denials')['rule']['days'])->toBe(3 * 365)
+        ->and($text)->toContain($denial);
+})->with([
+    'ru' => ['ru', '%d дней нет новостей', 'Ещё через %d дней стираем текст, телефон', 'храним зашифрованными %d дней', 'три года после просьбы или последнего поста', 'за последние %d дней'],
+    'uz' => ['uz', '%d kun yangilik boʻlmasa', 'Yana %d kundan keyin matn, telefon', '%d kun shifrlab saqlaymiz', 'oxirgi postdan keyin uch yil', 'Oxirgi %d kunda yuborilgan'],
+    'en' => ['en', 'after %d days without news', '%d days later we erase the text, phone', 'kept encrypted for %d days', 'three years after the request or the last post', 'sent in the last %d days'],
+]);
 
 it('row 10: deletes at once on «Удалить мои данные»', function (): void {
     Queue::fake();

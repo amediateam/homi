@@ -28,6 +28,7 @@ When personal data or a secret leaks, use [the incident note](../security/incide
 | An owner's listing shows what it must not | [3.8](#38-owner-listings-and-the-cabinet) |
 | A listing is reported as a scam | [3.14](#314-a-listing-is-reported-as-a-scam) |
 | The bot or `HomiContactQuotaExceeded` says that an account passed the limit of phone number requests | [3.10](#310-the-bot-is-silent-or-must-be-silent), "A single user" |
+| An author asks to remove a listing or a phone, a channel asks to leave | [3.15](#315-an-author-or-a-channel-wants-to-leave) |
 | Cards of the `rich` style look wrong or do not arrive | [3.13](#313-the-rich-card-of-the-bot) |
 | The landing shows no numbers, or old ones | [3.9](#39-the-landings-numbers) |
 | The bot is silent | [3.10](#310-the-bot-is-silent-or-must-be-silent) |
@@ -51,7 +52,7 @@ HOMI answers from its own database (`native`, WP-111). The old product is not as
    | events failed | read the cause in the Laravel log, fix it, then `php artisan intake:process --failed` |
    | photos wait | the queue `media`, `INTAKE_MEDIA_HOSTS`, then `php artisan photos:fetch` |
 
-4. A collector sends wrong listings: `php artisan intake:token <source> --revoke` stops its pushes at once. What it sent stays; one channel leaves with `php artisan intake:channel <channel> --opt-out`, which **erases** its listings and has no way back.
+4. A collector sends wrong listings: `php artisan intake:token <source> --revoke` stops its pushes at once. What it sent stays; one channel leaves with `php artisan intake:channel <channel> --opt-out`, which **erases** its listings and has no way back ([3.15](#315-an-author-or-a-channel-wants-to-leave)).
 
 A listing nobody confirms for 60 days leaves the feed by itself, so a long silence empties it slowly.
 
@@ -225,6 +226,58 @@ A `fraud` report of a listing below 10000000 changes nothing by itself: somebody
 4. Check: its card answers `404`, and `reports:list` shows `yes`, or `on hold`, under "Taken down".
 
 A listing you found harmless stays in the list until its reports leave the window: nothing marks a report as read. Only the reports that had put an owner listing on hold leave it, with `owner:release`.
+
+### 3.15 An author or a channel wants to leave
+
+For the person on support (WP-107). The privacy texts promise an answer within 10 days. **Erasing has no way back**, so first make sure that the listing or the channel is theirs. Proposed check, not decided: the person writes from the account named in the post, or the channel publishes a word you choose. While you wait, step 2 hides the listing and can be undone. An owner's own listing (number 10000000 and up) goes by [3.8](#38-owner-listings-and-the-cabinet).
+
+**A listing or a phone**
+
+1. Find the numbers. The person sends a link `https://t.me/<channel>/<post>` or a phone. With a phone alone ask for one link: without it step 3 still erases everything, but step 2 has no number, so phone replies already in chats stay. By the link, in the database of the server:
+
+   ```sql
+   select l.number, l.status, l.phone is not null as has_phone, m.number as shown_as
+   from channel_listings l join source_channels c on c.id = l.source_channel_id
+   left join channel_listings m on m.id = l.merged_into_id
+   where c.username = '<channel in lower case>' and l.post_id = <post>;
+   ```
+
+   `shown_as` is the post this one repeats: the feed shows that number, so take it into step 2 too. All listings of the same phone, by one of these numbers:
+
+   ```sql
+   select number from channel_listings where author_key like 'phone:%'
+   and author_key = (select author_key from channel_listings where number = <number>);
+   ```
+
+2. Hide each number and take its cards out of the chats: `php artisan delivery:withdraw <number> --by=<name> --reason=<text>`. Do it **before** step 3: the removal alone leaves photos and phone replies in the chats, and afterwards the numbers can no longer be found. Undo: the same with `--restore`.
+3. Erase, and refuse the phone from now on: `php artisan intake:remove-phone <number> --by=<name> --reason=<text>`. With a phone instead of a number: `php artisan intake:remove-phone --stdin --by=<name> --reason=<text>`, then type the phone and Enter. Never put a phone into the command line or the reason. It says how many listings it will erase and asks.
+4. `A usable author key secret is required.` means that `AUTHOR_KEY_SECRET` is not set on the server: nothing was erased. `Name one channel listing with a phone …` means that the post has no phone (with `has_phone` true, use `--stdin`). Then step 2 is all there is: the listing stays hidden and is erased 90 days after it leaves the feed. That time starts when the collector reports the post as deleted, or after 60 days without news of it.
+5. Check: `select number, status, purged_at from channel_listings where number in (<numbers>);` shows `withdrawn` and a time for each (the link of the post is erased too, so ask by number); the listing does not open in the Mini App. For a phone, run step 3 with `--stdin` again: it must ask about `0 listing(s)`; answer no. The site follows within an hour, the photo files with `photos:sweep` (daily at 05:30) within two days.
+
+Undo of the refusal, not of the erasing: `php artisan intake:remove-phone --stdin --allow --by=<name> --reason=<text>`, then `delivery:withdraw <number> --restore` for the numbers of step 2, or they stay hidden when they are sent again. The phone may still be used for an own listing in the cabinet; to refuse that too: `owner:deny-phone`.
+
+**A channel**
+
+1. `php artisan intake:channel @<channel>` shows the channel. `Channel missing or ambiguous` means that HOMI never got a post of it, or that two channels had this name: use the Telegram id, after two dashes, `php artisan intake:channel -- <id>`. A channel HOMI does not know cannot be refused in advance: tell the maintainer of the collector.
+2. `php artisan intake:channel @<channel> --opt-out`. **It asks nothing and leaves no audit row:** write the time, your name and the reason into [the watch log](watch-log.md). If it breaks off, run it again.
+3. Check: `php artisan intake:channel @<channel>` shows a time under "Opted out at", and this answers 0:
+
+   ```sql
+   select count(*) from channel_listings l join source_channels c on c.id = l.source_channel_id
+   where c.username = '<channel in lower case>' and l.purged_at is null;
+   ```
+
+4. Cards already in chats change to «Объявление снято» within hours, those of the last 14 days; their photos stay. For single numbers run `delivery:withdraw` as above.
+
+`--opt-in` lets new posts in again; what was erased does not come back by itself. The same flat posted in another channel stays.
+
+**What to answer.** HOMI cannot delete the post in Telegram or the copy of the collector; say so when asked.
+
+| | ru | uz | en |
+|---|---|---|---|
+| a phone was removed | Готово: мы убрали объявления с этим номером и больше не возьмём посты с ним из каналов. С сайта они уйдут в течение часа. Сам пост в Telegram можете удалить только вы или канал. | Tayyor: shu raqamli eʼlonlarni olib tashladik va kanallardan bunday postlarni boshqa olmaymiz. Saytdan ular bir soat ichida yoʻqoladi. Telegramdagi postning oʻzini faqat siz yoki kanal oʻchira oladi. | Done: we removed the listings with this number and will take no more channel posts with it. They leave the website within an hour. Only you or the channel can delete the post in Telegram. |
+| a listing without a phone | Готово: мы скрыли объявление. Его данные сотрём через 90 дней после того, как узнаем, что пост в канале удалён. | Tayyor: eʼlonni yashirdik. Kanaldagi post oʻchirilganini bilganimizdan 90 kun oʻtib uning maʼlumotlarini ham oʻchiramiz. | Done: we hid the listing. We erase its data 90 days after we learn that the post in the channel was deleted. |
+| a channel left | Готово: мы убрали объявления вашего канала и новых не возьмём. | Tayyor: kanalingiz eʼlonlarini olib tashladik, yangilarini olmaymiz. | Done: we removed your channel's listings and will take no new ones. |
 
 ## 4. What needs a deploy
 

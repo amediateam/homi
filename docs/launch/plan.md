@@ -116,7 +116,7 @@ shown until then), translation, phones inside pictures.
 | Maintainer of `telegram.uz` | the client of [the intake](../api/intake.md), a public HTTPS host for photos, events for edits and removals, the rent term, city codes of the whole country, the list of channels, a production deployment; the date of the first test push | stage 3 |
 | Head of HOMITECH | the tokens of both bots | stage 2 |
 | | the numeric Telegram id of the person on duty | stage 2: alerts and moderation |
-| | the approval of the new privacy text (WP-107) | stage 5 |
+| | the reading of the Uzbek privacy text of WP-107 (the Russian one is approved, DEC-159) | stage 5 |
 | | the status of Yangi Toshkent: it is a district of the city of Tashkent now. After the first real listings a change means moving rows | stage 3 |
 | | the logo, two public PostHog keys, the reading of the Uzbek texts, a copy of the servers' settings in the password manager | stage 6 |
 | Development track | stages 1, 4 and 5, WP-107 to WP-111, HOMI's own map file | |

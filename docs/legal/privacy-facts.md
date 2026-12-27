@@ -1,6 +1,6 @@
 # Privacy facts
 
-**Status: the Russian texts are approved.** On 2026-12-24 the head of OOO HOMITECH approved the Russian texts of the bot and of the landing as they stand in commit `92ab443d`, and on 2026-12-25 one more paragraph, on the fingerprint of an owner's number (section 4, DEC-141, DEC-153); no lawyer reviews them. The Uzbek and English texts are drafts until they are read with the other translations: Uzbek before the launch, English after it (DEC-149). An approval of the wording confirms no fact: what this file calls open, not confirmed or not deployed stays so. This is the one source of facts for two texts, which are changed together in ru, uz and en (WP-70, "Legal texts"):
+**Status: the Russian texts are approved.** The newest part, the paragraphs on the listings of Telegram channels (WP-107), was approved on 2026-12-27 (section 4, DEC-159); their Uzbek and English versions were not read. On 2026-12-24 the head of OOO HOMITECH approved the Russian texts of the bot and of the landing as they stand in commit `92ab443d`, and on 2026-12-25 one more paragraph, on the fingerprint of an owner's number (section 4, DEC-141, DEC-153); no lawyer reviews them. The Uzbek and English texts are drafts until they are read with the other translations: Uzbek before the launch, English after it (DEC-149). An approval of the wording confirms no fact: what this file calls open, not confirmed or not deployed stays so. This is the one source of facts for two texts, which are changed together in ru, uz and en (WP-70, "Legal texts"):
 
 - the bot's `/privacy`: `privacy.*` of `backend/lang/{ru,uz,en}/bot.php`, put together by `backend/app/Telegram/Rendering/PrivacyText.php`;
 - the landing's page: `frontend/packages/i18n/messages/privacy/{ru,uz,en}.json`, shown by `frontend/landing/components/landing/PrivacyPage.tsx`.
@@ -83,7 +83,8 @@ The periods are those of `backend/config/retention.php`. All these tables are in
 | The language-model provider | The search text with phones, handles, links and e-mails masked. The team may change the provider (DEC-55); `BRAND_LLM_VENDOR` changes in the same step. | `llm:feature query-parsing on` and a configured provider |
 | The speech-to-text provider | The voice as recorded, **not masked** | `llm:feature voice-queries on` and a configured provider |
 | PostHog, HOMI's own project | The action log under a random id; taps and screens of the Mini App. Session recording is built but **off** (`client.replay` in `backend/config/analytics.php`, no env key); the texts do not mention it, and it goes on only together with a sentence on it. The region is the EU (DEC-148); the bot reads it from `POSTHOG_HOST`, blank in `backend/.env.example`, so the servers have to set it. | Once the keys and `ANALYTICS_FORWARD_TO_POSTHOG` (server) or `NEXT_PUBLIC_POSTHOG_KEY` (apps) are set |
-| The listing service (DEC-42) | HOMI's reads. It supplies the listings, phones and photos of public channels. | While a method runs on `legacy` |
+| The listing service (DEC-42) | HOMI's reads. It supplies the listings, phones and photos of public channels. | While a method runs on `legacy`; no server's default since WP-111 |
+| The collector of the channels (WP-102) | Nothing but the result of each push: ids, versions and field errors. It sends the listings to HOMI (1.10) | While a collector has a token |
 | Meta | 1.7 | `META_ADS_ENABLED` |
 | The operators' Telegram accounts | Messages to support; notices about held owner listings | WP-59, WP-89 |
 
@@ -124,6 +125,27 @@ HOMI keeps a row per language-model call for 180 days: date, task, provider, mod
 | nginx writes an access log with the IP address, the browser string and the request line on every host; `/go/` and `/call/` are the exceptions of the next row. **The texts say these logs are kept 14 days. That depends on the servers.** On the web host the logrotate file (13 files and today's, `maxage 14`) is installed since 2026-12-24; no old file was seen to go yet. The vhosts in `infra/`, not installed, log the path without the query, so without `fbclid`. **Not confirmed for the CDN:** its logs follow that host's own `/etc/logrotate.d/nginx-vhosts.conf`, which is not in the repository. | `infra/production/nginx/*.conf`, `infra/production/logrotate/homi-nginx`, `docs/infrastructure/cdn.md` |
 | `/go/` (an ad click) and `/call/` (a call token) get no line in any nginx log: `access_log off;` and `error_log /dev/null crit;` in both locations, on production and staging. So the ads paragraph's 7 days for the IP address and the browser type of a click hold beside the 14 days of the other logs. **True once the vhosts of `main` (#298) are installed**, which comes before the ads are switched on. | `infra/production/nginx/{homi,api.homi}.conf`, `infra/staging/nginx/{staging.homi,api.staging.homi}.conf` |
 
+### 1.10 Listings of Telegram channels (WP-102 to WP-110)
+
+Read in the code on 2026-12-27. The people in these listings never signed up with HOMI.
+
+| Fact | Source |
+|---|---|
+| Stored of a post: the text and the phone (encrypted), and in clear text the author's Telegram username, the price, the place (city, district, landmark, point), the photos' addresses, the channel and the link to the post. | `channel_listings`, `channel_listing_photos`, `source_channels`; the casts of `ChannelListing` |
+| HOMI keeps its own copies of the photos, public at an address that cannot be guessed, without metadata. | `ChannelPhotoWriter` (WP-104 P1, P3) |
+| Every accepted push is also kept whole, encrypted, for 90 days from its receipt, with every phone in it. That includes posts HOMI does not show. | `intake_events` in `backend/config/retention.php` |
+| The phone is answered only by `POST /listings/{number}/contact` and «Показать номер» in the bot. Without a phone, the card links to the author's username at once, without a tap. | `ChannelListingSource::contact()`, `ChannelListingPresenter` |
+| Numbers in the text and the landmark are masked. A number that the collector did not name and that is written in an unusual form (KI-80), and a number drawn on a photo, stay readable. | WP-105 R5, "Left open" |
+| The site can show a photo, the price, rooms, area, floor, district, landmark and the point **as the post gave it**, not shifted, for flats in Tashkent. No phone, text, channel or link to the post. | WP-110 L5, `ChannelLanding` |
+| A listing leaves the feed when the collector says so (post deleted, let, sold), or after 60 days without an accepted event. HOMI does not look at Telegram itself. | `ChannelListingWriter::withdraw()`, `intake:expire`, `intake.expire_after_days` |
+| 90 days later the text, phone, username, landmark, point, author key, link and photo rows are erased. The price with its history, city, district, rooms, area, floor and the channel stay. | `intake:purge`, `channel_listings` in `retention.php` |
+| The photo files go with the next daily `photos:sweep` that finds them older than a day, so within two days. A file that another listing uses stays. The storage and cache periods of 1.9 follow. | `SweepPhotos` |
+| `intake:remove-phone` erases every listing whose author has the number and every stored event that names it, and refuses later posts that name it as a contact. A keyed hash of the number stays three years after the last such post, else after the request. The price and the other rest of the row above stay. | `RemovePhone`, `ChannelPrivacy`, `channel_phone_denials` |
+| A listing without a phone has no such command: `delivery:withdraw` hides it from the feed, the map, the card and the site (the number of results still counts it). Its text and photos stay stored until the ordinary periods end. | `RemovePhone::namedKey()` |
+| `intake:channel --opt-out` erases the listings and events of a channel and stores only a marker for its new posts. The channel's id, name and title stay. | `ManageChannel` |
+| «Удалить мои данные» does not touch these listings: nothing links them to an account. The marks other users gave the number stay as in 1.9. | `backend/config/erasure.php` |
+| **Open fault, found on 2026-12-27:** a removal does not take the sent cards down as WP-109 K2 says. `EditCardWithdrawn` leaves without an edit, because the removal sets no takedown mark. `delivery:recheck-delivered` then edits cards of the last 14 days as "withdrawn"; photos and phone replies in the chats stay. The support procedure runs `delivery:withdraw` first, which edits them all. | `EditCardWithdrawn::handle()`, `ChannelListingWriter::withdrawAndPurge()`; [rollback 3.15](../launch/rollback.md#315-an-author-or-a-channel-wants-to-leave) |
+
 **The periods need a scheduler.** Every period above is applied by a command of `backend/routes/console.php`. The timers `homi-schedule` and `homi-staging-schedule` that start it are installed on the servers and not enabled (blocker 2 of `docs/launch/checklist.md`); only Telescope has its own timer. Until they run, HOMI keeps none of these periods, the 7 days of `ad_clicks` and the 180 days of the action log included. The 14 days of the web server's logs depend on the servers too, on logrotate (the table above).
 
 ## 2. Where the texts, the code and the specification differ
@@ -139,7 +161,7 @@ HOMI keeps a row per language-model call for 180 days: date, task, provider, mod
 | 7 | Relay to another service | "A request … is passed to its operator" | The same (`relay`) | Not built (WP-87) | Lists it as a fact. **Corrected:** the sentence is gone from both texts until WP-87 is built. |
 | 8 | Ad click | 7 days, then deleted | The same | The row also names the account once the bot is started; neither text says so. The copy in the backups lives up to 21 days more. | Lists only `fbclid`, IP and browser. **Corrected:** the link is made only within 1 day of the click (it was 7), and both texts say so. They also say that the backups hold it up to 21 days more. |
 | 9 | "Delete the ad data at once" | The `/privacy` button | `/privacy` | Works only for a click linked to an account. A click that is not linked (the bot never started, or started later than 1 day after the click) waits the 7 days. | **Corrected:** both texts limit the deletion at once to a record linked to the account and say that the others wait the 7 days. |
-| 10 | Listings of the other service | "Does not store" them | The same | No table keeps their text, phone or photos, but: a card is cached 60 s, a translation 24 hours (`backend/config/legacy.php`), a sent digest's body 30 days, and `listing_refs` keeps the channel, post number and a keyed author hash until 90 days after the listing is gone | — |
+| 10 | Listings of the other service (**replaced by row 24** since WP-103) | "Does not store" them | The same | No table keeps their text, phone or photos, but: a card is cached 60 s, a translation 24 hours (`backend/config/legacy.php`), a sent digest's body 30 days, and `listing_refs` keeps the channel, post number and a keyed author hash until 90 days after the listing is gone | — |
 | 11 | True point of an owner listing | Not mentioned; the location paragraph says coordinates are not stored | "The point you choose for a listing is part of that listing" | Kept, with a shifted public one | Asks for it. **Corrected:** both texts keep "not stored" for the present position only, say that the point of an own listing is kept and that others see a shifted one, and name the point among what is erased after 90 days. |
 | 12 | Who sees the owner's number | "The people you open it to" | Names both modes and who sees it in each | As the landing says | **Corrected in the bot:** both modes and who gets the number in each. The landing was right. |
 | 13 | The language-model log | Date, model, size, cost | Also the keyed fingerprint of the input | As the landing says | **Corrected in the bot:** the fingerprint of the input is named. The landing was right. |
@@ -153,6 +175,7 @@ HOMI keeps a row per language-model call for 180 days: date, task, provider, mod
 | 21 | A copy of one's data | Not mentioned | Not mentioned | No command; by hand (1.5) | **Added to both texts:** on request, through support, by hand; an answer within 10 days. |
 | 22 | The operator and the place of the servers | Not mentioned | Not mentioned | 1.1 | The operator's name and the hosting statement. **Added to both texts.** |
 | 23 | The fingerprint of an owner's number with other users' marks after his erasure | Not mentioned | Not mentioned | Kept (1.9) | **Added to both texts** as a paragraph of its own after the one on the owner cabinet, with a new approval (section 4, DEC-153). The code stored the fingerprint with every report, the approved words name the realtor marks and the blocks: the code was changed, since only an `agent` vote counts per author. In Uzbek the bot's text takes three messages instead of two while two language-model providers and the ads are on together. |
+| 24 | Listings of Telegram channels | "Does not store" the listings, phones and photos; passes a request on to the service | The same (`listings`, `withdraw`) | Stored since WP-103; HOMI removes them itself since WP-105 (1.10) | **Corrected in both texts** (WP-107; the Russian one approved on 2026-12-27, DEC-159; uz and en wait for a reading): what is stored, who sees the phone, the periods, the way out for an author and a channel. The bot sends the policy in two messages, as before, and in three while the ads or the support bot are on. |
 
 The columns "Bot" and "Landing" show the texts as they were on 2026-12-24, before the corrections. `PrivacyPromisesTest.php` keeps one `todo`: the PostHog hosts are in the EU, which needs the values of the servers.
 
@@ -180,14 +203,14 @@ The landing is prerendered and has no switch for the support bot. While the bot 
 
 They were meant for a lawyer. On 2026-12-24 the developer decided that the head of the company approves the text and no lawyer does, so all but question 3 stay open risks: the approval of the texts answers none of them.
 
-1. The legal basis for processing users' data, and for showing phones and photos taken from another service (Q-SEC-021).
+1. The legal basis for processing users' data, and for storing and showing phones and photos of people who posted in Telegram channels and never signed up with HOMI (Q-SEC-021). The servers are outside the country, so this data leaves it.
 2. May personal data leave the country for PostHog, the language-model provider and Meta, and what must the user agree to first?
 3. Is a line under a button enough consent for an owner's number in plain text (`own.phoneKept`, DEC-87)? Closed on 2026-12-24: the line is accepted as it is and needs no further approval (DEC-141, DEC-149).
 4. May an IP address, a browser string and `fbclid` be kept and sent to Meta without an earlier consent?
 5. May the text say "deleted after 7 days" while a backup holds the row up to 21 days more?
 6. May a support block keep a Telegram id in clear text for 12 months after an erasure?
 7. The texts name the server logs with IP addresses and 14 days, but not the browser string the same lines hold. Is that enough?
-8. How does the author of a listing from another service get it removed, when HOMI only forwards the request?
+8. Answered by the code since WP-105: HOMI removes a channel's listing itself (1.10). Open: how support makes sure that the one who asks is the author or runs the channel.
 
 ## 4. Signature
 
@@ -197,8 +220,10 @@ They were meant for a lawyer. On 2026-12-24 the developer decided that the head 
 | Head of OOO HOMITECH | 2026-12-25 | One more paragraph in both Russian texts, asked with its full wording and three options: «Если вы размещали объявление и другие пользователи отметили ваш номер как номер риелтора или заблокировали вас как автора, после удаления ваших данных у нас остаётся отпечаток номера с секретным ключом: рядом с их отметками, пока существуют их аккаунты, а у самой пометки «риелтор» — до трёх лет. С вашим аккаунтом он не связан». It is `privacy.text` (after the owner cabinet) in the bot and `numberMarks` on the landing | «1» (the option «Да, добавить этот текст») |
 | Head of OOO HOMITECH | 2026-12-26 | Landing (`siteListing`): «Объявление, которое показывается в ленте, видно и на открытом сайте: фото, цена, комнаты, площадь, этаж, район, ориентир и сдвинутая точка на карте. Номера телефона и описания там нет. Снятое объявление уходит с сайта в течение часа, но поисковые системы могут хранить копию страницы дольше.»<br>Publish step (`own.siteNote`): «После публикации квартиру увидят и на открытом сайте HOMI: фото, цену, район и ориентир. Номера телефона там нет.»<br>The Russian and Uzbek texts were read; the English ones follow them. | «тексты ок» |
 | Head of OOO HOMITECH | 2026-12-26 | Bot (`privacy.text`), the landing's sentence without the words about the shifted point, which the sentence before it already has; the Uzbek one is shortened the same way: «Объявление, которое показывается в ленте, видно и на открытом сайте: фото, цена, комнаты, площадь, этаж, район и ориентир. Номера телефона и описания там нет. Снятое объявление уходит с сайта в течение часа, но поисковые системы могут хранить копию страницы дольше.» | «текст ок» |
+| Head of OOO HOMITECH | 2026-12-27 | The Russian paragraphs on the listings of Telegram channels, in the bot (two paragraphs of `privacy.text`) and on the landing (`listings`, `listingsKept`, `withdraw`, `withdrawn`), as [WP-107](../migration/wave-1/WP-107-privacy-channels.md) shows them | Approved with two edits, on the site's fields and on what stays for statistics (DEC-159) |
+| Head of OOO HOMITECH | **open** | The Uzbek and English versions of the same paragraphs. Nobody has read them: Uzbek before the launch, English after it (DEC-149) | |
 
-The records are DEC-141 in `docs/migration/decisions/2026-12-24-developer-answers.md` and DEC-153 in `docs/migration/decisions/2026-12-25-developer-answers.md`. No lawyer's signature is planned.
+The records are DEC-141 in `docs/migration/decisions/2026-12-24-developer-answers.md` and DEC-153 in `docs/migration/decisions/2026-12-25-developer-answers.md`, and DEC-159 in `docs/migration/decisions/2026-12-27-privacy-channels.md`. No lawyer's signature is planned.
 
 **A new approval is needed** for a change of what a Russian text says, in the bot or on the landing, and gets a row of its own above. In particular:
 

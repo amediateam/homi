@@ -198,7 +198,7 @@ its row is its place in the queue.
 | [WP-104](WP-104-photos-duplicates-medians.md) | Photo copies, duplicates and HOMI's own medians | WP-103 | DONE (merged in #324 on 2026-12-27) |
 | [WP-105](WP-105-channel-safety.md) | Channel listings: removal, expiry and the fixes of the security review | WP-104 | DONE (merged in #325 on 2026-12-27) |
 | WP-106 | The launch plan on HOMI's own listings ([plan](../../launch/plan.md), DEC-158) | WP-105 | REVIEW (#326) |
-| WP-107 | Privacy texts for the stored listings of channels, and the way out for an author or a channel | WP-105 | TODO (its specification is written with it; scope: [the plan](../../launch/plan.md#4-what-is-still-to-be-written)) |
+| [WP-107](WP-107-privacy-channels.md) | Privacy texts for the stored listings of channels, and the way out for an author or a channel | WP-105 | REVIEW (the Russian text is approved, DEC-159; Uzbek and English wait for a reading) |
 | [WP-108](WP-108-intake-signals.md) | Signals of the intake: metrics, alerts, the day's numbers | WP-105 | REVIEW (#328) |
 | [WP-109](WP-109-sent-cards.md) | Cards already sent follow a channel listing that left | WP-105 | REVIEW (#327) |
 | [WP-110](WP-110-landing-channels.md) | The landing over channel listings | WP-101, WP-105 | REVIEW (#329) |

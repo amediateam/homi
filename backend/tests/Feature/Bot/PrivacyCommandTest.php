@@ -106,17 +106,17 @@ it('sends the policy in uz and en: the whole text of the language, in order, cut
     }
 })->with(['uz', 'en', 'ru'])->with(['text only' => false, 'voice on' => true]);
 
-it('sends a text over 4 096 characters as two messages cut at a paragraph, the button on the second', function (): void {
+it('sends a text over 4 096 characters as several messages cut at a paragraph, the button on the last', function (): void {
     privacyProvider(str_repeat('Vendor ', 40), true);
     $full = app(PrivacyText::class)->full('en');
 
     $sent = privacyAsk($this->api, 'en');
 
     expect(Html::length($full))->toBeGreaterThan(Html::TEXT_LIMIT)
-        ->and($sent)->toHaveCount(2)
+        ->and(count($sent))->toBeGreaterThan(1)
         ->and(implode("\n\n", array_column($sent, 'text')))->toBe($full)
         ->and($sent[0])->not->toHaveKey('reply_markup')
-        ->and($sent[1])->toHaveKey('reply_markup');
+        ->and($sent[array_key_last($sent)])->toHaveKey('reply_markup');
 });
 
 it('cuts only between paragraphs and truncates a single paragraph over the limit', function (): void {
@@ -235,7 +235,7 @@ it('names neither the legacy product nor a fixed vendor in any language, in any 
     'voice' => ['OpenAI', true],
 ]);
 
-it('sends the whole policy in at most two messages, or three with ads in Uzbek and English, with the longest support name Telegram allows', function (string $locale, array $llm, string $host, string $analytics, bool $ads, bool $supportBot): void {
+it('sends the whole policy in at most two messages, or three with ads or the support bot, with the longest support name Telegram allows', function (string $locale, array $llm, string $host, string $analytics, bool $ads, bool $supportBot): void {
     config([
         'brand.support_username' => str_repeat('s', 32),
         'brand.site_url' => 'https://staging.homi.uz',
@@ -267,7 +267,7 @@ it('sends the whole policy in at most two messages, or three with ads in Uzbek a
     $shown = array_keys(array_filter($sentences, fn (array $params, string $key): bool => str_contains($full, BotText::get('privacy.'.$key, $params, $locale)), ARRAY_FILTER_USE_BOTH));
 
     expect($shown)->toBe([...$llm, $analytics, ...($ads ? ['ads'] : []), $supportBot ? 'support_bot' : 'support'])
-        ->and(count($messages))->toBeLessThanOrEqual($ads && ($locale === 'uz' || ($locale === 'en' && $supportBot && in_array('llm', $llm, true))) ? 3 : 2)
+        ->and(count($messages))->toBeLessThanOrEqual($ads || $supportBot ? 3 : 2)
         ->and(implode("\n\n", $messages))->toBe($full)
         ->and($full)->toEndWith('https://staging.homi.uz'.['ru' => '', 'uz' => '/uz', 'en' => '/en'][$locale].'/privacy/');
 
