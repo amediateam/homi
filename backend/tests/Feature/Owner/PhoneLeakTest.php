@@ -64,6 +64,10 @@ it('reads the owner number only on its paths, and calls reveal() nowhere else', 
             'app/Http/Resources/Api/V1/ContactResource.php' => 1,
             'app/Services/Listings/ContactService.php' => 3,
             'app/Services/Sources/Legacy/LegacyContact.php' => 8,
+            // A channel listing's number (WP-103): its author key at publication; the contact, and the label of a
+            // blocked author, which holds the last two digits.
+            'app/Services/Intake/ChannelListingWriter.php' => 2,
+            'app/Services/Listings/Channel/ChannelListingSource.php' => 2,
             'app/Services/Sources/Legacy/LegacyListingSource.php' => 2,
             'app/Services/Sources/Legacy/Translators/ListingDetailsTranslator.php' => 1,
         ],
@@ -71,13 +75,17 @@ it('reads the owner number only on its paths, and calls reveal() nowhere else', 
             'app/Services/Owner/PhoneWindow.php' => 1, // a refused new number puts the old one back, as an OwnerPhone
             // Legacy and stub cards, not the owner column:
             'app/Services/Listings/AuthorKey.php' => 1,
+            // The number a collector pushed (WP-103), and the one query that reads it:
+            'app/Services/Intake/ListingNormaliser.php' => 2,
+            'app/Services/Listings/Channel/ChannelListingSource.php' => 1,
             'app/Services/Sources/Legacy/LegacyContact.php' => 1,
             'app/Services/Sources/Legacy/LegacyFakeServer.php' => 1,
             'app/Services/Sources/Legacy/Translators/ListingDetailsTranslator.php' => 1,
             'app/Services/Sources/Stub/StubListingSource.php' => 2,
         ],
-        // The column read past the cast (the base query, a plucked or selected column): none.
-        'raw column' => [],
+        // The owner's column read past the cast (the base query, a plucked or selected column): none. The one here selects
+        // a channel listing's encrypted number through its model, for `contact()` (WP-103).
+        'raw column' => ['app/Services/Listings/Channel/ChannelListingSource.php' => 1],
     ];
     $found = array_fill_keys(array_keys($patterns), []);
 

@@ -25,9 +25,10 @@ final class PersonalWrites
      * The tables whose failed queries are mapped (WP-85 adds `contact_requests`), and whose queries Telescope never
      * keeps; `geo_boundaries` because its lookups bind the owner's true point, `telegram_updates` (WP-50) because its
      * queries bind the chat id, which in a private chat is the user's Telegram id; `ad_clicks` (WP-63) because its
-     * queries bind the ad's tag, the address, the browser and the token of a click.
+     * queries bind the ad's tag, the address, the browser and the token of a click; `channel_listings` and its photos
+     * (WP-103) because their queries bind the author's key and username, the landmark and the collector's addresses.
      */
-    public const array TABLES = ['owner_listings', 'owner_check_results', 'contact_requests', 'owner_seeker_blocks', 'request_blocks', 'geo_boundaries', 'telegram_updates', 'bot_notices', 'support_threads', 'support_relays', 'support_operators', 'ad_clicks'];
+    public const array TABLES = ['owner_listings', 'owner_check_results', 'contact_requests', 'owner_seeker_blocks', 'request_blocks', 'geo_boundaries', 'telegram_updates', 'bot_notices', 'support_threads', 'support_relays', 'support_operators', 'ad_clicks', 'channel_listings', 'channel_listing_photos'];
 
     /**
      * Runs a write of the cabinet; a failed query inside it is rethrown as `PersonalDataWriteFailed`.

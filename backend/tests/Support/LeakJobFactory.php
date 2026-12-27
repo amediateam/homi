@@ -17,6 +17,7 @@ use App\Jobs\Delivery\EditDigestWithdrawn;
 use App\Jobs\Delivery\RepeatTakedownFanOut;
 use App\Jobs\Delivery\SendBroadcastBatch;
 use App\Jobs\Delivery\SendBroadcastMessage;
+use App\Jobs\Intake\ProcessIntakeEvent;
 use App\Jobs\Listings\ResolveListingRef;
 use App\Jobs\Media\GenerateImageVariantsJob;
 use App\Jobs\Notices\EditBotNotice;
@@ -46,6 +47,7 @@ use App\Models\BroadcastRecipient;
 use App\Models\ContactRequest;
 use App\Models\ErasureRequest;
 use App\Models\Favorite;
+use App\Models\IntakeEvent;
 use App\Models\ListingMark;
 use App\Models\MediaFile;
 use App\Models\OwnerListing;
@@ -53,6 +55,9 @@ use App\Models\OwnerListingPhoto;
 use App\Models\Radar;
 use App\Models\RadarFilterSet;
 use App\Models\RadarOutboxItem;
+use App\Models\ReferenceCity;
+use App\Models\Source;
+use App\Models\SourceListing;
 use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Models\UserSetting;
@@ -124,6 +129,7 @@ final class LeakJobFactory
             RepeatTakedownFanOut::class => self::takedown(...),
             SendBroadcastBatch::class => fn (User $user): SendBroadcastBatch => new SendBroadcastBatch(self::recipient($user)->broadcast_id, 0),
             SendBroadcastMessage::class => fn (User $user): SendBroadcastMessage => new SendBroadcastMessage(self::recipient($user)->id, $user->id),
+            ProcessIntakeEvent::class => self::intakeEvent(...),
             ResolveListingRef::class => self::listingRef(...),
             GenerateImageVariantsJob::class => self::imageVariants(...),
             EditBotNotice::class => fn (User $user): EditBotNotice => new EditBotNotice(self::notice($user, 'sent')->id, $user->id),
@@ -205,6 +211,22 @@ final class LeakJobFactory
         $broadcast = Broadcast::factory()->create(['status' => 'running', 'texts' => ['ru' => LeakValues::PHRASE, 'uz' => LeakValues::PHRASE, 'en' => LeakValues::PHRASE]]);
 
         return BroadcastRecipient::factory()->for($user)->create(['broadcast_id' => $broadcast->id, 'status' => BroadcastRecipientStatus::Pending]);
+    }
+
+    private static function intakeEvent(User $user): ProcessIntakeEvent
+    {
+        ReferenceCity::factory()->create(['code' => 'tashkent']);
+        $source = Source::factory()->create();
+        $listing = SourceListing::factory()->for($source)->create(['source_version' => 1]);
+        $item = IntakeApi::intakeItem([
+            'text' => LeakValues::PHRASE.' '.LeakValues::PHONE,
+            'location' => ['city' => 'tashkent', 'landmark' => LeakValues::PHRASE],
+            'contacts' => [['phone' => LeakValues::PHONE, 'role' => 'owner']],
+        ]);
+
+        return new ProcessIntakeEvent(IntakeEvent::factory()->create([
+            'source_id' => $source->id, 'source_listing_id' => $listing->id, 'source_version' => 1, 'payload' => $item,
+        ])->id);
     }
 
     private static function listingRef(User $user): ResolveListingRef

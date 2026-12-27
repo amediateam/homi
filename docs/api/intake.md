@@ -115,13 +115,13 @@ event. Use the fields below for behavior the contract defines.
 | `deal_type` | string | Listing | `sale`, `rent`, `buy`, `rent_wanted` | `"rent"` |
 | `rent_term` | string | For `rent` | `long` or `daily` | `"daily"` |
 | `property_type` | string | Listing | `apartment`, `house`, `land`, `commercial`, `room` | `"apartment"` |
-| `rooms` | integer | No | Room count, 0 to 100 | `2` |
+| `rooms` | integer | No | Room count, 0 to 100. A studio is `1`; HOMI reads `0` as unknown | `2` |
 | `area_total_m2` | number | No | Total area in m², 1 to 1,000,000 | `52.5` |
 | `area_living_m2` | number | No | Living area in m², 1 to 1,000,000 | `28` |
 | `area_land_sotka` | number | No | Land area in sotka, 0.01 to 1,000,000 | `6` |
 | `floor` | integer | No | Listing floor, −5 to 200 | `2` |
 | `floors_total` | integer | No | Floors in the building, 1 to 200 | `5` |
-| `condition` | string | No | Property condition, up to 64 characters | `"renovated"` |
+| `condition` | string | No | Property condition, up to 64 characters. HOMI shows `euro`, `cosmetic`, `none` and `shell` (bare walls) and ignores other words | `"euro"` |
 | `building_type` | string | No | Building type, up to 64 characters | `"brick"` |
 | `has_furniture` | boolean | No | Whether furniture is included | `true` |
 | `has_appliances` | boolean | No | Whether appliances are included | `true` |
@@ -270,6 +270,19 @@ HOMI stores raw events encrypted, including phone numbers in contact fields or p
 90 days. Phone numbers are shown only through HOMI's contact method when a listing is published. Intake responses and
 reconciliation contain no phones or post text.
 
-WP-102 stores the data for later processing. When channel listings are published, HOMI only shows approved listings
-(`approved` or `auto_approved`) with a known city. Demand posts (`buy` and `rent_wanted`), withdrawals and listings
-without approval or a known city stay out of the public feed.
+An accepted event is processed within seconds. HOMI shows a listing when all of this holds, and hides it again when an
+event says otherwise:
+
+- `moderation_status` is `approved`, `auto_approved` or absent, and `lifecycle_status` is `active`, `published` or absent;
+- the deal is `sale` or `rent` (demand posts, `buy` and `rent_wanted`, are stored and never shown), and the property type
+  suits it: `land` is only for sale, `room` only for rent, and `commercial` is not for daily rent;
+- the city is known: from `location.city`, else from a district only one city has, else from the point, else from the
+  city HOMI set for the channel;
+- the channel's admin has not asked HOMI to leave the channel out.
+
+A price in `EUR`, `on_request` or `negotiable_no_price` is shown as no price. A district HOMI does not know is left out;
+the listing is still shown. Photos appear once HOMI has made its own copy, so the media host has to be agreed with HOMI
+first.
+
+A listing that left the feed keeps its number for 90 days with its text, phone and photos; after that they are erased.
+An event that brings it back sends the whole listing, so nothing is lost.

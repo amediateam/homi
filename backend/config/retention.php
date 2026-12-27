@@ -115,6 +115,9 @@ return [
         // Intake (WP-102).
         'sources' => ['kept' => 'The collectors\' registry: a handful of rows, no user data.'],
         'source_listings' => ['kept' => 'The ids and versions of a collector\'s listings: no text, no phone, no user data.'],
+        'source_channels' => ['kept' => 'Public channels and whether their admins opted out: no user data.'],
+        'channel_listings' => ['rule' => ['action' => 'null_columns', 'columns' => ['text', 'phone', 'contact_username', 'landmark', 'location', 'author_key'], 'column' => 'left_feed_at', 'days' => 90, 'executor' => 'intake:purge', 'condition' => 'Left the feed (intake.purge_after_days); the photo rows go too, their files with the next photos:sweep, and purged_at is set; the number, price, city, district, rooms and area stay.']],
+        'channel_listing_photos' => ['kept' => 'Kept with its listing: deleted with it (foreign key, cascade) and by intake:purge.'],
         'intake_events' => ['rule' => ['action' => 'delete', 'column' => 'received_at', 'days' => 90, 'key' => 'id', 'executor' => $own, 'condition' => 'The payload as sent, with the authors\' phone numbers, encrypted: kept so that HOMI can process it again without the collector.']],
         'intake_requests' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 7, 'key' => 'id', 'executor' => $own, 'condition' => 'The stored answers for a repeated Idempotency-Key: ids and statuses only.']],
 
