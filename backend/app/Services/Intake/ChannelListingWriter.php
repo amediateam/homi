@@ -6,6 +6,7 @@ use App\Enums\ChannelListingStatus;
 use App\Enums\ChannelPhotoStatus;
 use App\Enums\IntakeEventStatus;
 use App\Enums\IntakeEventType;
+use App\Jobs\Matching\MatchChannelListing;
 use App\Models\ChannelListing;
 use App\Models\ExchangeRate;
 use App\Models\IntakeEvent;
@@ -43,6 +44,9 @@ final readonly class ChannelListingWriter
 
             $reason = $this->apply($event, $source);
             $event->update(['status' => IntakeEventStatus::Processed, 'error' => $reason, 'processed_at' => now()]);
+            if ($source->listing_id !== null) {
+                MatchChannelListing::dispatch($source->listing_id);
+            }
         }, 3);
     }
 
