@@ -7,6 +7,7 @@ use App\Enums\IntakeEventType;
 use App\Enums\IntakeItemStatus;
 use App\Enums\SourceListingStatus;
 use App\Exceptions\Intake\IdempotencyConflict;
+use App\Jobs\Intake\ProcessIntakeEvent;
 use App\Models\IntakeEvent;
 use App\Models\IntakeRequest;
 use App\Models\Source;
@@ -126,7 +127,7 @@ final class IntakeService
         $stale = $listing->source_version !== null && $version < $listing->source_version;
         $type = IntakeEventType::from((string) $item['event']);
 
-        IntakeEvent::query()->create([
+        $event = IntakeEvent::query()->create([
             'source_id' => $listing->source_id,
             'source_listing_id' => $listing->id,
             'intake_request_id' => $request->id,
@@ -144,6 +145,7 @@ final class IntakeService
                 'status' => $type === IntakeEventType::Withdrawn ? SourceListingStatus::Withdrawn : SourceListingStatus::Active,
                 'last_event_at' => $now,
             ]);
+            ProcessIntakeEvent::dispatch($event->id)->afterCommit();
         }
 
         return self::result($listing->external_id, $listing->id, $stale ? IntakeItemStatus::Stale : IntakeItemStatus::Accepted);

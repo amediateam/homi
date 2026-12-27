@@ -186,7 +186,7 @@ it('keeps the stored rate and says so when the listings cannot be repriced', fun
     $listing = listingInSums();
     Http::fake(['https://cbu.uz/*' => Http::response(bankRates())]);
 
-    $this->artisan('reference:refresh-rate')->expectsOutputToContain('the owner listings were not repriced')->assertSuccessful();
+    $this->artisan('reference:refresh-rate')->expectsOutputToContain('the listings were not repriced')->assertSuccessful();
 
     expect(rateNow())->toBe([12150.5, '2026-12-26'])->and($listing->fresh()?->price_usd)->toBe(1);
     Exceptions::assertReported(SourceUnavailable::class);

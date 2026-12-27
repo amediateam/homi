@@ -20,8 +20,8 @@ use Throwable;
  * Reads the Central Bank's dollar rate and stores it (WP-96), scheduled each morning. Whatever goes wrong, the stored
  * rate stays: no answer, another status, an answer over `MAX_BYTES`, no usable dollar in it, a day too far ahead, an
  * older day, or a rate further than `reference.rate.max_change` from the stored one. `--force` accepts the last two
- * after a look at the bank's page. A changed rate is followed by `owner:reprice`, so the stored `price_usd` of the
- * owner listings does not lag a day behind the rate `GET /reference` gives.
+ * after a look at the bank's page. A changed rate is followed by `owner:reprice` and `intake:reprice`, so the stored
+ * `price_usd` of the listings does not lag a day behind the rate `GET /reference` gives.
  */
 #[Signature('reference:refresh-rate {--force : Accept an older day or a large change of the rate}')]
 #[Description('Store the Central Bank\'s dollar rate of the day.')]
@@ -109,9 +109,10 @@ final class RefreshExchangeRate extends Command
     {
         try {
             $this->call('owner:reprice');
+            $this->call('intake:reprice');
         } catch (Throwable $failure) {
             report($failure);
-            $this->error('The rate is stored, but the owner listings were not repriced.');
+            $this->error('The rate is stored, but the listings were not repriced.');
         }
     }
 
