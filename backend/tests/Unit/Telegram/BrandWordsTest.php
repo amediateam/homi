@@ -20,6 +20,10 @@ const ALLOWED_BRAND_FINDINGS = [
     'uz/share:untitled: HOMI brand «HOMI»',
     'ru/bot:privacy.text: @handle «@username»',
     'ru/bot:privacy.llm: @handle «@ники»',
+    // WP-107: the author's @username that HOMI stores of a channel listing.
+    'en/bot:privacy.text: @handle «@username»',
+    'ru/bot:privacy.text: @handle «@ник»',
+    'uz/bot:privacy.text: @handle «@username»',
 ];
 
 it('finds no brand word, link or handle in backend/lang', function (): void {
