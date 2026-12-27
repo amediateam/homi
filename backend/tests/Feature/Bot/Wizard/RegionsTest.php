@@ -5,8 +5,7 @@ use Laravel\Pennant\Feature;
 use Tests\Support\Bot\WizardHarness;
 
 /*
- * WP-97: the area step over HOMI's own reference data (the `native` driver), whose list of fifteen cities and regions is
- * longer than the six of the other wizard tests.
+ * WP-97: the area and budget steps over HOMI's own reference data, with fifteen cities and regions.
  */
 
 beforeEach(function (): void {
@@ -45,6 +44,19 @@ it('ticks a town of a region', function (): void {
     $chat->press('Самарканд');
 
     expect(WizardHarness::filters())->toMatchArray(['city' => 'samarkand_region', 'districts' => ['samarqand']]);
+});
+
+it('offers and accepts common budget presets in a region with no presets of its own', function (): void {
+    $chat = WizardHarness::drive(conversation(), 'bot.wizard.deal.rent_long', 'bot.wizard.object.flat', '✅ Не важно');
+    $chat->press('Самаркандская область');
+    WizardHarness::skip($chat);
+
+    expect(WizardHarness::lastKeyboard($chat)[0])->toBe(['до $300', 'до $400', 'до $500']);
+
+    $chat->press('до $400')->expectSilent();
+
+    expect(WizardHarness::filters())->toMatchArray(['city' => 'samarkand_region', 'price_max' => 400])
+        ->and(WizardHarness::state()?->step)->toBe('owner');
 });
 
 it('names Andijan, not Kokand, as the city without districts', function (string $locale, string $name): void {
