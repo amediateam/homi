@@ -26,7 +26,8 @@ final class ChannelPhotoWriter
             ->whereRelation('listing', 'purged_at', null);
     }
 
-    public function write(#[\SensitiveParameter] ChannelListingPhoto $photo, #[\SensitiveParameter] string $bytes): void
+    /** Whether the photo still waited and now has its copy. */
+    public function write(#[\SensitiveParameter] ChannelListingPhoto $photo, #[\SensitiveParameter] string $bytes): bool
     {
         if (hash('sha256', $photo->source_url) !== $photo->source_key && hash('sha256', $bytes) !== $photo->source_key) {
             throw new PhotoFailure('hash_mismatch');
@@ -42,7 +43,7 @@ final class ChannelPhotoWriter
         $small = (string) $image->scaleDown(480, 480)->encode($encoder);
 
         // The sweep must not remove an old, unreferenced copy while a new row adopts it.
-        Cache::lock("photos:files:{$directory}", 120)->block(30, function () use ($photo, $path, $large, $small, $fingerprint): void {
+        return Cache::lock("photos:files:{$directory}", 120)->block(30, function () use ($photo, $path, $large, $small, $fingerprint): bool {
             $disk = Storage::disk(MediaVisibility::Public->disk());
             foreach ([$path => $large, self::smallPath($path) => $small] as $file => $jpeg) {
                 if (! $disk->exists($file) && ! $disk->put($file, $jpeg, ['visibility' => 'public', 'ContentType' => 'image/jpeg'])) {
@@ -50,9 +51,9 @@ final class ChannelPhotoWriter
                 }
             }
 
-            self::pending($photo->id)->where('source_key', $photo->source_key)->update([
+            return self::pending($photo->id)->where('source_key', $photo->source_key)->update([
                 'status' => ChannelPhotoStatus::Ready, 'path' => $path, 'fingerprint' => $fingerprint, 'fetched_at' => now(),
-            ]);
+            ]) > 0;
         });
     }
 

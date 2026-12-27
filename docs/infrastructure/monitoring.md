@@ -7,7 +7,7 @@ Purpose: what watches HOMI, where the alerts go, and how to check or change it. 
 | Layer | Runs on | Stack | Checks | Alerts go to |
 |---|---|---|---|---|
 | External | MinIO host `31.220.104.38` | "mars": Prometheus 2.42, Alertmanager 0.25, plus `prometheus-blackbox-exporter` 0.23 (Debian package, added for HOMI, `127.0.0.1:9115` only) | HTTPS probes of the 12 HOMI hosts (200 expected), TLS expiry; free disk of the MinIO host | route `project="homi"` → receiver `homi` → the elmarket ops chat |
-| Internal | app host `159.253.19.121` | "elmarket-prod": Prometheus 3.14, Alertmanager 0.34, node_exporter 1.12 | systemd state of the HOMI units, age of the last successful backup; from `homi-metrics` (every minute): shared Redis (up, memory, evictions, RDB), queue lengths, Horizon running/paused, failed jobs, Laravel log errors, and the application's own metrics (scheduler, webhook, bot, owner cabinet) | the existing severity routes → the elmarket ops chat (bot @nimaqattabot) |
+| Internal | app host `159.253.19.121` | "elmarket-prod": Prometheus 3.14, Alertmanager 0.34, node_exporter 1.12 | systemd state of the HOMI units, age of the last successful backup; from `homi-metrics` (every minute): shared Redis (up, memory, evictions, RDB), queue lengths, Horizon running/paused, failed jobs, Laravel log errors, and the application's own metrics (scheduler, webhook, bot, owner cabinet, listing intake) | the existing severity routes → the elmarket ops chat (bot @nimaqattabot) |
 
 All alerts go to one chat, the elmarket ops chat, by the developer's decision of 2026-11-13. External probes run from another host, so they also report the whole app host going down. The internal checks cannot do that, because their Prometheus runs on the host they watch.
 
@@ -60,8 +60,12 @@ All alerts go to one chat, the elmarket ops chat, by the developer's decision of
 | `HomiDeliveryPaused` | internal | the bot's sends have been paused (`delivery:pause`) for an hour | warning |
 | `HomiOwnerPublishFailing` / `HomiContactRequestFailing` | internal | > 5 % of the publishes / > 1 % of the contact requests answer 5xx or 503, over 10 min | warning |
 | `HomiContactQuotaExceeded` | internal | an account passed the hard limit of contacts in the last hour (DEC-138); the bot tells the moderators which one | warning |
+| `HomiIntakeSilent` | internal | a collector in use has sent nothing for 3 h, for 15 min (label `source`) | warning |
+| `HomiIntakeRejected` | internal | > 10 % of the items pushed in an hour (at least 20) are refused | warning |
+| `HomiIntakeEventsStuck` | internal | > 100 intake events wait over 5 min, for 15 min; or one has failed, for 30 min (label `gauge`) | warning |
+| `HomiChannelPhotosStuck` | internal | > 500 photos of active channel listings without a copy after 30 min, for 1 h | warning |
 
-The thresholds above are starting values, set when Redis held 4.8 MB and every queue was empty. Those of the application's metrics are the ones WP-70 proposes; the comment above a rule says why it has a floor. Change them in `app-host/homi.yml` and here. Of staging's `homi-metrics` values only the scheduler and Horizon raise an alert.
+The thresholds above are starting values, set when Redis held 4.8 MB and every queue was empty. Those of the application's metrics are the ones WP-70 proposes, and WP-108 for the intake; the comment above a rule says why it has a floor. Change them in `app-host/homi.yml` and here. Of staging's `homi-metrics` values only the scheduler and Horizon raise an alert.
 
 Probed URLs:
 - production: `https://homi.uz/`, `https://app.homi.uz/ru` (`/` answers a redirect to a locale), `https://arm.homi.uz/`, `https://api.homi.uz/up`, `https://hook.homi.uz/up`, `https://cdn.homi.uz/_probe/ok.txt`;
@@ -83,6 +87,8 @@ How `homi-metrics` measures. It is read-only, needs no new package and never rea
   - `homi_app_metrics_up{env}` is 1 for an answer. Without a token file the environment is skipped.
   - Why not a scrape of Prometheus itself: its token would have to be readable by the `prometheus` user, in a configuration shared with other projects.
 - **Constants:** the Redis DB numbers and prefixes are constants in the script and must match each `backend/.env` (`environments.md`).
+
+The listing intake (WP-108). For any of its alerts run `php artisan intake:status` first: pushes and items per source, events with the reasons nothing was published, photos, and the feed by city and deal, for today and the last 24 hours. It prints counts only. The gauges come from the scheduled job `metrics:intake`, so they stand still with the scheduler (`HomiSchedulerStale`). Pushes are kept for 7 days: after that the age of a silent source stays at its last value, and the alert stays on.
 
 Not covered yet:
 - The size of single MinIO buckets (`homi-backups`, the media buckets). ILM keeps backups and tmp small, and `HomiMinioDisk*` watch the disk they share.

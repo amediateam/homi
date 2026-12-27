@@ -16,6 +16,7 @@ use App\Models\SourceChannel;
 use App\Models\SourceListing;
 use App\Services\Intake\Data\IntakeOutcome;
 use App\Services\Owner\PersonalWrites;
+use App\Services\Telegram\Metrics\BotMetrics;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,8 @@ use Illuminate\Support\Facades\Log;
  */
 final class IntakeService
 {
+    public function __construct(private readonly BotMetrics $metrics) {}
+
     /**
      * @param  string  $hash  SHA-256 of the body as sent
      * @param  list<array<array-key, mixed>>  $items
@@ -214,6 +217,10 @@ final class IntakeService
     {
         $counts = array_count_values(array_column($outcome->results, 'status'));
         $rejected = $counts[IntakeItemStatus::Rejected->value] ?? 0;
+        // Zeros too: Prometheus sees no growth in a series that begins with its first refusals.
+        foreach (IntakeItemStatus::cases() as $status) {
+            $this->metrics->increment('intake_items_total', ['status' => $status->value], $counts[$status->value] ?? 0);
+        }
         Log::info('intake.push', ['source' => $source->code, 'items' => count($outcome->results)] + $counts);
 
         if ($rejected > 0) {

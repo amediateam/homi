@@ -583,3 +583,61 @@ groups:
         annotations:
           summary: "HOMI production: an account asked for more phone numbers than the hard limit"
           description: "HOMI does not block it. The bot's message to the moderators and the log line 'A user passed the hard limit of contact disclosures today.' name the internal user id and the count. To stop it: php artisan access:block; docs/launch/rollback.md 3.10."
+
+      # WP-108. The age is -1 for a source that is switched off, and a source that never pushed has none.
+      - alert: HomiIntakeSilent
+        expr: homi_app_intake_last_push_age_seconds{env="production"} > 10800
+        for: 15m
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: the collector {{ $labels.source }} has sent nothing for {{ $value | humanizeDuration }}"
+          description: "No new listings, edits or removals arrive. Check: php artisan intake:status; the maintainer of the collector; POST /api/v1/intake/listings with 401 or 403 in the nginx log of api.homi.uz (the token ended: php artisan intake:token)."
+
+      # WP-108's 10 % over an hour; at least 20 items, so that one bad post of a quiet hour is not 10 %.
+      - alert: HomiIntakeRejected
+        expr: sum(increase(homi_app_intake_items_total{env="production", status="rejected"}[1h])) / sum(increase(homi_app_intake_items_total{env="production"}[1h])) > 0.1 and sum(increase(homi_app_intake_items_total{env="production"}[1h])) >= 20
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: {{ $value | humanizePercentage }} of the collector's items are refused"
+          description: "Refused items are not stored. Check: php artisan intake:status; the log lines intake.rejected name the source and the fields. The collector has to send them again as docs/api/intake.md says."
+
+      - alert: HomiIntakeEventsStuck
+        expr: homi_app_intake_events_waiting{env="production"} > 100
+        for: 15m
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+          gauge: intake_events_waiting
+        annotations:
+          summary: "HOMI production: {{ $value }} intake events wait to be processed"
+          description: "Posts are taken but not published. Check: php artisan intake:status; the queue ingest in /horizon. To queue the waiting ones now: php artisan intake:process."
+
+      - alert: HomiIntakeEventsStuck
+        expr: homi_app_intake_events_failed{env="production"} > 0
+        for: 30m
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+          gauge: intake_events_failed
+        annotations:
+          summary: "HOMI production: {{ $value }} intake events failed"
+          description: "Their posts are not published or not updated. Find the cause in the Laravel log and php artisan queue:failed, fix it, then: php artisan intake:process --failed."
+
+      - alert: HomiChannelPhotosStuck
+        expr: homi_app_channel_photos_waiting{env="production"} > 500
+        for: 1h
+        labels:
+          severity: warning
+          project: homi
+          service: homi
+        annotations:
+          summary: "HOMI production: {{ $value }} photos of channel listings are not copied"
+          description: "Their listings are shown without photos. Check: php artisan intake:status; the queue media in /horizon; the log lines photos.retry and photos.failed; INTAKE_MEDIA_HOSTS (blank: nothing is fetched). To queue them now: php artisan photos:fetch."
