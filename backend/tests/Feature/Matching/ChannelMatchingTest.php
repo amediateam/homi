@@ -54,6 +54,7 @@ it('requires positive evidence and respects the source of a group', function (st
         'source_listing_id' => SourceListing::factory()->create($sameSource ? ['source_id' => $a->sourceListing()->sole()->source_id] : [])->id,
         'duplicate_group' => $group ? 'g' : null,
         'author_key' => $author === 'same' ? $a->author_key : null,
+        'contact_username' => $a->contact_username,
         'floor' => null, 'area_m2' => null,
     ]);
     for ($i = 0; $i < $photos; $i++) {
@@ -70,9 +71,9 @@ it('requires positive evidence and respects the source of a group', function (st
     ['same', 1, false, false, 'phone'],
     ['same', 0, true, true, 'group'],
     ['same', 0, true, false, null],
-    ['none', 1, true, true, 'group'],
+    ['none', 1, true, true, null],
     ['none', 1, true, false, null],
-    ['none', 2, false, false, 'photos'],
+    ['none', 2, false, false, null],
 ]);
 
 it('rechecks every link when an older post arrives or the main post leaves', function (): void {
@@ -206,8 +207,8 @@ it('keeps the flats of one realtor apart unless a second fact agrees', function 
 ]);
 
 it('takes no banner of a channel for a shared photo', function (int $own, bool $merged): void {
-    $a = ChannelListing::factory()->create(['posted_at' => now()->subDay()]);
-    $b = ChannelListing::factory()->create();
+    $a = ChannelListing::factory()->create(['posted_at' => now()->subDay(), 'district_code' => null]);
+    $b = ChannelListing::factory()->create(['author_key' => $a->author_key]);
     foreach ([$a, $b] as $listing) {
         foreach (['banner', 'contacts'] as $key) {
             ChannelListingPhoto::factory()->create(['channel_listing_id' => $listing->id, 'source_key' => hash('sha256', $key)]);
@@ -220,8 +221,8 @@ it('takes no banner of a channel for a shared photo', function (int $own, bool $
 })->with(['among many own ones' => [3, false], 'half of the photos' => [2, true]]);
 
 it('finds the same pictures under other addresses by their fingerprints', function (): void {
-    $a = ChannelListing::factory()->create(['posted_at' => now()->subDay()]);
-    $b = ChannelListing::factory()->create();
+    $a = ChannelListing::factory()->create(['posted_at' => now()->subDay(), 'district_code' => null]);
+    $b = ChannelListing::factory()->create(['author_key' => $a->author_key]);
     foreach (['0f1e2d3c4b5a6978', '8796a5b4c3d2e1f0'] as $fingerprint) {
         foreach ([$a, $b] as $listing) {
             ChannelListingPhoto::factory()->ready()->create(['channel_listing_id' => $listing->id, 'fingerprint' => $fingerprint]);
@@ -232,3 +233,22 @@ it('finds the same pictures under other addresses by their fingerprints', functi
     expect(ChannelListingMerge::query()->value('rule'))->toBe('photos')
         ->and($b->refresh()->merged_into_id)->toBe($a->id);
 });
+
+it('never lets copied photos take the place of a stranger', function (array $mine, array $theirs, bool $merged): void {
+    $old = ChannelListing::factory()->create($theirs + ['posted_at' => now()->subYear(), 'district_code' => null, 'floor' => null, 'area_m2' => null, 'duplicate_group' => 'g']);
+    $listing = ChannelListing::factory()->create($mine + ['duplicate_group' => 'g', 'source_listing_id' => SourceListing::factory()->create(['source_id' => $old->sourceListing()->sole()->source_id])->id]);
+    foreach (['first', 'second', 'third'] as $key) {
+        foreach ([$old, $listing] as $row) {
+            ChannelListingPhoto::factory()->create(['channel_listing_id' => $row->id, 'source_key' => hash('sha256', $key)]);
+        }
+    }
+
+    matchPost($old->id);
+    matchPost($listing->id);
+    expect($listing->refresh()->merged_into_id !== null)->toBe($merged);
+})->with([
+    'two phones' => [[], [], false],
+    'a phone against a username' => [['contact_username' => 'one_person'], ['phone' => null, 'author_key' => null, 'contact_username' => 'one_person'], false],
+    'two usernames' => [['phone' => null, 'author_key' => null, 'contact_username' => 'one_person'], ['phone' => null, 'author_key' => null, 'contact_username' => 'another'], false],
+    'one username without a phone' => [['phone' => null, 'author_key' => null, 'contact_username' => 'one_person'], ['phone' => null, 'author_key' => null, 'contact_username' => 'One_Person'], true],
+]);

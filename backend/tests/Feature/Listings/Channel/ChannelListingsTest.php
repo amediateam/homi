@@ -235,3 +235,14 @@ it('cuts the merged map at 5000 without cutting either count', function (): void
         ->assertJsonPath('data.total', 5002)->assertJsonPath('data.with_point', 5002)->assertJsonCount(5000, 'data.points')
         ->assertJsonPath('data.points.0.number', 10001001)->assertJsonPath('data.points.4999.number', 1000003);
 });
+
+it('answers extreme prices, areas across the globe and a forged price position', function (): void {
+    ChannelListing::factory()->create(['number' => 1000001]);
+    $url = '/api/v1/listings?city=tashkent&deal=rent_long';
+    $forged = 'm1.'.rtrim(strtr(base64_encode('{"s":"cheap","l":null,"n":[1.5,1000001]}'), '+/', '-_'), '=');
+
+    getJson($url.'&price_max=3000000000')->assertOk()->assertJsonCount(1, 'data');
+    getJson($url.'&price_min=3000000000')->assertOk()->assertJsonCount(0, 'data');
+    getJson($url.'&polygon=0,-179;0,1;10,10')->assertOk()->assertJsonCount(0, 'data');
+    getJson($url.'&sort=cheap&cursor='.$forged)->assertOk()->assertJsonCount(0, 'data');
+});

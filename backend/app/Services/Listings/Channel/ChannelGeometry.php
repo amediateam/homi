@@ -28,8 +28,9 @@ final class ChannelGeometry
             return;
         }
 
+        // Nothing lies outside Uzbekistan, and PostGIS fails on an edge half around the globe.
         $ring = [...$polygon, $polygon[0]];
-        $points = implode(',', array_map(fn (GeoPoint $p): string => "{$p->lon} {$p->lat}", $ring));
+        $points = implode(',', array_map(fn (GeoPoint $p): string => min(max($p->lon, 54), 75).' '.min(max($p->lat, 35), 47), $ring));
         $query->whereRaw('ST_Covers(CAST(? AS geography), location)', ["SRID=4326;POLYGON(({$points}))"]);
     }
 

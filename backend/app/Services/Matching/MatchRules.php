@@ -60,15 +60,27 @@ final class MatchRules
 
             return ['rule' => 'phone', 'facts' => $facts];
         }
+        // Copied photos must not let a stranger take the place, and the phone, of somebody else's listing: whoever edits an
+        // old post would become its main one.
+        if (! $author && ! self::sameUsername($a, $b)) {
+            return null;
+        }
         if (filled($a->duplicate_group) && $a->duplicate_group === $b->duplicate_group
-            && $a->sourceListing->source_id === $b->sourceListing->source_id && ($author || $shared > 0)) {
-            return ['rule' => 'group', 'facts' => ['source_group', $author ? 'author' : 'photo']];
+            && $a->sourceListing->source_id === $b->sourceListing->source_id) {
+            return ['rule' => 'group', 'facts' => ['source_group', $author ? 'author' : 'username']];
         }
         if ($rooms && $photos && $shared >= Config::integer('matching.shared_photos')) {
             return ['rule' => 'photos', 'facts' => ['photos', 'rooms']];
         }
 
         return null;
+    }
+
+    /** Two posts without a phone that name one Telegram contact. */
+    private static function sameUsername(#[\SensitiveParameter] ChannelListing $a, #[\SensitiveParameter] ChannelListing $b): bool
+    {
+        return filled($a->contact_username) && strcasecmp($a->contact_username, (string) $b->contact_username) === 0
+            && ! str_starts_with((string) $a->author_key, AuthorKey::PHONE) && ! str_starts_with((string) $b->author_key, AuthorKey::PHONE);
     }
 
     /** Pictures of `$a` that `$b` has too: the same file, or the same picture saved again (`PhotoFingerprint`). */

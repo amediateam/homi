@@ -23,9 +23,12 @@ flat once, and counts the market from HOMI's own feed.
 - **M3. Merged** when nothing of M2 holds and one of these does:
   - `phone`: one author's phone, the same rooms and district, and a shared photo, or the same floor and area, or one of
     these two with the same price. A realtor has many flats alike, so one agreeing fact is not enough;
-  - `group`: one `duplicate_group` of one collector, with the same author or any shared photo: the collector already
-    says that it is one flat, HOMI only asks for a sign of it;
-  - `photos`: two shared photos and the same rooms.
+  - `group`: one `duplicate_group` of one collector and one author;
+  - `photos`: two shared photos, the same rooms and one author.
+
+  One author is one phone, or one Telegram username where neither post has a phone. Photos alone never merge two people's
+  posts (WP-105): anybody can copy them into an old post of their own, become the main listing and get the calls. So one
+  flat offered by two realtors stays two cards until there is a review queue.
   A shared photo is the same file or the same fingerprint, and it counts only when at least half of the smaller set is
   shared: channels put one banner into every post.
 - **M4. The oldest post is the main one**, so a number people saved stays. A repeat always points at the main listing
