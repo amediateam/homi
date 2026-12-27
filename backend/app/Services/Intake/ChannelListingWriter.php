@@ -181,6 +181,7 @@ final readonly class ChannelListingWriter
     {
         $listing->status = ChannelListingStatus::Withdrawn;
         $listing->left_feed_at ??= now();
+        $listing->removed_at = now();
         $this->purge($listing);
         ChannelCards::withdraw($listing->number, 'takedown');
     }
@@ -238,6 +239,7 @@ final readonly class ChannelListingWriter
             'status' => ChannelListingStatus::Active,
             'left_feed_at' => null,
             'purged_at' => null,
+            'removed_at' => null,
             'author_key' => $author?->key,
             'price_history' => $history,
         ])->save();

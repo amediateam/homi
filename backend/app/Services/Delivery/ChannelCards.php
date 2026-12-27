@@ -3,6 +3,7 @@
 namespace App\Services\Delivery;
 
 use App\Events\Listings\ListingWithdrawn;
+use App\Jobs\Delivery\RepeatTakedownFanOut;
 use App\Models\BotListingMessage;
 
 /** A channel listing that left the feed takes its cards in the chats with it (WP-109). */
@@ -18,6 +19,10 @@ final class ChannelCards
     {
         if (BotListingMessage::query()->where('listing_number', $number)->exists()) {
             ListingWithdrawn::dispatch($number, $cause);
+            if ($cause === 'takedown') {
+                // As `delivery:withdraw` does: a message that was on its way, and one more try for a failed edit.
+                RepeatTakedownFanOut::dispatch($number)->delay(now()->addMinutes(5))->afterCommit();
+            }
         }
     }
 }

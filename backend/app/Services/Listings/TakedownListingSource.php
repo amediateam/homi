@@ -3,6 +3,7 @@
 namespace App\Services\Listings;
 
 use App\Exceptions\Sources\SourceNotFound;
+use App\Models\ChannelListing;
 use App\Models\ListingMark;
 use App\Models\ListingRef;
 use App\Services\Search\ListingQuery;
@@ -42,7 +43,11 @@ final readonly class TakedownListingSource implements ListingSource
         }
     }
 
-    /** Whether the number, or the survivor it is merged into, carries a takedown mark; never while native stubs answer. */
+    /**
+     * Whether the number, or the survivor it is merged into, carries a takedown mark, or its author or channel had it
+     * removed (WP-112: `removed_at`, which ends by itself when the listing is published again). Never while native
+     * stubs answer.
+     */
     public static function isTakenDown(int $number): bool
     {
         if (self::stubbed()) {
@@ -51,7 +56,7 @@ final readonly class TakedownListingSource implements ListingSource
 
         return ListingMark::query()->whereNotNull('taken_down_at')->where(function (Builder $query) use ($number): void {
             $query->whereKey($number)->orWhereIn('listing_number', ListingRef::query()->whereKey($number)->select('merged_into'));
-        })->exists();
+        })->exists() || ChannelListing::query()->where('number', $number)->whereNotNull('removed_at')->exists();
     }
 
     public function feed(ListingQuery $query, SourceContext $context): ListingPage

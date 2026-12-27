@@ -62,6 +62,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable $posted_at
  * @property CarbonImmutable|null $left_feed_at
  * @property CarbonImmutable|null $purged_at
+ * @property CarbonImmutable|null $removed_at when the author or the channel had it removed (WP-112)
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at
  * @property-read SourceChannel $channel
@@ -139,6 +140,7 @@ class ChannelListing extends Model
             'posted_at' => 'immutable_datetime',
             'left_feed_at' => 'immutable_datetime',
             'purged_at' => 'immutable_datetime',
+            'removed_at' => 'immutable_datetime',
         ];
     }
 }
