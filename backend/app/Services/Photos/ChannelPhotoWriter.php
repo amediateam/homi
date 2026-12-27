@@ -34,26 +34,31 @@ final class ChannelPhotoWriter
         $image = $this->decode($bytes)->scaleDown(1600, 1600);
         $encoder = new JpegEncoder(quality: 85, strip: true);
         $large = (string) $image->encode($encoder);
-        $hash = hash('sha256', $large);
-        $directory = 'channel/'.substr($hash, 0, 2);
-        $path = "{$directory}/{$hash}.jpg";
-        // Persist this with the ready update once channel_listing_photos has a dHash column.
-        $this->fingerprint->hash($image);
+        $name = self::digits(hash('sha256', $large, true));
+        $directory = 'channel/'.substr($name, 0, 3);
+        $path = "{$directory}/{$name}.jpg";
+        $fingerprint = $this->fingerprint->hash($image);
         $small = (string) $image->scaleDown(480, 480)->encode($encoder);
 
         // The sweep must not remove an old, unreferenced copy while a new row adopts it.
-        Cache::lock("photos:files:{$directory}", 120)->block(30, function () use ($photo, $path, $large, $small): void {
+        Cache::lock("photos:files:{$directory}", 120)->block(30, function () use ($photo, $path, $large, $small, $fingerprint): void {
             $disk = Storage::disk('public');
             foreach ([$path => $large, self::smallPath($path) => $small] as $file => $jpeg) {
                 if (! $disk->exists($file) && ! $disk->put($file, $jpeg, ['visibility' => 'public', 'ContentType' => 'image/jpeg'])) {
-                    throw new PhotoFailure('storage');
+                    throw new PhotoFailure('storage', true);
                 }
             }
 
             self::pending($photo->id)->where('source_key', $photo->source_key)->update([
-                'status' => ChannelPhotoStatus::Ready, 'path' => $path, 'fetched_at' => now(),
+                'status' => ChannelPhotoStatus::Ready, 'path' => $path, 'fingerprint' => $fingerprint, 'fetched_at' => now(),
             ]);
         });
+    }
+
+    /** Three decimal digits per byte: the Mini App derives the small copy only of `…/<digits>/<digits>.jpg?…`. */
+    private static function digits(string $hash): string
+    {
+        return implode('', array_map(static fn (string $byte): string => sprintf('%03d', ord($byte)), str_split($hash)));
     }
 
     public static function smallPath(string $path): string

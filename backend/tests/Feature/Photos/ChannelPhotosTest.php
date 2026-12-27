@@ -114,13 +114,15 @@ it('pins the request and shares two re-encoded JPEGs with either kind of source 
     $path = (string) $first->refresh()->path;
     $large = (string) $disk->get($path);
     $small = (string) $disk->get(substr($path, 0, -4).'.s.jpg');
-    $hash = hash('sha256', $large);
 
     expect($first->status)->toBe(ChannelPhotoStatus::Ready)
         ->and($first->fetched_at)->not->toBeNull()
         ->and($second->refresh()->path)->toBe($path)
         ->and($disk->allFiles())->toHaveCount(2)
-        ->and($path)->toBe('channel/'.substr($hash, 0, 2)."/{$hash}.jpg")
+        // The form of a media address, from which the Mini App derives the small copy (`images.ts`).
+        ->and($path)->toMatch('~^channel/\d{3}/\d{96}\.jpg$~')
+        ->and($first->fingerprint)->toMatch('/^[0-9a-f]{16}$/')
+        ->and($second->fingerprint)->toBe($first->fingerprint)
         ->and(getimagesizefromstring($large))->toMatchArray([1600, 800, IMAGETYPE_JPEG])
         ->and(getimagesizefromstring($small))->toMatchArray([480, 240, IMAGETYPE_JPEG])
         ->and($http->requests)->toBe(2)
@@ -273,4 +275,30 @@ it('sweeps old unreferenced copies only', function (): void {
     expect(Artisan::call('photos:sweep'))->toBe(0);
     $disk->assertExists(['channel/ab/keep.jpg', 'channel/ab/keep.s.jpg', 'channel/ab/new.jpg', 'owner/old.jpg']);
     $disk->assertMissing(['channel/cd/old.jpg', 'channel/cd/old.s.jpg']);
+});
+
+it('tries again while the storage is out', function (): void {
+    app(FakePhotoDownloader::class)->chunks = [channelPng()];
+    $photo = pendingChannelPhoto();
+    Storage::shouldReceive('disk')->with('public')->andThrow(new RuntimeException('storage at an address'));
+
+    expect(runChannelPhoto($photo)->isReleased())->toBeTrue()
+        ->and($photo->refresh()->status)->toBe(ChannelPhotoStatus::Pending);
+});
+
+it('leaves no file of a purged listing after the next sweep', function (): void {
+    app(FakePhotoDownloader::class)->chunks = [channelPng()];
+    $photo = pendingChannelPhoto();
+    runChannelPhoto($photo);
+    $disk = Storage::disk('public');
+    expect($disk->allFiles('channel'))->toHaveCount(2);
+    foreach ($disk->allFiles('channel') as $file) {
+        touch($disk->path($file), now()->subDays(2)->getTimestamp());
+    }
+    $photo->listing()->update(['status' => 'withdrawn', 'left_feed_at' => now()->subDays(91)]);
+
+    Artisan::call('intake:purge');
+    Artisan::call('photos:sweep');
+
+    expect($disk->allFiles('channel'))->toBe([]);
 });

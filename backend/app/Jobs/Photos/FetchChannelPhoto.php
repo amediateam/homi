@@ -61,7 +61,10 @@ class FetchChannelPhoto implements ShouldBeUnique, ShouldQueue
             if ($bytes !== null) {
                 $writer->write($photo, $bytes);
             }
-        } catch (PhotoFailure $failure) {
+        } catch (Throwable $e) {
+            // Anything unforeseen, such as an outage of the storage, is tried again; its message is never kept.
+            $failure = $e instanceof PhotoFailure ? $e : new PhotoFailure('processing', true);
+
             if ($failure->retryable && $this->attempts() < $this->tries) {
                 Log::warning('photos.retry', ['photo' => $this->photoId, 'reason' => $failure->reason]);
                 $this->release($this->backoff[$this->attempts() - 1]);
@@ -70,8 +73,6 @@ class FetchChannelPhoto implements ShouldBeUnique, ShouldQueue
             }
 
             $this->markFailed($failure->reason, $photo->source_key);
-        } catch (Throwable) {
-            $this->markFailed('processing', $photo->source_key);
         }
     }
 

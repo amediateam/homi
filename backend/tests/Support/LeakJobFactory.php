@@ -25,6 +25,7 @@ use App\Jobs\Notices\EraseBotNotice;
 use App\Jobs\Notices\SendBotNotice;
 use App\Jobs\Notices\SendContactQuotaAlert;
 use App\Jobs\Owner\WritePublicPhotos;
+use App\Jobs\Photos\FetchChannelPhoto;
 use App\Jobs\Privacy\EraseUserFromBot;
 use App\Jobs\Privacy\PurgeLateActionRows;
 use App\Jobs\Privacy\RequestPostHogPersonDeletion;
@@ -44,6 +45,7 @@ use App\Models\BotListingMessage;
 use App\Models\BotNotice;
 use App\Models\Broadcast;
 use App\Models\BroadcastRecipient;
+use App\Models\ChannelListingPhoto;
 use App\Models\ContactRequest;
 use App\Models\ErasureRequest;
 use App\Models\Favorite;
@@ -140,6 +142,7 @@ final class LeakJobFactory
             EraseUserFromBot::class => self::erasure(...),
             PurgeLateActionRows::class => self::lateRows(...),
             RequestPostHogPersonDeletion::class => self::personDeletion(...),
+            FetchChannelPhoto::class => self::channelPhoto(...),
             DeliverRadarItems::class => self::delivery(...),
             PollFilterSet::class => self::poll(...),
             FinalizeDecline::class => self::decline(...),
@@ -227,6 +230,14 @@ final class LeakJobFactory
         return new ProcessIntakeEvent(IntakeEvent::factory()->create([
             'source_id' => $source->id, 'source_listing_id' => $listing->id, 'source_version' => 1, 'payload' => $item,
         ])->id);
+    }
+
+    /** The address does not resolve here, so the job ends as a failed photo; the leak test refuses its queries. */
+    private static function channelPhoto(User $user): FetchChannelPhoto
+    {
+        config(['photos.hosts' => ['media.example.test']]);
+
+        return new FetchChannelPhoto(ChannelListingPhoto::factory()->create(['source_url' => 'https://media.example.test/'.rawurlencode(LeakValues::PHRASE).'.jpg'])->id);
     }
 
     private static function listingRef(User $user): ResolveListingRef
