@@ -54,7 +54,7 @@ What the code does today and what is missing: [`project-context.md`](docs/handof
 
 **Done 2026-11-09:** the whole phase stack is in `main` — PRs #1 → #2 → #3 → #4 merged with merge commits (`98a2cac`, `8218c13`, `3bf945c`, `834d69d`); GitHub's backend and tooling workflows passed on PR #4, the first CI run for the Phase 3/4 code. **Branch every task from the latest `origin/main` and open PRs against `main`.** The `chore/phase-*` branches are history; do not commit to them.
 
-- Open Dependabot PR #5 bumps TypeScript to 7.0.2 in `frontend/` — do **not** merge it: `typescript-eslint` 8.x rejects TS 7 (KI-4, ADR-0004 pin `^6`).
+- TypeScript in `frontend/` stays on `^6`: `typescript-eslint` 8.x and `openapi-typescript` 7.x do not run on TS 7 (KI-4, ADR-0004). Dependabot no longer offers it (`.github/dependabot.yml`).
 - Reviews: the other developer reviews every PR (CODEOWNERS paths always); the author merges after the approval and green CI (`docs/handoff/parallel-work.md` §2).
 
 ## 4. Plan for the development track
