@@ -10,6 +10,8 @@ use App\Models\MediaFile;
 use App\Models\OwnerListing;
 use App\Models\OwnerListingPhoto;
 use App\Models\Radar;
+use App\Models\Source;
+use App\Models\SourceListing;
 use App\Models\User;
 use App\Services\Search\SearchFilters;
 use App\Services\Sources\Data\FlowEstimate;
@@ -172,6 +174,25 @@ final class ContractSamples
             'GET /landing/live' => [['source.landing.live'], 'GET /landing/live', $landing('/api/v1/landing/live'), 200, []],
             'GET /landing/pins' => [['source.landing.pins'], 'GET /landing/pins', $landing('/api/v1/landing/pins?deal=rent'), 200, []],
             'GET /landing/pins, sale' => [['source.landing.pins'], 'GET /landing/pins', $landing('/api/v1/landing/pins?deal=sale'), 200, []],
+        ];
+    }
+
+    /**
+     * The collectors' methods (WP-102): a source's token, not a user's, and no driver, so no `meta.source`.
+     *
+     * @return array<string, array{0: string, 1: Closure(User): TestResponse, 2: int}>
+     */
+    public static function intake(): array
+    {
+        return [
+            'POST /intake/listings' => ['POST /intake/listings', fn (User $user): TestResponse => IntakeApi::pushIntake(Source::factory()->create(), [IntakeApi::intakeItem(), ['event' => 'created']]), 202],
+            'GET /intake/listings/{externalId}' => ['GET /intake/listings/{externalId}', function (User $user): TestResponse {
+                $source = Source::factory()->create();
+                $listing = SourceListing::factory()->for($source)->create(['external_id' => 'post-42:0']);
+                app('auth')->forgetGuards();
+
+                return test()->withToken($source->createToken('collector', ['intake:write'])->plainTextToken)->getJson("/api/v1/intake/listings/{$listing->external_id}");
+            }, 200],
         ];
     }
 
