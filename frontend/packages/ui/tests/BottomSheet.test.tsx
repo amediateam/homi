@@ -31,11 +31,14 @@ async function outsideListenersReady() {
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 }
 
-/** A tap on the backdrop by a second finger: Radix waits for the click that follows the press. */
-function tapBackdrop(backdrop = overlay()) {
+/**
+ * A tap on the backdrop by a second finger: Radix waits for the click that follows the press. It answers a real click at
+ * once and a scripted one, as here, a microtask later: await the tap, or "does not close" is checked too early.
+ */
+async function tapBackdrop(backdrop = overlay()) {
   fireEvent.pointerDown(backdrop, { pointerId: 2, button: 0 });
   fireEvent.pointerUp(backdrop, { pointerId: 2, button: 0 });
-  fireEvent.click(backdrop);
+  await act(async () => void fireEvent.click(backdrop));
 }
 
 function dragDown(target: HTMLElement, distance: number, { release = true } = {}) {
@@ -123,7 +126,7 @@ describe("BottomSheet", () => {
     fireEvent.click(screen.getByText("Body"));
     expect(onClose).not.toHaveBeenCalled();
 
-    tapBackdrop();
+    await tapBackdrop();
     expect(onClose).toHaveBeenCalledTimes(1);
 
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
@@ -144,12 +147,12 @@ describe("BottomSheet", () => {
     }
     render(<Opened />);
     const opener = screen.getByRole("button", { name: "Open" });
-    const closesBy = async (close: () => void) => {
+    const closesBy = async (close: () => unknown) => {
       opener.focus();
       fireEvent.click(opener);
       await outsideListenersReady();
       expect(document.activeElement).toBe(part(sheets()[0], "title"));
-      close();
+      await close();
       await outsideListenersReady();
       expect(sheets()).toHaveLength(0);
       return document.activeElement;
@@ -168,7 +171,7 @@ describe("BottomSheet", () => {
     render(<Sheet onClose={onClose} dismissible={false} closeLabel="Close" />);
     await outsideListenersReady();
 
-    tapBackdrop();
+    await tapBackdrop();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     dragDown(part(sheets()[0], "header"), 300);
     await act(() => new Promise((resolve) => setTimeout(resolve, SHEET_DRAG_SETTLE_MS + 20)));
@@ -194,7 +197,7 @@ describe("BottomSheet", () => {
     dragDown(part(sheet, "header"), 300, { release: false });
     expect(overlay().style.opacity).toBe("0.25");
     // While the drag holds the sheet, other ways to close wait for it.
-    tapBackdrop();
+    await tapBackdrop();
     expect(onClose).not.toHaveBeenCalled();
 
     fireEvent.pointerUp(part(sheet, "header"), { pointerId: 1, clientX: 100, clientY: 400 });
@@ -250,7 +253,7 @@ describe("BottomSheet", () => {
     await outsideListenersReady();
     expect(overlays()).toHaveLength(2);
 
-    tapBackdrop(overlays()[1]);
+    await tapBackdrop(overlays()[1]);
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     expect(onCity).toHaveBeenCalledTimes(2);
     expect(onFilters).not.toHaveBeenCalled();
@@ -397,7 +400,7 @@ describe("BottomSheet", () => {
     render(<Sheet onClose={onClose} dismissible={false} closeOnEscape portal={false} />);
     await outsideListenersReady();
 
-    tapBackdrop();
+    await tapBackdrop();
     dragDown(part(sheets()[0], "header"), 300);
     await act(() => new Promise((resolve) => setTimeout(resolve, SHEET_DRAG_SETTLE_MS + 20)));
     expect(onClose).not.toHaveBeenCalled();

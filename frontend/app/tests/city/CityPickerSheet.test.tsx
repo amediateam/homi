@@ -389,7 +389,8 @@ describe("CityPickerSheet, nested (pick=city)", () => {
     const backdrop = document.querySelector<HTMLElement>('[data-slot="bottom-sheet-overlay"]')!;
     fireEvent.pointerDown(backdrop, { pointerId: 2, button: 0 });
     fireEvent.pointerUp(backdrop, { pointerId: 2, button: 0 });
-    fireEvent.click(backdrop);
+    // Radix answers a scripted click a microtask later.
+    await act(async () => void fireEvent.click(backdrop));
     expect(onClose).toHaveBeenCalledTimes(1);
     view.unmount();
 
