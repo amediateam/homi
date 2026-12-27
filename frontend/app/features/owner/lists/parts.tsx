@@ -5,7 +5,7 @@ import { cn } from "@homi/ui";
 import { useTranslations } from "next-intl";
 
 import type { OwnerListingView, OwnerStats } from "../normalize";
-import { inReview, isRefused, statusLabel } from "../status";
+import { inReview, isRefused, photosAsked, statusLabel } from "../status";
 
 /** The state an owner listing is shown in, in the order of `statusLabel`; the end-to-end specs read it. */
 function shownStatus(listing: OwnerListingView): string {
@@ -60,19 +60,17 @@ export function PriceDelta({ stats }: { stats: OwnerStats | null }) {
   );
 }
 
-/**
- * The note under a withdrawn listing, one in review (WP-94: the code of the video the bot waits for, or that the video
- * has come, WP-95), a refused one (WP-95) or a held one (DEC-73): never its hold reason (default 26).
- */
-export function ownerNote(listing: OwnerListingView, t: Translate): string | null {
+/** The photo request comes first and never hides the video instructions or receipt (WP-113). */
+export function ownerNotes(listing: OwnerListingView, t: Translate): string[] {
   if (listing.withdrawn) {
-    return t("own.withdrawnNote");
+    return [t("own.withdrawnNote")];
   }
   if (inReview(listing)) {
-    return listing.reviewCode === null ? t("own.reviewGot") : t("own.reviewNote", { code: listing.reviewCode });
+    const video = listing.reviewCode === null ? t("own.reviewGot") : t("own.reviewNote", { code: listing.reviewCode });
+    return photosAsked(listing) ? [t("own.reviewPhotos"), video] : [video];
   }
   if (isRefused(listing)) {
-    return t("own.refused");
+    return [t("own.refused")];
   }
-  return listing.held ? t("own.review.text") : null;
+  return listing.held ? [t("own.review.text")] : [];
 }

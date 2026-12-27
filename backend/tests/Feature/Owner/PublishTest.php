@@ -55,7 +55,7 @@ it('publishes a complete draft into the feed with a native number and public cop
     $draft = publishableDraft($this->user);
 
     $response = publishOwn($draft)->assertOk()->assertJsonPath('meta.source', 'native')
-        ->assertJsonPath('data.status', 'active')->assertJsonPath('data.held', false);
+        ->assertJsonPath('data.status', 'active')->assertJsonPath('data.held', false)->assertJsonPath('data.review_photos', false);
     $stored = $draft->fresh();
 
     expect($stored?->number)->toBeGreaterThanOrEqual(10000000)

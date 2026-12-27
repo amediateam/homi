@@ -45,6 +45,7 @@ final class OwnerListingView
             review: false,
             reviewCode: null,
             refused: false,
+            reviewPhotos: false,
             publishedAt: $listing->published_at?->toIso8601String(),
             photos: $this->photos($listing),
             form: self::form($listing),

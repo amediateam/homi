@@ -5,9 +5,10 @@ import { useMemo } from "react";
 import { nav } from "@/lib/navigation/nav";
 import { routes } from "@/lib/navigation/routes";
 
-import { OwnerActions, useVisibleActions } from "../lists/OwnerActions";
+import { OwnerActions } from "../lists/OwnerActions";
 import { useStatusAction } from "../lists/useStatusAction";
-import { normalizeOwnerListing, type OwnerListingView } from "../normalize";
+import { useVisibleActions } from "../lists/useVisibleActions";
+import { normalizeOwnerListing } from "../normalize";
 import { useOwnerListing } from "../store";
 import { FOOTER_FRAME, MineBar, OwnerPanelFooterSkeleton } from "./MineBar";
 
@@ -17,16 +18,13 @@ import { FOOTER_FRAME, MineBar, OwnerPanelFooterSkeleton } from "./MineBar";
  * «Вернуть», «Сдано», «Снять»…). While the owner listing loads, a skeleton of the bar's height; after it failed,
  * `MineBar`. A change confirms where it must, toasts, calls `invalidateOwner()` and re-reads the owner listing in the
  * background without clearing the screen (fix of LB-APP-059); «Изменить» opens the form over the listing (WP-81). A
- * listing in review before publication has no bar: the screen leaves this footer out (`useOwnerBar`, WP-94).
+ * review keeps the bar only while «Добавить фото» is visible (`useOwnerBar`, WP-113).
  */
-/** A stand-in while the owner listing loads (the hook needs a listing; its actions are not drawn then). */
-const EMPTY = normalizeOwnerListing({ id: "-", status: "unknown" }) as OwnerListingView;
-
 export function OwnerPanelFooter({ listingId, number }: { listingId: string; number: number }) {
   const resource = useOwnerListing(listingId);
   const listing = useMemo(() => (resource.data === undefined ? null : normalizeOwnerListing(resource.data)), [resource.data]);
   const { busy, run } = useStatusAction({ onLocked: () => void resource.refetch() });
-  const actions = useVisibleActions(listing ?? EMPTY, "panel");
+  const actions = useVisibleActions(listing, "panel");
 
   if (listing === null) {
     // A failed read, or an answer that is not an owner listing: the footer is never empty, nor a skeleton for ever.

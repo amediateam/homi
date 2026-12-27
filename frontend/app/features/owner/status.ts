@@ -17,7 +17,7 @@ export interface Label {
 /** Where the actions are drawn: the card of «Мои объявления» or the footer of the owner panel (SCR-057, SCR-059). */
 export type ActionPlace = "card" | "panel";
 
-export type OwnerAction = "delete" | "continue" | "requests" | "pause" | "resume" | "rented" | "edit" | "remove" | "support" | "again";
+export type OwnerAction = "delete" | "continue" | "requests" | "pause" | "resume" | "rented" | "edit" | "photos" | "remove" | "support" | "again";
 
 const DAY_MS = 86_400_000;
 /** Asia/Tashkent is UTC+5 all year (no daylight saving): its calendar day is the UTC day of the time shifted by 5 h. */
@@ -43,12 +43,16 @@ export function daysListed(publishedAt: string | null, now: number): number | nu
 }
 
 /**
- * In review before publication (WP-94): the bot asks its owner for a video of the flat and nothing else can be done
- * with it, whatever its `status` — the server sends it `paused` and `held` besides, so this is asked before `held`.
- * A withdrawn listing is only withdrawn.
+ * In review before publication (WP-94), until the listing moves to history: asked before `held`, which the server sends
+ * with it. Its form is the page of photos, asked for or not (WP-113).
  */
-export function inReview(listing: Pick<OwnerListingView, "review" | "withdrawn">): boolean {
-  return listing.review && !listing.withdrawn;
+export function inReview(listing: Pick<OwnerListingView, "review" | "withdrawn" | "status">): boolean {
+  return listing.review && !isPast(listing);
+}
+
+/** The check asks for more photos: the request and «Добавить фото» (WP-113). */
+export function photosAsked(listing: OwnerListingView): boolean {
+  return inReview(listing) && listing.reviewPhotos;
 }
 
 /**
@@ -96,7 +100,7 @@ export function statusLabel(listing: OwnerListingView, now: number): Label {
 }
 
 /** «История» holds the let and removed listings and every withdrawn one; «Актуальные» the rest (BR-APP-095). */
-export function isPast(listing: OwnerListingView): boolean {
+export function isPast(listing: Pick<OwnerListingView, "withdrawn" | "status">): boolean {
   return listing.withdrawn || listing.status === "rented" || listing.status === "removed";
 }
 
@@ -114,7 +118,7 @@ export function splitLists(items: readonly OwnerListingView[]): { current: Owner
 }
 
 /** What opens the form or puts a listing back into the feed: not offered while the cabinet is off (DEC-81, WP-80). */
-const NEEDS_CABINET: ReadonlySet<OwnerAction> = new Set(["continue", "edit", "resume", "again"]);
+const NEEDS_CABINET: ReadonlySet<OwnerAction> = new Set(["continue", "edit", "photos", "resume", "again"]);
 
 /**
  * The actions of a listing on its card or in the panel's footer (BR-APP-088, DEC-73, DEV-056), in their order:
@@ -123,18 +127,19 @@ const NEEDS_CABINET: ReadonlySet<OwnerAction> = new Set(["continue", "edit", "re
  * | ------- | ---- | ----- |
  * | draft | delete, continue | delete, continue |
  * | manageable | requests, pause or resume, rented | requests, edit, pause or resume, rented, remove |
- * | in review | none | none |
+ * | in review, photos requested | photos | photos |
+ * | in review, no request | none | none |
  * | held, refused or withdrawn | requests (with requests), support | support |
  * | rejected | support, delete | support, delete |
  * | rented, removed, unknown | requests (with requests) | requests (with requests), again |
  *
- * While the cabinet is off «Продолжить», «Изменить», «Вернуть» and «Сдать ещё одну» are dropped (DEC-81).
+ * While the cabinet is off «Продолжить», «Изменить», «Добавить фото», «Вернуть» and «Сдать ещё одну» are dropped (DEC-81).
  */
 export function actionsOf(listing: OwnerListingView, place: ActionPlace, options: { cabinetOn: boolean }): OwnerAction[] {
   const hasRequests = (listing.stats?.requests ?? 0) > 0;
   const actions = ((): OwnerAction[] => {
     if (inReview(listing)) {
-      return [];
+      return photosAsked(listing) ? ["photos"] : [];
     }
     if (listing.withdrawn || listing.held || isRefused(listing)) {
       return place === "card" && hasRequests ? ["requests", "support"] : ["support"];

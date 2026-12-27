@@ -10,6 +10,7 @@
             "review": false,
             "review_code": null,
             "refused": false,
+            "review_photos": false,
             "published_at": null,
             "photos": [],
             "form": {
@@ -49,6 +50,7 @@
             "review": false,
             "review_code": null,
             "refused": false,
+            "review_photos": false,
             "published_at": null,
             "photos": [
                 {
@@ -97,6 +99,7 @@
             "review": false,
             "review_code": null,
             "refused": false,
+            "review_photos": false,
             "published_at": null,
             "photos": [
                 {
@@ -153,6 +156,7 @@
             "review": false,
             "review_code": null,
             "refused": false,
+            "review_photos": false,
             "published_at": "2026-11-18T07:00:00+00:00",
             "photos": [
                 {
@@ -220,6 +224,7 @@
             "review": false,
             "review_code": null,
             "refused": false,
+            "review_photos": false,
             "published_at": "2026-11-10T07:00:00+00:00",
             "photos": [
                 {
@@ -283,6 +288,7 @@
             "review": false,
             "review_code": null,
             "refused": false,
+            "review_photos": false,
             "published_at": "2026-11-08T07:00:00+00:00",
             "photos": [
                 {
@@ -346,6 +352,7 @@
             "review": false,
             "review_code": null,
             "refused": false,
+            "review_photos": false,
             "published_at": "2026-11-01T07:00:00+00:00",
             "photos": [
                 {
@@ -405,6 +412,7 @@
             "review": false,
             "review_code": null,
             "refused": false,
+            "review_photos": false,
             "published_at": "2026-10-20T07:00:00+00:00",
             "photos": [
                 {
@@ -468,6 +476,7 @@
             "review": false,
             "review_code": null,
             "refused": false,
+            "review_photos": false,
             "published_at": null,
             "photos": [
                 {

@@ -4,6 +4,8 @@ import type { MessageKey } from "@homi/i18n";
 import { Button } from "@homi/ui";
 import { useTranslations } from "next-intl";
 
+import { track } from "@/lib/analytics/events";
+import { invalidate } from "@/lib/data/useResource";
 import { supportUrl } from "@/lib/deeplinks/build";
 import { nav } from "@/lib/navigation/nav";
 import { routes } from "@/lib/navigation/routes";
@@ -11,9 +13,10 @@ import { useReference } from "@/lib/reference/useReference";
 import { tg } from "@/lib/telegram";
 
 import type { OwnerListingView } from "../normalize";
-import { actionsOf, type ActionPlace, type OwnerAction } from "../status";
-import { useOwnerEnabled } from "../store";
+import type { ActionPlace, OwnerAction } from "../status";
+import { ownerListingKey } from "../store";
 import type { StatusChange } from "./useStatusAction";
+import { useVisibleActions } from "./useVisibleActions";
 
 const LABEL: Record<OwnerAction, MessageKey> = {
   delete: "own.tab5.delete",
@@ -23,19 +26,13 @@ const LABEL: Record<OwnerAction, MessageKey> = {
   resume: "own.tab5.resume",
   rented: "own.tab5.rented",
   edit: "own.tab5.edit",
+  photos: "own.addPhotos",
   remove: "own.tab5.remove",
   support: "own.support",
   again: "own.tab5.another",
 };
 
 const CHANGES: ReadonlySet<OwnerAction> = new Set(["pause", "resume", "rented", "remove", "delete"]);
-
-/** The actions drawn for a listing: `actionsOf`, without «Поддержка» while HOMI has no support bot (DEC-56). */
-export function useVisibleActions(listing: OwnerListingView, place: ActionPlace): OwnerAction[] {
-  const cabinetOn = useOwnerEnabled();
-  const { supportUsername } = useReference();
-  return actionsOf(listing, place, { cabinetOn }).filter((action) => action !== "support" || supportUsername !== null);
-}
 
 /**
  * The buttons of an owner listing on its card or in the panel's footer (WP-82, BR-APP-088, the table of `actionsOf`):
@@ -81,6 +78,13 @@ export function OwnerActions({
       case "edit":
         nav.push(routes.ownerForm(listing.id));
         return;
+      case "photos":
+        if (place === "panel") {
+          track("owner_hint_opened", { field: "photos" });
+        }
+        invalidate(ownerListingKey(listing.id));
+        nav.push(routes.ownerForm(listing.id, { focus: "photos" }));
+        return;
       case "again":
         nav.push(routes.ownerNew());
         return;
@@ -99,7 +103,7 @@ export function OwnerActions({
           key={action}
           type="button"
           size="md"
-          variant={action === "continue" || (action === "requests" && place === "panel") ? "primary" : action === "remove" ? "danger" : "secondary"}
+          variant={action === "continue" || action === "photos" || (action === "requests" && place === "panel") ? "primary" : action === "remove" ? "danger" : "secondary"}
           disabled={busy}
           data-action={action}
           // The panel's footer: its first action across the bar, the others side by side under it, with less padding so

@@ -24,11 +24,13 @@ import type { OwnerForm, OwnerListingView } from "../normalize";
 import { OwnerFrame } from "../OwnerFrame";
 import { PhotoGrid } from "../photos/PhotoGrid";
 import { usePhotos } from "../photos/usePhotos";
+import { inReview } from "../status";
 import { invalidateOwner, type OwnerListingBody, putOwnerListing, useOwnerListings } from "../store";
 import { OwnerFormContext } from "./context";
 import { DescriptionSection } from "./DescriptionSection";
 import { focusField, isFocusToken } from "./focus";
 import { FormFooter } from "./FormFooter";
+import { PhotosOnly } from "./PhotosOnly";
 import { PhotosSection } from "./PhotosSection";
 import { PlaceSection } from "./PlaceSection";
 import { PriceSection } from "./PriceSection";
@@ -45,6 +47,7 @@ import { WhereSection } from "./WhereSection";
  */
 export function Questionnaire({ listing, children }: { listing: OwnerListingView; children?: ReactNode }) {
   const t = useTranslations();
+  const onlyPhotos = inReview(listing);
   const { me } = useSession();
   const update = useAction(updateOwnerListing);
   const save = useCallback((fields: Partial<OwnerForm>) => update({ id: listing.id, fields }), [update, listing.id]);
@@ -71,7 +74,7 @@ export function Questionnaire({ listing, children }: { listing: OwnerListingView
   // A draft without a city takes the profile's (BR-APP-080), once.
   const defaulted = useRef(false);
   useEffect(() => {
-    if (defaulted.current) {
+    if (listing.locked || defaulted.current) {
       return;
     }
     defaulted.current = true;
@@ -79,7 +82,7 @@ export function Questionnaire({ listing, children }: { listing: OwnerListingView
     if (Object.keys(defaults).length > 0) {
       editRaw(defaults);
     }
-  }, [editRaw, listing.form, me?.city]);
+  }, [editRaw, listing.form, listing.locked, me?.city]);
 
   // The welcome line of a returning owner (BR-APP-095): a new draft reads the list once.
   const lists = useOwnerListings({ enabled: listing.status === "draft" });
@@ -151,7 +154,20 @@ export function Questionnaire({ listing, children }: { listing: OwnerListingView
     }
   };
 
-  const demand = useDemand(form);
+  const [closing, setClosing] = useState(false);
+  const onDone = async () => {
+    tg.haptic.impact("medium");
+    // The path alone: `?focus=` may leave the address meanwhile.
+    const from = window.location.pathname;
+    setClosing(true);
+    const deleted = await photos.flushDeletes();
+    setClosing(false);
+    if (deleted && window.location.pathname === from) {
+      await closeOwnerForm();
+    }
+  };
+
+  const demand = useDemand(onlyPhotos ? { ...form, city: null } : form);
   const line = demandLine(demand);
   const what = needs.map((need) => t(labelFor("ownerNeed", need))).join(", ");
   // The first note that applies; the demand line last (DEC-84).
@@ -171,6 +187,22 @@ export function Questionnaire({ listing, children }: { listing: OwnerListingView
                 ? t("own.fixFields")
                 : demandNote;
 
+  const photoSection = (
+    <PhotosSection photos={photos.photos} invalid={highlighted.has("photos")}>
+      <PhotoGrid
+        photos={photos.photos}
+        tiles={photos.tiles}
+        arrived={photos.arrived}
+        busy={photos.busy}
+        error={photos.error}
+        limit={ownerPhotosLimit}
+        onAdd={(files) => void photos.add(files)}
+        onCover={(id) => void photos.makeCover(id)}
+        onRemove={photos.remove}
+      />
+    </PhotosSection>
+  );
+
   return (
     <OwnerFormContext
       value={{
@@ -187,59 +219,58 @@ export function Questionnaire({ listing, children }: { listing: OwnerListingView
         reportInvalid,
       }}
     >
-    <div ref={root} data-owner-questionnaire="">
-      <OwnerFrame
-        title={listing.status === "draft" ? t("own.title") : t("own.editTitle")}
-        subtitle={t("own.subtitle")}
-        data-state="form"
-        footer={
-          <FormFooter
-            note={note}
-            locked={listing.locked || error === "locked"}
-            phoneSet={listing.phoneSet}
-            busy={saving || photos.busy}
-            onNext={() => void onNext()}
-            onMine={() => void openMyListings()}
-          />
-        }
-      >
-        <div className="flex flex-col gap-5">
-          {welcome === null ? null : (
-            <p data-owner-welcome="" className="rounded-medium bg-fill px-3 py-2.5 text-[14px] leading-[1.4] text-text">
-              {welcome}
-            </p>
-          )}
-          <PlaceSection
-            form={form}
-            shownPoint={listing.shownPoint}
-            saved={{ lat: listing.form.lat, lon: listing.form.lon }}
-            invalid={highlighted.has("landmark") || highlighted.has("lat")}
-            pointRefused={invalid.has("lat")}
-            onLandmark={(landmark) => edit({ landmark })}
-            onMap={() => nav.push(routes.ownerPlace(listing.id))}
-          />
-          <PhotosSection photos={photos.photos} invalid={highlighted.has("photos")}>
-            <PhotoGrid
-              photos={photos.photos}
-              tiles={photos.tiles}
-              arrived={photos.arrived}
-              busy={photos.busy}
-              error={photos.error}
-              limit={ownerPhotosLimit}
-              onAdd={(files) => void photos.add(files)}
-              onCover={(id) => void photos.makeCover(id)}
-              onRemove={photos.remove}
-            />
-          </PhotosSection>
-          <WhereSection form={form} invalid={highlighted} onCity={onCity} onDistrict={(district_code) => edit({ district_code })} />
-          <RoomsSection form={form} invalid={highlighted} edit={edit} />
-          <PriceSection form={form} invalid={highlighted} edit={edit} asked={needs.length > 0} usual={<UsualPrice demand={demand} form={form} />} />
-          <TenantsSection form={form} edit={edit} />
-          <DescriptionSection value={form.description} onChange={(description) => edit({ description })} />
-        </div>
-      </OwnerFrame>
-    </div>
-    {children}
+      <div ref={root} data-owner-questionnaire="">
+        {onlyPhotos ? (
+          <PhotosOnly
+            listing={listing}
+            busy={photos.busy || closing}
+            fullAt={photos.photos.length >= ownerPhotosLimit && photos.error?.key !== "own.photosMax" ? ownerPhotosLimit : null}
+            onDone={() => void onDone()}
+          >
+            {photoSection}
+          </PhotosOnly>
+        ) : (
+          <OwnerFrame
+            title={listing.status === "draft" ? t("own.title") : t("own.editTitle")}
+            subtitle={t("own.subtitle")}
+            data-state="form"
+            footer={
+              <FormFooter
+                note={note}
+                locked={listing.locked || error === "locked"}
+                phoneSet={listing.phoneSet}
+                busy={saving || photos.busy}
+                onNext={() => void onNext()}
+                onMine={() => void openMyListings()}
+              />
+            }
+          >
+            <div className="flex flex-col gap-5">
+              {welcome === null ? null : (
+                <p data-owner-welcome="" className="rounded-medium bg-fill px-3 py-2.5 text-[14px] leading-[1.4] text-text">
+                  {welcome}
+                </p>
+              )}
+              <PlaceSection
+                form={form}
+                shownPoint={listing.shownPoint}
+                saved={{ lat: listing.form.lat, lon: listing.form.lon }}
+                invalid={highlighted.has("landmark") || highlighted.has("lat")}
+                pointRefused={invalid.has("lat")}
+                onLandmark={(landmark) => edit({ landmark })}
+                onMap={() => nav.push(routes.ownerPlace(listing.id))}
+              />
+              {photoSection}
+              <WhereSection form={form} invalid={highlighted} onCity={onCity} onDistrict={(district_code) => edit({ district_code })} />
+              <RoomsSection form={form} invalid={highlighted} edit={edit} />
+              <PriceSection form={form} invalid={highlighted} edit={edit} asked={needs.length > 0} usual={<UsualPrice demand={demand} form={form} />} />
+              <TenantsSection form={form} edit={edit} />
+              <DescriptionSection value={form.description} onChange={(description) => edit({ description })} />
+            </div>
+          </OwnerFrame>
+        )}
+      </div>
+      {children}
     </OwnerFormContext>
   );
 }

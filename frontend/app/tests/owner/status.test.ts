@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { ownerNote } from "@/features/owner/lists/parts";
+import { ownerNotes } from "@/features/owner/lists/parts";
 import { normalizeOwnerListing, type OwnerListingView } from "@/features/owner/normalize";
-import { actionsOf, daysListed, firstPending, isPast, manageable, mineRowValue, splitLists, statusLabel } from "@/features/owner/status";
+import { actionsOf, daysListed, firstPending, inReview, isPast, manageable, mineRowValue, photosAsked, splitLists, statusLabel } from "@/features/owner/status";
 
 const ID = "01JF0000000000000000000003";
 
@@ -58,18 +58,42 @@ describe("statusLabel (BR-APP-094)", () => {
   });
 });
 
-describe("ownerNote: the same order as the status (WP-95, fix of LB-APP-103)", () => {
+describe("the photo page and the request for more photos (WP-113)", () => {
   it.each([
-    [{ status: "active" }, null],
-    [{ status: "paused", held: true }, "own.review.text"],
-    [{ status: "paused", held: true, review: true, review_code: "4821" }, "own.reviewNote"],
-    [{ status: "paused", held: true, review: true, review_code: null }, "own.reviewGot"],
-    [{ status: "paused", held: true, refused: true }, "own.refused"],
-    [{ status: "paused", held: false, refused: true }, "own.refused"],
-    [{ status: "paused", held: true, review: true, review_code: null, refused: true }, "own.reviewGot"],
-    [{ status: "paused", held: true, review: true, refused: true, withdrawn: true }, "own.withdrawnNote"],
-  ])("%j → %s", (fields, key) => {
-    expect(ownerNote(listing(fields), (name) => name)).toBe(key);
+    [{ review: true, held: true }, true, false],
+    [{ review: true, held: true, review_photos: true }, true, true],
+    [{ review: true, refused: true, review_photos: true }, true, true],
+    [{ review: true, withdrawn: true, review_photos: true }, false, false],
+    [{ review: true, status: "rented", review_photos: true }, false, false],
+    [{ review: true, status: "removed", review_photos: true }, false, false],
+    [{ held: true, review_photos: true }, false, false],
+    [{ refused: true, review_photos: true }, false, false],
+    [{ review_photos: true }, false, false],
+  ] as const)("%j → page %s, request %s", (fields, page, asked) => {
+    const item = listing(fields);
+    expect(inReview(item)).toBe(page);
+    expect(photosAsked(item)).toBe(asked);
+  });
+});
+
+describe("ownerNotes: the same order as the status (WP-95, WP-113)", () => {
+  it.each([
+    [{ status: "active" }, []],
+    [{ status: "paused", held: true }, ["own.review.text"]],
+    [{ status: "paused", held: true, review: true, review_code: "4821" }, ["own.reviewNote"]],
+    [{ status: "paused", held: true, review: true, review_code: null }, ["own.reviewGot"]],
+    [{ status: "paused", held: true, refused: true }, ["own.refused"]],
+    [{ status: "paused", held: false, refused: true }, ["own.refused"]],
+    [{ status: "paused", held: true, review: true, review_code: null, refused: true }, ["own.reviewGot"]],
+    [{ status: "paused", held: true, review: true, refused: true, withdrawn: true }, ["own.withdrawnNote"]],
+    [{ review: true, review_photos: true, review_code: "4821" }, ["own.reviewPhotos", "own.reviewNote"]],
+    [{ review: true, review_photos: true }, ["own.reviewPhotos", "own.reviewGot"]],
+    [{ review: true, review_photos: true, withdrawn: true }, ["own.withdrawnNote"]],
+    [{ held: true, review_photos: true }, ["own.review.text"]],
+    [{ refused: true, review_photos: true }, ["own.refused"]],
+    [{ status: "active", review_photos: true }, []],
+  ] as const)("%j → %j", (fields, keys) => {
+    expect(ownerNotes(listing(fields), (name) => name)).toEqual(keys);
   });
 });
 
@@ -112,6 +136,10 @@ describe("actionsOf × the cabinet switch (BR-APP-088, DEC-73, DEC-81, DEV-056)"
     ["held with requests", { status: "paused", held: true }, withRequests, ["requests", "support"], ["support"], ["requests", "support"], ["support"]],
     ["in review, held besides", { status: "paused", held: true, review: true }, withRequests, [], [], [], []],
     ["in review, whatever the status", { status: "active", review: true }, withRequests, [], [], [], []],
+    ["in review, photos asked for", { status: "paused", held: true, review: true, review_photos: true }, withRequests, ["photos"], ["photos"], [], []],
+    ["withdrawn with a photo request", { withdrawn: true, review: true, review_photos: true }, null, ["support"], ["support"], ["support"], ["support"]],
+    ["held without review", { status: "paused", held: true, review_photos: true }, null, ["support"], ["support"], ["support"], ["support"]],
+    ["refused with a photo request", { refused: true, review_photos: true }, null, ["support"], ["support"], ["support"], ["support"]],
     ["refused, held besides", { status: "paused", held: true, refused: true }, null, ["support"], ["support"], ["support"], ["support"]],
     ["refused, whatever the status", { status: "active", refused: true }, withRequests, ["requests", "support"], ["support"], ["requests", "support"], ["support"]],
     ["refused and in review again", { status: "paused", held: true, review: true, refused: true }, withRequests, [], [], [], []],

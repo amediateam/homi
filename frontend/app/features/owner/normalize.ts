@@ -72,6 +72,8 @@ export interface OwnerListingView {
   reviewCode: string | null;
   /** The review refused the listing (WP-95); read it through `isRefused` of `status.ts`. */
   refused: boolean;
+  /** Only a current review can ask for more photos (WP-113). */
+  reviewPhotos: boolean;
   holdReason: string | null;
   publishedAt: string | null;
   photos: OwnerPhoto[];
@@ -83,7 +85,7 @@ export interface OwnerListingView {
   phoneError: PhoneError | null;
   rejectReason: RejectReason | null;
   shownPoint: ShownPoint | null;
-  /** Held, withdrawn, in review, refused, let or removed: the owner can no longer change it (WP-80's `locked()`). */
+  /** The general write lock. A listing in review still accepts photos (WP-113). */
   locked: boolean;
   /** The counters (WP-82), `null` for a draft or when the server sent none. */
   stats: OwnerStats | null;
@@ -161,6 +163,7 @@ export function normalizeOwnerListing(value: unknown): OwnerListingView | null {
     review,
     reviewCode: str(value.review_code),
     refused,
+    reviewPhotos: value.review_photos === true,
     holdReason: str(value.hold_reason),
     publishedAt: str(value.published_at),
     photos: photosOf(value.photos),

@@ -54,9 +54,9 @@ const raw = (fields: Record<string, unknown> = {}, stats: Record<string, unknown
 
 let fake: FakeTelegram | null = null;
 
-async function mount(node: React.ReactNode, cabinetOn = true) {
+async function mount(node: React.ReactNode, cabinetOn = true, locale: "ru" | "en" = "ru") {
   feedReference({ cities: [cityOf()], reference: { owner_enabled: cabinetOn, bot: { username: "homi_bot", support_username: "homi_support" } } as never });
-  render(withIntl(node));
+  render(withIntl(node, locale));
   await act(async () => undefined);
 }
 
@@ -136,6 +136,25 @@ describe("OwnerPanel (WP-82, SCR-059)", () => {
     state.listing = raw({ status: "paused", held: true, review: true, review_code: null });
     await mount(<OwnerPanel listingId={ID} number={NUMBER} />);
     expect(document.querySelector("[data-owner-note]")?.textContent).toBe("Кружок получили — проверяем.");
+  });
+
+  it.each([
+    ["ru", "Для проверки нужны ещё фото: комната целиком, кухня, ванная.", "Кружок получили — проверяем.", "Добавить фото"],
+    ["en", "The check needs more photos: the whole room, the kitchen, the bathroom.", "We got your video and are checking it.", "Add photos"],
+  ] as const)("shows both review notes and tracks the only footer action in %s", async (locale, request, video, label) => {
+    state.listing = raw({ status: "paused", held: true, review: true, review_photos: true, review_code: null, published_at: null });
+    await mount(<><OwnerPanel listingId={ID} number={NUMBER} /><OwnerPanelFooter listingId={ID} number={NUMBER} /></>, true, locale);
+
+    expect([...document.querySelectorAll("[data-owner-note]")].map((node) => node.textContent)).toEqual([request, video]);
+    expect(document.querySelectorAll("[data-action]")).toHaveLength(1);
+    const button = document.querySelector<HTMLButtonElement>('[data-owner-footer] [data-action="photos"]')!;
+    expect(button.textContent).toBe(label);
+    expect(button.dataset.variant).toBe("primary");
+    const before = state.reads;
+    await act(async () => fireEvent.click(button));
+    expect(state.reads).toBe(before + 1);
+    expect(state.push.mock.calls).toEqual([[`/owner/${ID}?focus=photos`]]);
+    expect(state.track.mock.calls).toEqual([["owner_hint_opened", { field: "photos" }]]);
   });
 
   it("refused: the chip and the note of the refusal, no fill hints (WP-95)", async () => {

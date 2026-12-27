@@ -45,7 +45,7 @@ only on `422` and maps each field to its messages. A few codes add a key: `reaso
 | 422 | `translation_not_needed` | `POST /listings/{number}/translation` with locale `ru`, the language of the originals |
 | 409 | `no_chat` | Radar writes and `POST /listings/{number}/contact-request`: the bot cannot write to the user yet; nothing was changed |
 | 409 | `owner_limit` | The account or the phone already has `max` listings that count; `limit` is `account` or `phone`, `max` the number |
-| 409 | `owner_listing_locked` | The owner listing cannot be changed in its state (held, in review, refused, withdrawn, let, removed); a held one, in review or refused too, can still be marked let or removed |
+| 409 | `owner_listing_locked` | A held, in-review, refused, withdrawn, let or removed listing is locked. During review the owner can still add, delete and reorder photos, even without a request for more. A held listing, including one in review or refused, can still be marked let or removed. |
 | 409 | `owner_answer_in_bot` | `PUT /owner/listings/{id}/status`: the status is not changed yet, the bot asked the owner a question in the chat (WP-95; a stub scenario only, HOMI's bot asks none) |
 | 409 | `owner_phone_required` | Publish without a confirmed number |
 | 409 | `owner_rejected` | The listing is rejected; `reason` is `denied` or `limit` |
@@ -412,8 +412,9 @@ mode; the stub user's own listing), a legacy self-placed listing in `gate` mode 
 `owner_empty`, `owner_returning` (list, create, `GET /me`), `owner_limit`, `owner_disabled`, `owner_waitlisted`
 (`GET /me`), `owner_pending` (`GET /me` with `owner.pending: 2`, the requests of the list's listing `01JF…03`; every
 other profile has `pending: 0`, so the owner signals of WP-82 stay quiet), `demand_few`, `phone_set`, `phone_not_uz`, `phone_not_own`, `rejected_denied`, `rejected_limit`,
-`held_check`, `review`, `review_no_code` (the video has come) and `refused` (the check before the first publication,
-WP-94 and WP-95: publish, the show answer and the list), `publish_missing`, `listing_locked`, `owner_answer_in_bot`
+`held_check`, `review`, `review_no_code` (the video has come), `review_photos`, `review_photos_no_code` (the same two
+states with a request for more photos) and `refused` (the check before the first publication on publish, show and
+list, WP-94, WP-95 and WP-113), `publish_missing`, `listing_locked`, `owner_answer_in_bot`
 (`PUT …/status`), `request_answer_closed`. The request method answers by number
 (`10000001`, `10000005` → `201 pending`; `10000002` … `10000004` → `200` with their status; `10000006` →
 `request_closed`; `10000007` → `contact_open`; `10000008` → `own_listing`; any other → `request_closed`) and knows

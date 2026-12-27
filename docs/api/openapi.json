@@ -9200,6 +9200,10 @@
                         "type": "boolean",
                         "description": "The check refused the listing: it is not published; HOMI's own listings answer `false` (DEC-73)."
                     },
+                    "review_photos": {
+                        "type": "boolean",
+                        "description": "The check before publication asks for more photos. HOMI's own listings answer `false` (DEC-73)."
+                    },
                     "published_at": {
                         "type": [
                             "string",
@@ -9375,6 +9379,7 @@
                     "review",
                     "review_code",
                     "refused",
+                    "review_photos",
                     "published_at",
                     "photos",
                     "form",
@@ -9432,6 +9437,10 @@
                     "refused": {
                         "type": "boolean",
                         "description": "The check refused the listing: it is not published; HOMI's own listings answer `false` (DEC-73)."
+                    },
+                    "review_photos": {
+                        "type": "boolean",
+                        "description": "The check before publication asks for more photos. HOMI's own listings answer `false` (DEC-73)."
                     },
                     "published_at": {
                         "type": [
@@ -9511,6 +9520,7 @@
                     "review",
                     "review_code",
                     "refused",
+                    "review_photos",
                     "published_at",
                     "photos",
                     "form",

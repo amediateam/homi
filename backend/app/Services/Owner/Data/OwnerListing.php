@@ -13,10 +13,9 @@ use App\Services\Sources\Data\Fields;
  * An owner listing (WP-80, "The owner listing object"): a ULID from its creation, a number from its first publish,
  * its state, photos, form, counters, contact mode and phone. Only the owner listing object — the show answer and the
  * owner's writes — carries the true point and the owner's own number; the list's items leave both out. `hold_reason` never
- * names the check, the votes or the operator (`OwnerHoldNotice`). `review` is a
- * check before the first publication, with the code of the video it asks for until the video has come (WP-94), and
- * `refused` says that this check refused the listing (WP-95): HOMI publishes at once and checks afterwards (DEC-73), so
- * its own listings have neither, and only the stub scenarios do.
+ * names the check, the votes or the operator (`OwnerHoldNotice`). The check before publication (`review`) can ask for
+ * a video with a code and for more photos (`review_photos`), or refuse the listing (`refused`). Only the stubs do
+ * this because HOMI checks after publication (DEC-73).
  */
 final readonly class OwnerListing
 {
@@ -31,6 +30,7 @@ final readonly class OwnerListing
         public bool $review,
         public ?string $reviewCode,
         public bool $refused,
+        public bool $reviewPhotos,
         public ?string $publishedAt,
         public array $photos,
         public OwnerListingForm $form,
@@ -62,6 +62,7 @@ final readonly class OwnerListing
             review: Fields::bool($data, 'review'),
             reviewCode: Fields::nullableString($data, 'review_code'),
             refused: Fields::bool($data, 'refused'),
+            reviewPhotos: Fields::bool($data, 'review_photos'),
             publishedAt: Fields::nullableString($data, 'published_at'),
             photos: array_map(OwnerPhoto::fromArray(...), Fields::objects($data, 'photos')),
             form: OwnerListingForm::fromArray(Fields::object($data, 'form')),
@@ -75,9 +76,20 @@ final readonly class OwnerListing
         );
     }
 
-    /** Whether the listing can no longer be changed by its owner: held, in review, refused, withdrawn, let or removed. */
+    /** The lock on the form, the contact mode and publish. Photos have their own rule during review. */
     public function locked(): bool
     {
         return $this->held || $this->review || $this->refused || $this->withdrawn || in_array($this->status, [OwnerListingStatus::Rented, OwnerListingStatus::Removed], true);
+    }
+
+    public function inReview(): bool
+    {
+        return $this->review && ! $this->withdrawn && ! in_array($this->status, [OwnerListingStatus::Rented, OwnerListingStatus::Removed], true);
+    }
+
+    /** A request for photos can clear in the middle of a batch, so the whole review allows them (WP-113). */
+    public function photosLocked(): bool
+    {
+        return $this->locked() && ! $this->inReview();
     }
 }

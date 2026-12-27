@@ -64,6 +64,7 @@ describe("normalizeOwnerListing (WP-81, LB-APP-064)", () => {
       review: false,
       reviewCode: null,
       refused: false,
+      reviewPhotos: false,
       // An empty counters object reads as zeros, seven days of them (WP-82).
       stats: { pending: 0, requests: 0, given: 0, sent: 0, opened: 0, favorites: 0, daysListed: null, daily: [0, 0, 0, 0, 0, 0, 0], priceDelta: null, priceTone: null },
     });
@@ -94,6 +95,11 @@ describe("normalizeOwnerListing (WP-81, LB-APP-064)", () => {
   it("reads the refusal of the review; another type is none (WP-95)", () => {
     expect(normalizeOwnerListing({ ...LISTING, refused: true })).toMatchObject({ refused: true, review: false, locked: true });
     expect(normalizeOwnerListing({ ...LISTING, refused: "yes" })).toMatchObject({ refused: false, locked: false });
+  });
+
+  it("reads a photo request only from a boolean and leaves the lock independent of it (WP-113)", () => {
+    expect(normalizeOwnerListing({ ...LISTING, review_photos: true })).toMatchObject({ reviewPhotos: true, locked: false });
+    expect(normalizeOwnerListing({ ...LISTING, review: true, review_photos: 1 })).toMatchObject({ reviewPhotos: false, locked: true });
   });
 
   it("is locked when held, withdrawn, in review, refused, let or removed, as the server's locked() says", () => {

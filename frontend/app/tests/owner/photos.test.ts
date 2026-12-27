@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   shrink: vi.fn(),
   order: vi.fn(),
   remove: vi.fn(),
+  invalidate: vi.fn(),
 }));
 vi.mock("@/features/owner/photos/shrinkPhoto", () => ({ shrinkPhoto: (file: Blob) => state.shrink(file) }));
 vi.mock("@/features/owner/photos/upload", async (original) => ({
@@ -16,11 +17,13 @@ vi.mock("@/features/owner/photos/upload", async (original) => ({
 }));
 vi.mock("@/lib/actions/owner", () => ({ orderOwnerPhotos: (input: unknown) => state.order(input), deleteOwnerPhoto: (input: unknown) => state.remove(input) }));
 vi.mock("@/lib/actions/useAction", () => ({ useAction: (action: (input: unknown) => unknown) => (input: unknown) => action(input) }));
-vi.mock("@/features/owner/store", () => ({ putOwnerListing: vi.fn(), invalidateOwner: vi.fn() }));
+vi.mock("@/features/owner/store", () => ({ putOwnerListing: vi.fn(), invalidateOwner: state.invalidate }));
 vi.mock("@/lib/session/bootstrap", () => ({ refresh: vi.fn(), reauthenticate: vi.fn() }));
 
 import { usePhotos } from "@/features/owner/photos/usePhotos";
-import { TOAST_ACTION_MS, currentToast, dismissToast } from "@/lib/ui/toast";
+import { TOAST_ACTION_MS, currentToast, dismissToast, showToast } from "@/lib/ui/toast";
+
+import { deferred } from "../settings/harness";
 
 const ID = "01JF0000000000000000000004";
 const P1 = { id: "01JF0000000000000000000101", url: "https://cdn.test/1.jpg" };
@@ -73,6 +76,76 @@ describe("usePhotos (WP-81, BR-APP-082, DEV-057)", () => {
     expect(result.current.error).toEqual({ key: "own.photosMax", n: 2 });
   });
 
+  it("at the limit, queues a replacement immediately but waits for the delete before uploading", async () => {
+    const removed = deferred<ActionResult<unknown>>();
+    state.remove.mockReturnValueOnce(removed.promise);
+    state.upload.mockResolvedValueOnce(listing([P1, P3]));
+    const { result } = hook([P1, P2], 2);
+    act(() => result.current.remove(P2.id));
+    let batch!: Promise<void>;
+    act(() => {
+      batch = result.current.add([file("replacement.jpg")]);
+    });
+
+    expect(result.current.busy).toBe(true);
+    expect(currentToast()).toBeNull();
+    expect(state.remove).toHaveBeenCalledWith({ id: ID, photo: P2.id });
+    expect(state.upload).not.toHaveBeenCalled();
+    await act(async () => {
+      removed.resolve(listing([P1]));
+      await batch;
+    });
+    expect(state.upload).toHaveBeenCalledTimes(1);
+    expect(result.current.arrived.has(P3.id)).toBe(true);
+    expect(result.current.error).toBeNull();
+    expect(result.current.busy).toBe(false);
+  });
+
+  it("a failed delete gives the photo back and says so in place of a batch that finds no room", async () => {
+    state.remove.mockResolvedValueOnce(failure(500, "server_error"));
+    const { result } = hook([P1, P2], 2);
+    act(() => result.current.remove(P2.id));
+    await act(() => result.current.add([file("replacement.jpg")]));
+
+    expect(state.upload).not.toHaveBeenCalled();
+    expect(result.current.photos).toEqual([P1, P2]);
+    expect(result.current.error).toEqual({ key: "common.saveFailed" });
+    expect(result.current.busy).toBe(false);
+  });
+
+  it("a lock during upload refreshes the listing and drops the rest of the batch silently", async () => {
+    state.upload.mockResolvedValue(failure(409, "owner_listing_locked"));
+    const { result } = hook();
+    await act(() => result.current.add([file("a.jpg"), file("b.jpg")]));
+
+    expect(state.upload).toHaveBeenCalledTimes(1);
+    expect(state.invalidate).toHaveBeenCalledTimes(1);
+    expect(result.current.error).toBeNull();
+    expect(result.current.busy).toBe(false);
+  });
+
+  it("a locked delete restores the photo and stops the queued upload without an error line", async () => {
+    state.remove.mockResolvedValueOnce(failure(409, "owner_listing_locked"));
+    const { result } = hook([P1, P2], 2);
+    act(() => result.current.remove(P2.id));
+    await act(() => result.current.add([file("a.jpg")]));
+
+    expect(state.invalidate).toHaveBeenCalledTimes(1);
+    expect(state.upload).not.toHaveBeenCalled();
+    expect(result.current.photos).toEqual([P1, P2]);
+    expect(result.current.busy).toBe(false);
+    expect(result.current.error).toBeNull();
+  });
+
+  it("a locked cover change reads the listing again without a retry prompt", async () => {
+    state.order.mockResolvedValueOnce(failure(409, "owner_listing_locked"));
+    const { result } = hook([P1, P2]);
+    await act(() => result.current.makeCover(P2.id));
+
+    expect(state.invalidate).toHaveBeenCalledTimes(1);
+    expect(result.current.error).toBeNull();
+  });
+
   it("skips a file the browser cannot read, goes on after a media code, stops at owner_photo_limit", async () => {
     state.shrink.mockResolvedValueOnce(null);
     state.upload.mockResolvedValueOnce(failure(422, "unsupported_mime")).mockResolvedValueOnce(failure(409, "owner_photo_limit"));
@@ -122,8 +195,10 @@ describe("usePhotos (WP-81, BR-APP-082, DEV-057)", () => {
     state.remove.mockResolvedValue(listing([P1]));
     const { result } = hook([P1, P2]);
     act(() => result.current.remove(P2.id));
+    showToast("Another message");
     await act(() => result.current.flushDeletes());
 
+    expect(currentToast()?.message).toBe("Another message");
     expect(state.remove).toHaveBeenCalledWith({ id: ID, photo: P2.id });
     state.remove.mockClear();
     await act(() => vi.advanceTimersByTimeAsync(TOAST_ACTION_MS));

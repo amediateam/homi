@@ -28,6 +28,8 @@ vi.mock("@/lib/actions/favorites", () => ({ setFavorite: vi.fn(() => new Promise
 vi.mock("@/lib/actions/listing", () => ({ getContact: state.getContact, translate: state.translate, prepareShare: state.prepareShare }));
 vi.mock("@/lib/actions/hidden", () => ({ hideListing: vi.fn(), unhideListing: vi.fn(), blockAuthor: vi.fn(), unblockAuthor: vi.fn() }));
 vi.mock("@/lib/actions/reports", () => ({ reportListing: vi.fn(), unreportListing: vi.fn() }));
+/** Without it the owner footer's chunk fails to load here and its skeleton stays. */
+vi.mock("@/lib/actions/owner", () => ({ setOwnerStatus: vi.fn(), deleteOwnerListing: vi.fn() }));
 vi.mock("@/lib/navigation/useBack", () => ({ useBack: () => ({ canGoBack: true, back: state.back }) }));
 vi.mock("@/i18n/navigation", () => ({ usePathname: () => state.pathname, useRouter: () => ({ push: state.push, replace: vi.fn() }) }));
 /** The child routes read the document's address (`?i=`, `?step=`). */
@@ -240,17 +242,26 @@ describe("ListingScreen wiring (WP-26, SCR-018)", () => {
   });
 
   it.each([
-    ["in review: no bar, so only the gutter", true, "pb-[calc(16px+var(--bottom-inset))]", 0],
-    ["running: the owner's bar", false, "pb-[calc(88px+var(--bottom-inset))]", 1],
-  ])("the user's own rent has no deposit line, and the page keeps room for the bar it has (WP-94): %s", async (_, review, room, bars) => {
+    ["review without a request", { review: true }, true, null],
+    ["running", { status: "active" }, true, '[data-action="edit"]'],
+    ["review asking for photos", { review: true, held: true, review_photos: true }, true, '[data-action="photos"]'],
+    ["review asking for photos, cabinet off", { review: true, held: true, review_photos: true }, false, null],
+    ["let, cabinet off", { status: "rented" }, false, "[data-mine-bar]"],
+    ["held, no support", { held: true }, true, "[data-mine-bar]"],
+  ] as const)("the user's own rent has no deposit line and keeps room for its bar (WP-94, WP-113): %s", async (_, fields, cabinetOn, bar) => {
     const id = "01JF0000000000000000000003";
     const details = detailsOf();
-    seedResource(ownerListingKey(id), { id, status: "active", review });
+    render(<ReferenceProvider reference={{ loaded: true, data: { ...EMPTY_REFERENCE, owner_enabled: cabinetOn } }} cities={{ loaded: true, data: [] }} />);
+    seedResource(ownerListingKey(id), { id, status: "paused", ...fields });
     await mount({ initial: initialOk({ ...details, owner: { ...details.owner!, tier: "self", mine: true, listing_id: id } }) });
     await settleChild();
 
+    const room = bar === null ? "pb-[calc(16px+var(--bottom-inset))]" : "pb-[calc(88px+var(--bottom-inset))]";
     expect(classes(document.querySelector("[data-title-row]")!.closest('[class*="pb-[calc("]'))).toContain(room);
-    expect(document.querySelectorAll("[data-cta]")).toHaveLength(bars);
+    expect(document.querySelectorAll("[data-cta]")).toHaveLength(bar === null ? 0 : 1);
+    if (bar !== null) {
+      expect(document.querySelector(bar)).not.toBeNull();
+    }
     expect(document.querySelector("[data-cta-deposit]")).toBeNull();
   });
 
