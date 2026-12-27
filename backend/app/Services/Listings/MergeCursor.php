@@ -18,7 +18,7 @@ use JsonException;
  *
  * It comes back from the client, so `decode()` refuses anything it did not write: more than `MAX_BYTES`, another
  * prefix, a character outside base64url, a body that is not a JSON object of exactly `s`, `l` and `n` in those forms,
- * or a native number below the native floor.
+ * or a non-positive number. A channel listing can resume the native feed below the owner floor.
  */
 final readonly class MergeCursor
 {
@@ -90,7 +90,7 @@ final readonly class MergeCursor
 
         [$key, $number] = $value;
 
-        if (($key !== null && ! is_int($key) && ! (is_float($key) && is_finite($key))) || ! is_int($number) || ! ListingNumber::isNative($number)) {
+        if (($key !== null && ! is_int($key) && ! (is_float($key) && is_finite($key))) || ! is_int($number) || $number < 1) {
             return false;
         }
 

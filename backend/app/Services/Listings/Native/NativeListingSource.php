@@ -193,12 +193,32 @@ final class NativeListingSource
      */
     public function map(SearchFilters $filters, SourceContext $context): MapPoints
     {
+        return $this->timedMap($filters, $context)['map'];
+    }
+
+    /**
+     * Keep publication times beside the pins so the native driver can merge them before cutting the map.
+     *
+     * @return array{map: MapPoints, times: array<int, int|null>}
+     */
+    public function timedMap(SearchFilters $filters, SourceContext $context): array
+    {
         $now = CarbonImmutable::now();
         $rows = $this->rows($filters, $now);
         $views = $this->views($rows, $context, $now);
-        $points = array_values(array_filter(array_map(fn (NativeRow $row): ?MapPoint => $this->presenter->point($row, $views[$row->city ?? '']), $rows)));
+        $points = [];
+        $times = [];
 
-        return new MapPoints($points, count($rows), count($points));
+        foreach ($rows as $row) {
+            $point = $this->presenter->point($row, $views[$row->city ?? '']);
+
+            if ($point !== null) {
+                $points[] = $point;
+                $times[$point->number] = $row->publishedAt?->getTimestamp();
+            }
+        }
+
+        return ['map' => new MapPoints($points, count($rows), count($points)), 'times' => $times];
     }
 
     /** @throws SourceNotFound|SourceUnavailable */

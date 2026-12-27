@@ -4,11 +4,14 @@ namespace App\Services\Listings\Native;
 
 use App\Enums\ContactMode;
 use App\Enums\Currency;
+use App\Enums\Deal;
 use App\Enums\ListingOrigin;
+use App\Models\HarvestedMedian;
 use App\Services\Listings\PhoneMasker;
 use App\Services\Sources\Data\ListingDetails;
 use App\Services\Sources\Data\ListingSummary;
 use App\Services\Sources\Data\MapPoint;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
 
 /**
@@ -54,7 +57,7 @@ final class NativeListingPresenter
             return null;
         }
 
-        $price = $this->price($row, $view);
+        $price = self::formattedPrice($row->priceUsd, $row->price, $row->currency, Deal::RentLong, $view);
 
         return MapPoint::fromArray([
             'number' => $row->number,
@@ -72,7 +75,7 @@ final class NativeListingPresenter
     private function preview(NativeRow $row, NativeView $view): array
     {
         $listed = $row->listed;
-        $district = $this->district($row, $view);
+        $district = self::district($row->districtCode, $view);
 
         return [
             'number' => $row->number,
@@ -80,7 +83,7 @@ final class NativeListingPresenter
             'deal' => 'rent_long',
             'type' => $row->room ? 'room' : 'apartment',
             'title' => $this->title($row, $view),
-            'price' => $this->price($row, $view),
+            'price' => self::formattedPrice($row->priceUsd, $row->price, $row->currency, Deal::RentLong, $view),
             'rooms' => $row->roomsCounted(),
             'area_total' => $row->areaM2,
             'floor' => $listed ? $row->floor : null,
@@ -105,7 +108,7 @@ final class NativeListingPresenter
             'owner_self' => true,
             'posted' => [
                 'label' => self::t('listings.posted', [], $view->locale),
-                'when' => $listed ? $this->when($row, $view) : '',
+                'when' => $listed ? self::when($row->publishedAt, $view) : '',
                 'at' => $listed ? $row->publishedAt?->toIso8601String() : null,
             ],
             'status_text' => $listed ? null : self::t('listings.unlisted', [], $view->locale),
@@ -161,7 +164,7 @@ final class NativeListingPresenter
             'offers' => [],
             'original' => ['text' => null, 'url' => null, 'deleted' => false],
             'sources' => [],
-            'comparison' => $listed ? $this->comparison($row, $view) : null,
+            'comparison' => $listed ? self::comparison($row->median, $row->priceUsd, $row->districtCode, $view) : null,
             'owner' => [
                 'tier' => 'self',
                 'mine' => false,
@@ -184,16 +187,16 @@ final class NativeListingPresenter
         return $row->areaM2 === null ? $title : self::t('listings.title_area', ['title' => $title, 'area' => self::area($row->areaM2, $view->locale)], $view->locale);
     }
 
-    /** @return array{display: string, period: string, alt: string|null, notes: list<string>, usd: int|null, kind: null}|null */
-    private function price(NativeRow $row, NativeView $view): ?array
+    /** @return array{display: string, period: string|null, alt: string|null, notes: list<string>, usd: int|null, kind: null}|null */
+    public static function formattedPrice(?int $priceUsd, ?int $price, ?Currency $currency, Deal $deal, NativeView $view): ?array
     {
-        if ($row->priceUsd === null) {
+        if ($priceUsd === null) {
             return null;
         }
 
         $rate = $view->usdUzs > 0 ? $view->usdUzs : 0.0;
-        $sum = $row->currency === Currency::Uzs && $row->price !== null ? $row->price : ($rate > 0 ? (int) round($row->priceUsd * $rate, -3) : null);
-        $usd = self::t('listings.usd', ['amount' => self::number($row->priceUsd, $view->locale)], $view->locale);
+        $sum = $currency === Currency::Uzs && $price !== null ? $price : ($rate > 0 ? (int) round($priceUsd * $rate, -3) : null);
+        $usd = self::t('listings.usd', ['amount' => self::number($priceUsd, $view->locale)], $view->locale);
 
         if ($view->currency === Currency::Uzs->value && $sum !== null) {
             $display = self::t('listings.uzs', ['amount' => self::number($sum, $view->locale)], $view->locale);
@@ -203,14 +206,20 @@ final class NativeListingPresenter
             $alt = $sum === null ? null : self::t('listings.approx', ['value' => self::millions($sum, $view->locale)], $view->locale);
         }
 
-        return ['display' => $display, 'period' => self::t('listings.period', [], $view->locale), 'alt' => $alt, 'notes' => [], 'usd' => $row->priceUsd, 'kind' => null];
+        $period = match ($deal) {
+            Deal::RentLong => self::t('listings.period', [], $view->locale),
+            Deal::RentDaily => self::t('listings.period_day', [], $view->locale),
+            Deal::Sale => null,
+        };
+
+        return ['display' => $display, 'period' => $period, 'alt' => $alt, 'notes' => [], 'usd' => $priceUsd, 'kind' => null];
     }
 
     /** @return array{code: string, name: string}|null */
-    private function district(NativeRow $row, NativeView $view): ?array
+    public static function district(?string $code, NativeView $view): ?array
     {
         foreach ($view->city->districts ?? [] as $district) {
-            if ($district->code === $row->districtCode) {
+            if ($district->code === $code) {
                 return ['code' => $district->code, 'name' => $district->name];
             }
         }
@@ -219,13 +228,13 @@ final class NativeListingPresenter
     }
 
     /** The age in the catalogue's forms, from the publication's day in Asia/Tashkent. */
-    private function when(NativeRow $row, NativeView $view): string
+    public static function when(?CarbonImmutable $publishedAt, NativeView $view): string
     {
-        if ($row->publishedAt === null) {
+        if ($publishedAt === null) {
             return '';
         }
 
-        $days = (int) $row->publishedAt->setTimezone('Asia/Tashkent')->startOfDay()->diffInDays($view->now->setTimezone('Asia/Tashkent')->startOfDay());
+        $days = (int) $publishedAt->setTimezone('Asia/Tashkent')->startOfDay()->diffInDays($view->now->setTimezone('Asia/Tashkent')->startOfDay());
 
         return match (true) {
             $days <= 0 => self::t('listings.today', [], $view->locale),
@@ -278,19 +287,17 @@ final class NativeListingPresenter
     }
 
     /** @return array<string, mixed>|null */
-    private function comparison(NativeRow $row, NativeView $view): ?array
+    public static function comparison(?HarvestedMedian $median, ?int $priceUsd, ?string $districtCode, NativeView $view): ?array
     {
-        $median = $row->median;
-
-        if ($median === null || $row->priceUsd === null) {
+        if ($median === null || $priceUsd === null) {
             return null;
         }
 
-        $district = $median->district_code === '' ? null : $this->district($row, $view);
+        $district = $median->district_code === '' ? null : self::district($districtCode, $view);
 
         return [
             'value' => $median->value_usd,
-            'own' => $row->priceUsd,
+            'own' => $priceUsd,
             'n' => $median->n,
             'metric' => 'month',
             'scope' => $median->district_code === '' ? 'city' : 'district',
@@ -302,7 +309,7 @@ final class NativeListingPresenter
             'note' => null,
             'updated' => $median->updated->toDateString(),
             'has_reason' => false,
-            'price_usd' => $row->priceUsd,
+            'price_usd' => $priceUsd,
             'price_per_m2' => null,
         ];
     }
@@ -332,7 +339,7 @@ final class NativeListingPresenter
     }
 
     /** An area with at most one decimal: `54`, `54,5` (ru, uz), `54.5` (en). */
-    private static function area(float $value, string $locale): string
+    public static function area(float $value, string $locale): string
     {
         $rounded = round($value, 1);
         $decimals = $rounded === floor($rounded) ? 0 : 1;

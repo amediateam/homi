@@ -7,6 +7,7 @@ use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\ExchangeRate;
 use App\Models\ReferenceArea;
 use App\Models\ReferenceCity;
+use App\Services\Listings\Channel\ChannelListingSource;
 use App\Services\Listings\Native\NativeListingSource;
 use App\Services\Reference\ReferenceFile;
 use App\Services\Search\SearchCities;
@@ -26,7 +27,7 @@ use InvalidArgumentException;
  * leave the Mini App without a city to pick; without a stored rate `GET /reference` does, and so does a data file it
  * cannot read.
  *
- * `GET /cities` counts public owner rentals on each call. Regions include the cities they cover (WP-100, DEC-156).
+ * `GET /cities` counts listed rentals and sales on each call. Regions include the cities they cover (WP-100, DEC-156).
  * No city has a typical price yet and `has_median` is false. Only `GET /reference` is cached per language
  * (`reference.cache_seconds`). A load or a new rate renews the version through `forget()`, so an answer whose build
  * began before the change lands under the old version and is never read.
@@ -63,20 +64,27 @@ final class NativeReferenceSource implements ReferenceSource
     public function cities(SourceContext $context): array
     {
         $cities = $this->loadedCities();
-        $rentals = [];
-
+        $counts = ChannelListingSource::countsByCity();
+        $rent = Deal::RentLong->value;
         foreach (NativeListingSource::countsByCity() as $city => $count) {
-            foreach (SearchCities::reaching($city) as $code) {
-                $rentals[$code] = ($rentals[$code] ?? 0) + $count;
-            }
+            $counts[$city][$rent] = ($counts[$city][$rent] ?? 0) + $count;
         }
 
         $zero = array_fill_keys(Deal::values(), 0);
+        $totals = [];
+        foreach ($counts as $city => $deals) {
+            foreach (SearchCities::reaching($city) as $code) {
+                $totals[$code] ??= $zero;
+                foreach ($deals as $deal => $count) {
+                    $totals[$code][$deal] += $count;
+                }
+            }
+        }
 
         return array_map(
             fn (ReferenceCity $city): CityStats => new CityStats(
                 code: $city->code,
-                counts: [...$zero, Deal::RentLong->value => $rentals[$city->code] ?? 0],
+                counts: $totals[$city->code] ?? $zero,
                 pricePresets: $city->price_presets,
                 typicalPrice: [],
             ),
