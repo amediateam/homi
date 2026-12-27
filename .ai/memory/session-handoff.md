@@ -20,7 +20,7 @@ Written for whoever continues the **development track**. The servers' state is i
 - The branches and worktrees of this work are deleted. #333 and #338 (dependencies) followed; `gh pr list` shows what is open.
 - The Russian text of WP-107 is approved (DEC-159); the Uzbek and English ones wait for a reading.
 - **A deploy that includes WP-111 puts all twelve methods of a server on `native`.** WP-105 is in it, as the security review asked.
-- Dependabot, 2026-12-28: #333 merged, #334 to #337 closed. Next: one pull request that moves all eight `@radix-ui/*` packages of `@homi/ui` to their latest versions together (approved; pnpm accepts a version 24 hours after its release, so without a `minimumReleaseAgeExclude`). TypeScript 7 is ignored in `.github/dependabot.yml` (KI-4).
+- Dependabot, 2026-12-28: #333 merged, #334 to #337 closed; it now offers Radix as one group and no TypeScript 7 (`.github/dependabot.yml`, KI-4). All eight `@radix-ui/*` packages of `@homi/ui` move together, to the release of 2026-12-25: `gh pr list`. Never commit a `minimumReleaseAgeExclude`: pnpm accepts a version 24 hours after its release.
 - The local stack's `homi_db` is a development database on another host. All migrations up to `2026_12_27_160000` are applied and `…170000` follows with #331: `php artisan migrate:status --pending` tells. Its server is PostgreSQL 19: `pg_dump` 18 of the `PATH` refuses it, take the one of `postgresql@19`.
 - Next numbers: AM-140, KI-98, DEC-160, ADR-0024, WP-113.
 - Verify: `gh pr list`; `cd backend && php artisan test --compact --parallel --processes=4`; `scripts/security/scan-secrets.sh tree`.
@@ -43,6 +43,7 @@ Written for whoever continues the **development track**. The servers' state is i
 ## Gotchas learned this session
 - A change of `backend/lang` needs `tests/Unit` too, not only Bot and I18n: `BrandWordsTest` keeps a closed list of `@` words.
 - A test that fakes an event proves only that it was sent: WP-109 merged with a removal that edited nothing (WP-112).
+- Await the render of a component that calls `use()` (`await act(async () => render(…))`): a synchronous `act` drops the work left in its queue, and the root never renders again. One such call left without `await` fails every later test of the file.
 - Lock order of the intake: event, source listing, channel, phone key, channel listing. An operator command commits its flag first and then erases listing by listing.
 - A test's child process (`concurrently()`) has the application's classes and not the functions of the test file.
 - `(int)` of a float beyond 64 bits raises a warning in PHP 8.6, which Laravel turns into a 500: compare first.

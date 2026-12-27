@@ -173,12 +173,13 @@ const editor = (params: Promise<{ id: string }>, presentation: "layer" | "standa
 /**
  * The editor reads its id with `use(params)`: the page passes one promise, here already marked fulfilled as React
  * marks a promise it has read (as `tests/listing/ListingLayer.test.tsx` does). `again()` re-renders the same copy.
+ * Both renders are awaited: a synchronous `act` around a component that calls `use()` can drop the work left in its
+ * queue, and the root then never renders again.
  */
 async function edit(id = ID, presentation: "layer" | "standalone" = "layer") {
   const params = Object.assign(Promise.resolve({ id }), { status: "fulfilled", value: { id } });
-  const view = render(editor(params, presentation));
-  await act(async () => undefined);
-  return { again: () => view.rerender(editor(params, presentation)) };
+  const view = await act(async () => render(editor(params, presentation)));
+  return { again: () => act(async () => view.rerender(editor(params, presentation))) };
 }
 
 /** The toast scope a failure would use, read as `present()` reads it when the answer arrives. */
@@ -548,8 +549,7 @@ describe("RadarForms: the editor", () => {
     ["an id that is no ULID", "nope"],
   ])("%s: one replace to the tab", async (_case, id) => {
     const view = await edit(id);
-    view.again();
-    await settle();
+    await view.again();
 
     expect(state.replace).toHaveBeenCalledExactlyOnceWith("/radars");
     expect(state.saveEdit).not.toHaveBeenCalled();
@@ -560,8 +560,7 @@ describe("RadarForms: the editor", () => {
     expect(state.replace).not.toHaveBeenCalled();
 
     state.list = { radars: [radarOf({ id: OTHER })], status: "success", error: null };
-    view.again();
-    await settle();
+    await view.again();
     expect(state.replace).toHaveBeenCalledExactlyOnceWith("/radars");
   });
 });

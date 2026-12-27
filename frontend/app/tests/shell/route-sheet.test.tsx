@@ -51,11 +51,11 @@ const escape = () => fireEvent.keyDown(document.activeElement ?? document.body, 
 /** Radix listens for a press outside one task after the sheet opens. */
 const outsideListenersReady = () => act(() => vi.advanceTimersByTimeAsync(0));
 
-/** A tap on the backdrop: Radix waits for the click that follows the press. */
-function tapBackdrop() {
+/** A tap on the backdrop: Radix waits for the click that follows the press, and answers a scripted one a microtask later. */
+async function tapBackdrop() {
   fireEvent.pointerDown(part("-overlay"), { pointerId: 2, button: 0 });
   fireEvent.pointerUp(part("-overlay"), { pointerId: 2, button: 0 });
-  fireEvent.click(part("-overlay"));
+  await act(async () => void fireEvent.click(part("-overlay")));
 }
 
 describe("RouteSheet, layer (the copy in @sheet)", () => {
@@ -80,7 +80,7 @@ describe("RouteSheet, layer (the copy in @sheet)", () => {
   it("a backdrop tap calls back() once", async () => {
     render(<Sheet />);
     await outsideListenersReady();
-    tapBackdrop();
+    await tapBackdrop();
     expect(state.back).toHaveBeenCalledTimes(1);
   });
 
@@ -158,7 +158,7 @@ describe("RouteSheet, layer (the copy in @sheet)", () => {
     render(<Sheet dismissible={false} />);
     await outsideListenersReady();
 
-    tapBackdrop();
+    await tapBackdrop();
     dragDown(part("-header"), 300);
     await act(() => vi.advanceTimersByTimeAsync(SHEET_DRAG_SETTLE_MS));
     escape();
@@ -202,7 +202,7 @@ describe("RouteSheet, onClose and leading (WP-26)", () => {
     const onClose = vi.fn();
     const { unmount } = render(<Sheet onClose={onClose} />);
     await outsideListenersReady();
-    tapBackdrop();
+    await tapBackdrop();
     expect(onClose).toHaveBeenCalledTimes(1);
     unmount();
 
@@ -288,7 +288,7 @@ describe("RouteSheet, standalone (a sheet address loaded directly)", () => {
     render(<Sheet presentation="standalone" />);
     await outsideListenersReady();
 
-    tapBackdrop();
+    await tapBackdrop();
     dragDown(part("-header"), 300);
     await act(() => vi.advanceTimersByTimeAsync(SHEET_DRAG_SETTLE_MS));
     expect(state.back).not.toHaveBeenCalled();
