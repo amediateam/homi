@@ -5,6 +5,8 @@ namespace App\Console\Commands\Intake;
 use App\Models\ReferenceCity;
 use App\Models\SourceChannel;
 use App\Services\Intake\ChannelListingWriter;
+use App\Services\Owner\PersonalWrites;
+use App\Services\Parsing\PiiMasker;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -29,7 +31,7 @@ final class ManageChannel extends Command
             return self::FAILURE;
         }
 
-        return DB::transaction(function () use ($writer, $name, $city): int {
+        return PersonalWrites::run(fn (): int => DB::transaction(function () use ($writer, $name, $city): int {
             $query = SourceChannel::query()->lockForUpdate();
             $matches = preg_match('/^-?\d+$/D', $name)
                 ? $query->where('tg_id', $name)->get()
@@ -53,10 +55,11 @@ final class ManageChannel extends Command
                 $channel->save();
             }
             $this->table(['Telegram id', 'Username', 'Title', 'City', 'Opted out at'], [
-                [$channel->tg_id, $channel->username, $channel->title, $channel->city, $channel->opted_out_at?->toIso8601String()],
+                [$channel->tg_id, PiiMasker::forReader($channel->username ?? ''), PiiMasker::forReader($channel->title ?? ''),
+                    $channel->city, $channel->opted_out_at?->toIso8601String()],
             ]);
 
             return self::SUCCESS;
-        });
+        }, 3));
     }
 }

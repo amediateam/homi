@@ -3,6 +3,7 @@
 namespace App\Console\Commands\Intake;
 
 use App\Models\ChannelListing;
+use App\Models\ChannelPhoneDenial;
 use App\Services\Intake\ChannelListingWriter;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -32,7 +33,9 @@ final class PurgeIntake extends Command
                 return 1;
             });
         }
-        $this->info("Purged {$count} channel listing(s).");
+        $cutoff = now()->subDays(Config::integer('retention.tables.channel_phone_denials.rule.days'));
+        $denials = ChannelPhoneDenial::query()->whereRaw('coalesce(last_hit_at, created_at) <= ?', [$cutoff])->delete();
+        $this->info("Purged {$count} channel listing(s) and {$denials} denial(s).");
 
         return self::SUCCESS;
     }

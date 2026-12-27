@@ -44,6 +44,7 @@ Schedule::command('intake:process')->everyFiveMinutes()->withoutOverlapping(10)-
 Schedule::call([MatchChannelListing::class, 'queueWithdrawnMains'])->name('matching:withdrawn-mains')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
 Schedule::command('intake:reprice')->dailyAt('05:05')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
 Schedule::command('medians:compute')->dailyAt('05:30')->timezone('Asia/Tashkent')->withoutOverlapping(60)->onOneServer();
+Schedule::command('intake:expire')->dailyAt('04:15')->timezone('Asia/Tashkent')->withoutOverlapping(60)->onOneServer();
 Schedule::command('intake:purge')->dailyAt('04:25')->timezone('Asia/Tashkent')->withoutOverlapping(60)->onOneServer();
 
 // HOMI's own dollar rate (WP-96): the Central Bank's rate, read at 09:05, 10:05 and 11:05 in Tashkent, so that a
