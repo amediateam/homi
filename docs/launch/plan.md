@@ -31,7 +31,7 @@ Stages 1, 2 and the packages of section 4 run at the same time. Stage 3 starts w
 
 ### Stage 1. The servers get the intake (development track)
 
-1. Deploy `main` with WP-105 to staging, then to production: a backup first, then the four migrations of 2026-12-27.
+1. Deploy `main` with WP-105 to staging, then to production: a backup first, then the migrations of 2026-12-27.
 2. `source.reference` and `source.cities` to `native` on both: with `sources:set`, or by the default once WP-111 is deployed. A collector takes its city codes from
    `GET /api/v1/reference`, so this comes before the first push. Then `geo:load-boundaries`.
 3. Settings: `AUTHOR_KEY_SECRET` is read back as present, `MATCHING_ENABLED=true`, `INTAKE_MEDIA_HOSTS` as soon as the
@@ -116,10 +116,10 @@ shown until then), translation, phones inside pictures.
 | Maintainer of `telegram.uz` | the client of [the intake](../api/intake.md), a public HTTPS host for photos, events for edits and removals, the rent term, city codes of the whole country, the list of channels, a production deployment; the date of the first test push | stage 3 |
 | Head of HOMITECH | the tokens of both bots | stage 2 |
 | | the numeric Telegram id of the person on duty | stage 2: alerts and moderation |
-| | the approval of the new privacy text (WP-107) | stage 5 |
+| | the reading of the Uzbek privacy text of WP-107 (the Russian one is approved, DEC-159) | stage 5 |
 | | the status of Yangi Toshkent: it is a district of the city of Tashkent now. After the first real listings a change means moving rows | stage 3 |
 | | the logo, two public PostHog keys, the reading of the Uzbek texts, a copy of the servers' settings in the password manager | stage 6 |
-| Development track | stages 1, 4 and 5, WP-107 to WP-111, HOMI's own map file | |
+| Development track | stages 1, 4 and 5, WP-107 to WP-112, HOMI's own map file | |
 
 ## 6. Risks
 

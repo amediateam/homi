@@ -51,7 +51,7 @@ it.each(locales)("renders the %s policy, including the cabinet terms even when t
   const main = screen.getByRole("main");
   expect(within(main).getAllByRole("heading", { level: 2 })).toHaveLength(5);
   expect(within(main).getByRole("heading", { level: 3, name: privacy.requests })).toBeTruthy();
-  expect(container.querySelector("time")?.dateTime).toBe("2026-12-26");
+  expect(container.querySelector("time")?.dateTime).toBe("2026-12-27");
   expect(main.textContent).toContain(privacy.operator.replace("{brand}", site.name));
   expect(main.textContent).toContain(new URL(site.siteUrl).host);
   expect(main.textContent).toContain(privacy.noModel.replace("{brand}", site.name));
@@ -73,6 +73,10 @@ it.each(locales)("renders the %s policy, including the cabinet terms even when t
   expect(privacy.visit).toMatch(/IP.*\b14\b/);
   expect(main.textContent).toContain(privacy.copy);
   expect(privacy.retention).toMatch(/180.*90/);
+  for (const text of [privacy.listingsKept, privacy.withdraw, privacy.withdrawn]) expect(main.textContent).toContain(text);
+  expect(privacy.listingsKept).toMatch(/\b60\b.*\b90\b.*\b90\b/);
+  expect(privacy.withdraw).toContain({ ru: "три года", uz: "uch yil", en: "three years" }[locale]);
+  expect(privacy.withdrawn).toMatch(/\b14\b/);
   expect(privacy.answers).toContain("90");
   expect(privacy.backups).toMatch(/21.*30/);
   expect(main.textContent).toContain(privacy.backups);
