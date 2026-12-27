@@ -202,7 +202,7 @@ its row is its place in the queue.
 | [WP-108](WP-108-intake-signals.md) | Signals of the intake: metrics, alerts, the day's numbers | WP-105 | REVIEW (#328) |
 | [WP-109](WP-109-sent-cards.md) | Cards already sent follow a channel listing that left | WP-105 | REVIEW (#327) |
 | [WP-110](WP-110-landing-channels.md) | The landing over channel listings | WP-101, WP-105 | REVIEW (#329) |
-| [WP-111](WP-111-native-defaults.md) | `native` as the server default, `launch:check` and the launch documents without the old product | WP-108, WP-110 | REVIEW |
+| [WP-111](WP-111-native-defaults.md) | `native` as the server default, `launch:check` and the launch documents without the old product | WP-108, WP-110 | REVIEW (#330) |
 | [WP-48](WP-48-stubs-off.md) | Stubs off: contract tests across drivers, flags to real sources | WP-41 … WP-47, WP-84 … WP-86 | WAITING (part A merged in #167; part B as written is dropped by DEC-154: no `legacy` default on a server; the `native` listing driver is WP-100, the landing's is WP-101; #311 closed, its branch deleted on 2026-12-26, the commits stay under `refs/pull/311/head`) |
 | [WP-87](WP-87-request-relay.md) | Relay of requests on legacy `gate` listings | WP-85, WP-41, WP-50 | WAITING (will not be built as specified: DEC-154, nothing more is taken from the old product) |
 
