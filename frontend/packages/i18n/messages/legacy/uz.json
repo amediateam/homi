@@ -891,6 +891,8 @@
     "reviewNote": "Chop etilishidan oldin odatiy tekshiruvda. Kvartiradan {code} kodi bilan dumaloq video kerak — botga yuboring.",
     "refused": "Eʼlon tekshiruvdan oʻtmadi, shuning uchun uni chop etmaymiz. Agar bu xato boʻlsa, qoʻllab-quvvatlashga yozing.",
     "reviewGot": "Videoni oldik — tekshiryapmiz.",
+    "reviewPhotos": "Tekshiruv uchun yana rasm kerak: xona toʻliq, oshxona, hammom.",
+    "addPhotos": "Rasm qoʻshish",
     "held": "Qoʻllab-quvvatlash qarori bilan pauzada — qoʻllab-quvvatlashga yozing.",
     "addAnother": "Yana bitta kvartirani ijaraga berish",
     "confirmRented": "«Ijaraga berildi» deb belgilansinmi? Eʼlon lentadan chiqadi, javob kutayotganlarga kvartira ijaraga berilganini aytamiz.",

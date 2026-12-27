@@ -319,6 +319,9 @@ Changed:
   (`refused: true`, never from HOMI's server) comes after the review and before `held`: «Не опубликовано», `own.refused`
   and the actions of a held one. `409 owner_answer_in_bot` on a status change shows `own.feeInBot` on the card and the
   panel (*added by the intake of `index-cC-e-lty.js`*; rows 84–86, [WP-95](WP-95-catch-up-owner-refusal.md)).
+- Since legacy release `index-DCrcEeq-.js` a listing in review with `review_photos` (never from HOMI's server) has
+  `own.reviewPhotos` above its note and the one action «Добавить фото» on the card and in the panel's bar (*added by the
+  intake of `index-DCrcEeq-.js`*; row 87, [WP-113](WP-113-catch-up-review-photos.md)).
 - Actions by status (BR-APP-088, DEC-73, DEV-056):
 
   | Listing | Card | Panel footer (SCR-059) |

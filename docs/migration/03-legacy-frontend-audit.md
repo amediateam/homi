@@ -24,10 +24,12 @@ pin. The intake of `index-iUBzVnPW.js` (2026-12-24) pinned that release (product
 the legacy documents, not checked against production; source at SVN r53; `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md`),
 the previous pin. The intake of `index-BQ21TiYL.js`, the second of 2026-12-24, pinned that release (production
 `Last-Modified` Tue, 22 Dec 2026 21:36:25 GMT from the sync report, not checked against production; source at SVN r54),
-the previous pin. The intake of `index-cC-e-lty.js` (2026-12-25) pins that release (production `Last-Modified` Thu, 24
+the previous pin. The intake of `index-cC-e-lty.js` (2026-12-25) pinned that release (production `Last-Modified` Thu, 24
 Dec 2026 00:36:37 GMT from the legacy documents, not checked against production; source at SVN r61). The revisions
 between the two are no releases: r55 (the CSS minifier of the recovered build), r56 (a lost space in the market sheet)
-and r57 … r60 (the parity runners).
+and r57 … r60 (the parity runners). The intake of `index-DCrcEeq-.js` (2026-12-28, DEC-160) pins that release (production
+`Last-Modified` Sun, 27 Dec 2026 21:05:42 GMT from the sync report, not checked against production; source: uncommitted
+changes of the working copy over SVN r61).
 Text added for a later release names that release. "At the pin" in text
 written before those intakes cites the code at r27. Text of the intake of `index-BnFvC-Ft.js` cites a file at r29 when
 it had not changed since ("at r29"; `svn info` Last Changed Rev), else the release's delta units
@@ -48,7 +50,8 @@ and diffs. Text of the intake of `index-iUBzVnPW.js` cites r53 ("at r53") from `
 uncommitted edits of a later release that day and was not read (`wave-1/baseline.md`). Text of the intake of
 `index-BQ21TiYL.js` cites r54 ("at r54") from the r54 diffs and the r54 copies of the locale files and `owner.js`. Text
 of the intake of `index-cC-e-lty.js` cites r61 ("at r61") from the r61 diffs and the r61 copies of `OwnerForm.jsx`,
-`OwnerListings.jsx`, `OwnerPanel.jsx`, `owner.js` and `$KVADRO_ROOT/docs/api.md`. A
+`OwnerListings.jsx`, `OwnerPanel.jsx`, `owner.js` and `$KVADRO_ROOT/docs/api.md`. Text of the intake of
+`index-DCrcEeq-.js` cites the working copy of 2026-12-28 over r61 ("at r61+"). A
 file the diff gives no line for is cited without one. Other line numbers are those of the audited tree. The
 Telegram WebApp integration is in [`05-telegram-miniapp-audit.md`](05-telegram-miniapp-audit.md) (`TMA-NNN`). Endpoints
 are named by `METHOD path`; their `API-NNN` ids are in `08-api-inventory.md`. The machine-readable screen list is
@@ -83,7 +86,9 @@ parity base (`$KVADRO_ROOT/demo/app/docs/releases/2026-12-23_index-BQ21TiYL/REPO
 parallel run before that `gl-crash-picker` differed in the order or number of its requests, and three runs of its own
 were identical), and at `index-cC-e-lty.js` 271 (210 base, 7 of them new; 36 filter; 25 GL), all identical before and
 after the release became the new parity base
-(`$KVADRO_ROOT/demo/app/docs/releases/2026-12-24_index-cC-e-lty/REPORT.md`; legacy's own figures). Those ran on mocks
+(`$KVADRO_ROOT/demo/app/docs/releases/2026-12-24_index-cC-e-lty/REPORT.md`; legacy's own figures), and at
+`index-DCrcEeq-.js` 278 (217 base, 7 of them new; 36 filter; 25 GL), all identical
+(`$KVADRO_ROOT/demo/app/docs/releases/2026-12-27_index-DCrcEeq-/REPORT.md`; legacy's own figures). Those ran on mocks
 that the recovery authors inferred from the code, not on the real API (`$KVADRO_ROOT/demo/app/tools/parity/README.md`,
 `$KVADRO_ROOT/CLAUDE.md` "Commands"); the mocks of the owner cabinet and of the contact request are theirs too
 (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs:253-301` at r31), and since `index-CIa0Ldj2.js` the mocks take the
@@ -2869,6 +2874,10 @@ The app only reacts to their results. Status: CONFIRMED (calls seen in code; nat
       and `own.reviewGot` without one, where `own.held` stood. The note still shows only for `withdrawn`, or `paused`
       with `held`, and the actions did not change (BR-APP-140, LB-APP-103; `OwnerListings.jsx:45-82,113,153-195,228-230`
       at r61).
+    - Since release `index-DCrcEeq-.js` a listing that is `paused` with `held`, not `withdrawn` and has `review_photos`
+      gets the primary button «Добавить фото» (`own.addPhotos`) between «Отклики» and «Поддержка»; it opens the form at
+      the photos. In review its note is `own.reviewPhotos` instead of `own.reviewText` or `own.reviewGot` (BR-APP-141,
+      LB-APP-106, LB-APP-107; `OwnerListings.jsx:64-97,200-219` at r61+).
     - The card tip «Вот здесь ваши отклики» appears on the first card with pending requests (SCR-060).
   - **Below the list**, in «Актуальные» only: «+ Сдать ещё одну квартиру» (the limit sheet when `can_add` is false) and
     the foot line «Можно сдавать до {n} квартир сразу.» (`OwnerListings.jsx:462-470`).
@@ -2972,7 +2981,8 @@ The app only reacts to their results. Status: CONFIRMED (calls seen in code; nat
     instead; without a `review_code` the place of the code stays empty (LB-APP-101; `OwnerPanel.jsx:287-297` at r54).
     Since release `index-cC-e-lty.js` the note without a code is `own.reviewGot` «Кружок получили — проверяем.», and a
     refused listing that is not in review has `own.refused` when it is `paused` with `held` (BR-APP-140;
-    `OwnerPanel.jsx:295-307` at r61).
+    `OwnerPanel.jsx:295-307` at r61). Since release `index-DCrcEeq-.js` a listing in review with `review_photos` has the
+    line `own.reviewPhotos` above that note (BR-APP-141; `OwnerPanel.jsx:305-320` at r61+).
 - **Footer by status** (`OwnerPanel.jsx:151-218`):
 
   | Listing | Footer |
@@ -2983,6 +2993,7 @@ The app only reacts to their results. Status: CONFIRMED (calls seen in code; nat
   | anything else (`rented`, `removed`, `rejected`) | «Отклики» (only when requests > 0) and «Сдать ещё одну» |
   | since `index-BQ21TiYL.js`: in review (`review`, not `withdrawn`), neither manageable by the first row nor a draft | nothing (`OwnerPanel.jsx:128-129,204-205` at r54); `active` without `held` therefore keeps the five tabs (LB-APP-102) |
   | since `index-cC-e-lty.js`: refused (`refused`), not in review | no row of its own: «Поддержка» when `paused` with `held`; without `held` the five tabs stay (LB-APP-103; `OwnerPanel.jsx:131-137,171-240` at r61) |
+  | since `index-DCrcEeq-.js`: in review with `review_photos` | «Добавить фото», which opens the form at the photos and sends `owner_hint_opened {field: "photos"}` (BR-APP-141; `OwnerPanel.jsx:218-225,271-279` at r61+) |
 
 - **Fill hints** (manageable listings only), «Чтобы объявление было полнее» (`OwnerPanel.jsx:220-244,289-329`):
   - the count «n из 5» and a 5-segment bar; since release `index-YX9bFVws.js` the first number rolls to each new value
@@ -3395,7 +3406,7 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
 
 - **Locales:** `ru`, `uz_Latn`, `en`. Intl locales are `ru-RU`, `uz-Latn-UZ`, `en-GB`. Numbers in `uz_Latn` are
   formatted with `ru-RU` (space thousands separator, decimal comma) (`$KVADRO_ROOT/demo/app/src/i18n/index.js:16-74`).
-- **Keys:** **607 top-level keys in each locale** at the pinned release `index-cC-e-lty.js`, at `index-BQ21TiYL.js` and at `index-iUBzVnPW.js` (604 at `index-BUU2_cHg.js`
+- **Keys:** **607 top-level keys in each locale** at the pinned release `index-DCrcEeq-.js`, at `index-cC-e-lty.js`, at `index-BQ21TiYL.js` and at `index-iUBzVnPW.js` (604 at `index-BUU2_cHg.js`
   and `index-Bu4n8zm5.js`, 597 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`, 587 at
   `index-CIa0Ldj2.js`, 569 at `index-CBlEKxdL.js`), 607 in the union. No key is missing in any locale (CONFIRMED). A
   plural object counts as one key.
@@ -3412,8 +3423,8 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
     `index-YX9bFVws.js` (10 keys, named below; counted in the locale files at r38, which the checkout holds), 604 after
     `index-BUU2_cHg.js` (7 keys, named below; counted in the locale files at r50), 607 after `index-iUBzVnPW.js` (3
     keys, named below; 604 plus the three lines the r53 diff adds to each locale file), 607 after
-    `index-BQ21TiYL.js` (5 keys added and 5 removed, named below), 607 after `index-cC-e-lty.js`, which does not touch
-    the three locale files.
+    `index-BQ21TiYL.js` (5 keys added and 5 removed, named below), 607 after `index-cC-e-lty.js` and after
+    `index-DCrcEeq-.js`, which do not touch the three locale files.
   - The 59 keys of `index-CBlEKxdL.js`: `own.group`, `own.title`, `own.free`, `own.limitValue`, `own.limitSheetTitle`,
     `own.limitSheetText`, `own.mine`, `own.pendingShort`, `own.reqTip.tab`, `own.draftShort`; `contact.cta`,
     `contact.sent`, `contact.title`, `contact.lead`, `contact.leadNoTime`, `contact.who` and `contact.who.{one, couple,
@@ -3463,6 +3474,9 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
   - `index-cC-e-lty.js` adds four keys and changes one value, all in the owner chunk's own dictionary (**Texts of release
     `index-cC-e-lty.js`** below). The HOMI catalogue was re-imported in the intake of this release: 601 names of the main
     dictionary and 220 of the owner dictionary, 821 in all (817 before).
+  - `index-DCrcEeq-.js` adds two keys, both in the owner chunk's own dictionary (**Texts of release `index-DCrcEeq-.js`**
+    below). The HOMI catalogue was re-imported in the intake of this release: 601 names of the main dictionary and 222 of
+    the owner dictionary, 823 in all.
   - Method: the object literal of each locale file is parsed and its depth-1 keys counted, per SVN revision of the
     locale files (r9, r24, r25, r27). Counting quoted key lines (`^  '`) gives one less, because the plural key
     `listings` is unquoted; the 472 of `25` §1 matches that line count at `index-BNLZFfL0.js`. The locale files of
@@ -3602,6 +3616,14 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
   | `own.feeInBot` | «Вопрос отправили в чат с ботом — ответьте там одной кнопкой» | «Bot chatiga savol yubordik — oʻsha yerda bitta tugma bilan javob bering» | «We sent a question to the bot chat — answer it there with one tap» | SCR-059 |
   | `own.rejected.agent` (new value) | «Этот номер у нас в списке риелторов. «Сдать квартиру» пока только для хозяев. Если это ошибка, напишите в поддержку.» | «Bu raqam bizda maklerlar roʻyxatida. «Ijaraga berish» hozircha faqat uy egalari uchun. Xato boʻlsa, qoʻllab-quvvatlashga yozing.» | «This number is on our list of agents. “Rent out” is for owners only for now. If this is a mistake, contact support.» | SCR-054 |
 
+- **Texts of release `index-DCrcEeq-.js`** (2 new keys of the owner chunk's own dictionary; ru `owner.js:215-216`, en
+  `:462-463`, uz_Latn `:706-707` at r61+):
+
+  | Key | ru | uz_Latn | en | Used by |
+  | --- | -- | ------- | -- | ------- |
+  | `own.reviewPhotos` | «Для проверки нужны ещё фото: комната целиком, кухня, ванная.» | «Tekshiruv uchun yana rasm kerak: xona toʻliq, oshxona, hammom.» | «The check needs more photos: the whole room, the kitchen, the bathroom.» | SCR-057, SCR-059 |
+  | `own.addPhotos` | «Добавить фото» | «Rasm qoʻshish» | «Add photos» | SCR-057, SCR-059 |
+
 - **Keys built at runtime** (every value must exist, or `t()` throws; since release `index-CIa0Ldj2.js` `t()` falls back
   instead, see **Quirks**):
 
@@ -3650,7 +3672,8 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
     `own.reviewNote` and `own.status.review`; `own.verified` now reads «Опубликовано на kvadro²» (ru
     `owner.js:122,204-210`, en `:368,443-450`, uz_Latn `:608,680-687` at r54). Since release `index-cC-e-lty.js` there are
     **220**: `own.status.refused`, `own.refused`, `own.reviewGot` and `own.feeInBot`; `own.rejected.agent` has a new value
-    (**Texts of release `index-cC-e-lty.js`** above; counted in each block at r61). Three keys are plural
+    (**Texts of release `index-cC-e-lty.js`** above; counted in each block at r61). Since release `index-DCrcEeq-.js` there
+    are **222**: `own.reviewPhotos` and `own.addPhotos` (counted in each block at r61+). Three keys are plural
     objects: `own.panel.waiting`, `own.v.newRequests` and `own.days`. The largest groups are `own.panel.*` 13,
     `own.tab5.*` 8, `own.status.*` 8 (9 since `index-BQ21TiYL.js`, 10 since `index-cC-e-lty.js`), `own.answered.*` 7, `own.req.*` 6, then `own.toast.*`, `own.tenant.*`,
     `own.stat.*` and `own.need.*` with 5 each.
@@ -3665,7 +3688,7 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
     SCR-062).
   - Two families are easy to confuse. `owner.*` is in the main dictionary: the chip, the info sheet and the filter
     labels. `own.*` is the cabinet: 10 keys in the main dictionary and 207 in `owner.js` (210 since
-    `index-B8IA72mi.js`, 216 since `index-BQ21TiYL.js`, 220 since `index-cC-e-lty.js`). `own.verified`, the preview
+    `index-B8IA72mi.js`, 216 since `index-BQ21TiYL.js`, 220 since `index-cC-e-lty.js`, 222 since `index-DCrcEeq-.js`). `own.verified`, the preview
     line of SCR-055, is not `owner.verified`, the chip.
   - **An unknown key throws**, as in `t()`: `lookupOwn` returns `undefined` (`owner.js:701`), and `formatEntry` reads
     `entry.other` of it (`i18n/index.js:119-121`). The file says so itself (`owner.js:4`). The keys
@@ -3703,7 +3726,7 @@ The counts below come from parsing `$KVADRO_ROOT/demo/app/src/i18n/locales/{ru,u
   r36). 2026-11-20 (`index-YX9bFVws.js`) added the 10 keys of its table above and changed none
   (`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md:18` at r39). 2026-12-20 (`index-iUBzVnPW.js`) added the 3 keys named above
   and changed none. 2026-12-23 (`index-BQ21TiYL.js`) added 5 keys, removed 5 and changed 2, as named above. 2026-12-24
-  (`index-cC-e-lty.js`) changed only the owner dictionary.
+  (`index-cC-e-lty.js`) and 2026-12-27 (`index-DCrcEeq-.js`) changed only the owner dictionary.
 
 ### 3.2 Client storage: localStorage `kv-*` and Telegram DeviceStorage
 
@@ -3803,7 +3826,8 @@ at r50); a create from the step after a chip or rooms sends none. Release `index
 (`$KVADRO_ROOT/docs/api.md:1332-1334,1381-1393` (r53)): 35 events. A `fav` strip that the un-tapped heart hides, and a
 strip hidden by either share button, send no event of their own. Release `index-BQ21TiYL.js` adds no event, only the
 `src` value `news` of `owner_entry`; the check before the publication sends nothing. Release `index-cC-e-lty.js` adds no
-event either: the refusal and the question in the bot send nothing.
+event either: the refusal and the question in the bot send nothing. Since release `index-DCrcEeq-.js` «Добавить фото» of
+the panel sends `owner_hint_opened` with `field: "photos"`; the same button of «Мои объявления» sends nothing.
 
 **(b) PostHog** (`$KVADRO_ROOT/demo/app/src/lib/analytics.js`). The key and host come from `meta.analytics`.
 
@@ -4210,7 +4234,7 @@ BR-APP-127, BR-APP-128) the same way (`decisions/2026-12-03-developer-answers.md
 | BR-APP-085 | **Rejection outcomes** (since release `index-CBlEKxdL.js`). `status: "rejected"` with `reject_reason` `agent` (the default), `fraud` or `limit` shows SCR-054. On a draft, `reject_reason` `not_uz` / `not_own` is an inline error on the phone step: one field with two meanings. A publish answered `rejected:<reason>` re-reads the listing. If the server's copy is rejected, it is used; otherwise the listing is marked rejected locally with that reason. Then the phone step shows. Since release `index-cC-e-lty.js` the text of `agent` names a list of realtors (SCR-054). HOMI shows no reason (default 26, DEC-82). | `OwnerForm.jsx:708-721,1484-1488,1514-1515` (at r31); `$KVADRO_ROOT/docs/api.md:1368-1369` (r31); `owner.js:107-108` (at r61) |
 | BR-APP-086 | **Contact mode** (since release `index-CBlEKxdL.js`). A tap changes the mode at once (light haptic), sends `POST …/contact_mode`, and the answer replaces the listing. On an error the previous state comes back, with an error haptic and a footer error. A tap on the current mode does nothing. A `null` mode shows no selection, and publish does not ask for one (LB-APP-056). | `OwnerForm.jsx:644-667,906-929` (at r31) |
 | BR-APP-087 | **Publish** (since release `index-CBlEKxdL.js`). One at a time. First a flush; if it fails, back to the form with the save-failed text. Then `POST …/publish`, the same call that saves edits of a published listing. On success: a celebration (new) or a success haptic (edit; since release `index-YX9bFVws.js` followed by the 900 ms done phase of the button, BR-APP-114), `onChanged` (refetches the lists and the pending counter, `App.jsx:144-147`), then the done step. Errors by `detail`: a `missing:` list that includes `limit` → `own.limitText` and «Мои объявления»; one that includes `status`, or `409` with `status:…` → `own.notEditable` and «Мои объявления»; `rejected:<reason>` → BR-APP-085; `missing:` with `phone` → the phone step; any other `missing:` → the form with highlights (and the save-failed text when the client itself sees nothing missing). Otherwise a network failure gives `own.publishOffline` / `own.editOffline`, and anything else `own.publishFailed` / `own.saveFailed`. Since release `index-BQ21TiYL.js` an answer with `review: true` plays the success haptic without a celebration and opens the review screen instead (BR-APP-138). Since release `index-cC-e-lty.js` an answer with `refused: true` and no `review` opens the screen «Не опубликовано» (BR-APP-140); a new listing plays the celebration's haptic all the same (LB-APP-104). | `OwnerForm.jsx:668-741` (at r31); `$KVADRO_ROOT/docs/api.md:1450-1454` (r31); `OwnerForm.jsx:872-882` (at r54); `OwnerForm.jsx:872-884,1082-1101` (at r61) |
-| BR-APP-088 | **Status actions of an owner listing** (since release `index-CBlEKxdL.js`). List card: a draft offers «Удалить» and «Продолжить». `active` / `paused` (not `withdrawn`, not `held`) offer «Отклики», «Пауза» / «Вернуть» and «Сдано». `held` or `withdrawn` offer «Отклики» (when requests > 0) and «Поддержка». Anything else offers «Отклики» when requests > 0. The panel adds «Изменить» and «Снять» for manageable listings (SCR-059). «Сдано», «Снять» and «Удалить» on a draft ask through `showConfirm`: «Отметить «Сдано»? Объявление уйдёт из ленты, а тем, кто ждёт ответа, скажем, что квартиру сдали.», «Снять объявление?», «Удалить черновик?». One change runs at a time. On success: a success haptic and the toast `own.toast.*` («Отметили «Сдано». Поздравляем!», «На паузе: в ленту и радар не уходит», «Снова в ленте», «Сняли объявление», «Черновик удалили»). In the list, a deleted draft leaves the list and other listings are replaced by the answer; then the list and the pending counter are refetched. The panel only reloads the listing screen. Errors: an error haptic and the toast `own.actionOffline` or `common.saveFailed`. Nothing leads out of `rented` or `removed`: there is no relisting. «Снять» exists only on the panel. Since release `index-BQ21TiYL.js` the panel of a listing in review has no actions, unless it is manageable by the rule above or a draft (BR-APP-138, LB-APP-102). Since release `index-cC-e-lty.js` an error with `detail: "fee"` gives the toast `own.feeInBot` on the panel and leaves the status as it was; the list shows `common.saveFailed` (BR-APP-140, LB-APP-105). A refused listing has the actions of its `status` and `held` (LB-APP-103). | `OwnerListings.jsx:80-170,322-361`; `OwnerPanel.jsx:87-218`; `owner.js:203-211,765-775` (at r31); `$KVADRO_ROOT/docs/api.md:1455-1457` (r31); `OwnerPanel.jsx:128-129,204-205` (at r54); `OwnerPanel.jsx:116-125`; `OwnerListings.jsx:380-382` (at r61) |
+| BR-APP-088 | **Status actions of an owner listing** (since release `index-CBlEKxdL.js`). List card: a draft offers «Удалить» and «Продолжить». `active` / `paused` (not `withdrawn`, not `held`) offer «Отклики», «Пауза» / «Вернуть» and «Сдано». `held` or `withdrawn` offer «Отклики» (when requests > 0) and «Поддержка». Anything else offers «Отклики» when requests > 0. The panel adds «Изменить» and «Снять» for manageable listings (SCR-059). «Сдано», «Снять» and «Удалить» on a draft ask through `showConfirm`: «Отметить «Сдано»? Объявление уйдёт из ленты, а тем, кто ждёт ответа, скажем, что квартиру сдали.», «Снять объявление?», «Удалить черновик?». One change runs at a time. On success: a success haptic and the toast `own.toast.*` («Отметили «Сдано». Поздравляем!», «На паузе: в ленту и радар не уходит», «Снова в ленте», «Сняли объявление», «Черновик удалили»). In the list, a deleted draft leaves the list and other listings are replaced by the answer; then the list and the pending counter are refetched. The panel only reloads the listing screen. Errors: an error haptic and the toast `own.actionOffline` or `common.saveFailed`. Nothing leads out of `rented` or `removed`: there is no relisting. «Снять» exists only on the panel. Since release `index-BQ21TiYL.js` the panel of a listing in review has no actions, unless it is manageable by the rule above or a draft (BR-APP-138, LB-APP-102). Since release `index-cC-e-lty.js` an error with `detail: "fee"` gives the toast `own.feeInBot` on the panel and leaves the status as it was; the list shows `common.saveFailed` (BR-APP-140, LB-APP-105). A refused listing has the actions of its `status` and `held` (LB-APP-103). Since release `index-DCrcEeq-.js` a listing with `review_photos` has «Добавить фото» (BR-APP-141). | `OwnerListings.jsx:80-170,322-361`; `OwnerPanel.jsx:87-218`; `owner.js:203-211,765-775` (at r31); `$KVADRO_ROOT/docs/api.md:1455-1457` (r31); `OwnerPanel.jsx:128-129,204-205` (at r54); `OwnerPanel.jsx:116-125`; `OwnerListings.jsx:380-382` (at r61) |
 | BR-APP-089 | **Apartment limit** (since release `index-CBlEKxdL.js`). `max` and `can_add` come from `GET /api/owner/listings`; the texts assume 2 (LB-APP-057). When `can_add` is false, the Settings row shows «{max} из {max}» and opens the limit sheet (SCR-049), and «Сдать ещё одну квартиру» in the list opens the sheet. The panel's «Сдать ещё одну» does not check, so it reaches `POST` → `409` → the limit state. `POST` `409` gives «Уже две квартиры». A publish answered `missing:limit` gives the limit text. A phone rejection with reason `limit` gives «С этим номером уже сдаются 2 квартиры». | `SettingsScreen.jsx:230-262`; `OwnerListings.jsx:363-371`; `OwnerPanel.jsx:212`; `OwnerForm.jsx:695-700,747-759` (at r31); `$KVADRO_ROOT/docs/api.md:1406-1411,1434-1435` (r31) |
 | BR-APP-090 | **Answering requests** (since release `index-CBlEKxdL.js`). The actions are `give`, `decline`, `reason_found`, `reason_agent`, `undo` and `late`, one at a time, with no confirmation (not even for «Дать номер»). The answer replaces the item; when the answer has no name, the old name stays. A reason chosen in this session is remembered: the reason buttons hide, and «found» shows «Причина: …». `undo` or `decline` clears it. The toast is `own.answered.<action>`, or `own.unmarked` «Отметку сняли» for `undo` on a `given` request. A `409` reloads the list, and for `undo` also shows «Отменить уже нельзя: прошло больше 10 минут». Other errors show toasts. The server's flags `can_reason`, `can_undo` (10 minutes, per the texts) and `can_late` decide which buttons show. | `OwnerListings.jsx:493-560,600-650`; `owner.js:219-234` (at r31); `$KVADRO_ROOT/docs/api.md:1413-1427,1464-1466` (r31) |
 | BR-APP-091 | **Pending counter** (since release `index-CBlEKxdL.js`). One module-level number. It is fetched when the app starts (`App` mounts the hook) and whenever the document becomes visible; each mounted hook adds its own listener, and concurrent calls share one request. It is also fetched after the form's `onChanged`, after closing a requests page (list or panel) and after a status change in the list. Errors are ignored. Its consumers are the tab's red dot, the tab tip, and the Settings row's value and counter. A status change on the panel does not refresh it (LB-APP-059). | `$KVADRO_ROOT/demo/app/src/lib/ownerPending.js:6-57`; `App.jsx:141-147`; `OwnerListings.jsx:316-320,352`; `OwnerPanel.jsx:70-74` (at r31); `$KVADRO_ROOT/docs/api.md:1460-1462` (r31) |
@@ -4263,6 +4287,7 @@ BR-APP-127, BR-APP-128) the same way (`decisions/2026-12-03-developer-answers.md
 | BR-APP-138 | **The check before the publication** (since release `index-BQ21TiYL.js`; SCR-056, SCR-057, SCR-059). `review: true` in the answer of the publish, of a new listing or of an edit, opens the screen «На проверке» instead of «Готово»: the text, with `review_code` also the request for a round video message from the flat with that code, and «Открыть бот» (`GET /api/bot` → the chat with the bot; without a `username` or on an error the Mini App closes). A success haptic, no celebration. In «Мои объявления» and on the panel the status is «На проверке», after `withdrawn` and before the status; the panel shows the note with the code (LB-APP-101) and no action bar, except for a listing that is `active` or `paused` without `held`, or a draft (LB-APP-102). Which listings are checked, and what the server sends beside `review`, is open (`02` BR-API-201, Q-API-095). HOMI's own server never sets it (DEC-73): WP-94, L8, L9, L10. Since release `index-cC-e-lty.js` `review` without a code means that the video has come, and the check may end in a refusal (BR-APP-140). | `$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx:872-882,1026-1037,1052-1081`; `$KVADRO_ROOT/demo/app/src/features/owner/OwnerListings.jsx:49-51`; `$KVADRO_ROOT/demo/app/src/features/owner/OwnerPanel.jsx:128-129,204-205,287-297`; `$KVADRO_ROOT/demo/app/src/features/owner/owner.js:204-210` (at r54); `$KVADRO_ROOT/docs/api.md:612-614,1574-1576,1685-1688,1791-1792` (r54); parity `owner-form-publish`, `owner-form-review`, `owner-form-review-bot`, `owner-mine-review`, `owner-listing-mine-review` |
 | BR-APP-139 | **The launch from a news message** (since release `index-BQ21TiYL.js`). An owner launch for a new draft whose page query has `from=news` sends `owner_entry {src: "news"}` as BR-APP-136 does for `greeting`; any other value of `from` sends nothing. Where the link is used is open (`02` Q-API-096). HOMI: WP-94, L11. | `$KVADRO_ROOT/demo/app/src/lib/telegram/share.js:73-84`; `$KVADRO_ROOT/demo/app/src/app/App.jsx:63,204-211` (at r54); `$KVADRO_ROOT/docs/api.md:1409-1410,1475-1476` (r54); parity `owner-form-new-news`, `owner-form-new-other` |
 | BR-APP-140 | **The refusal, the received video and the question in the bot** (since release `index-cC-e-lty.js`; SCR-056, SCR-057, SCR-059). `refused: true` in the answer of the publish, of a new listing or of an edit, opens the screen «Не опубликовано» with `own.refused` and the single button «Мои объявления»; with `review` as well the review screen of BR-APP-138 wins. In «Мои объявления» and on the panel the status of a refused listing is «Не опубликовано», after `withdrawn` and `review` and before the status; its text `own.refused` shows in both, but only when the listing is `paused` with `held` (LB-APP-103). `review: true` without `review_code` means that the video has come: «Кружок получили — проверяем.» (`own.reviewGot`) stands after the general text on the done screen, and alone on the panel and on the card, whose note shows only when the listing is `paused` with `held`; while there is a code the card's note is `own.reviewText`, where it was `own.held`. A status change that fails with `detail: "fee"` changes nothing: the panel plays the error haptic and shows «Вопрос отправили в чат с ботом — ответьте там одной кнопкой» (`own.feeInBot`); «Мои объявления» shows `common.saveFailed` (LB-APP-105). When the server answers each is open (`02` BR-API-202, Q-API-097). HOMI's own server answers none of the three (DEC-73). HOMI: the field `refused`, one order of the states for the chip, the note, the actions and the done step, the error haptic, and `409 owner_answer_in_bot` with its toast in the list and on the panel: WP-95, L1 … L7. | `$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx:872-884,1052-1101`; `$KVADRO_ROOT/demo/app/src/features/owner/OwnerListings.jsx:45-82,113,228-230,380-382`; `$KVADRO_ROOT/demo/app/src/features/owner/OwnerPanel.jsx:116-137,295-307`; `$KVADRO_ROOT/demo/app/src/features/owner/owner.js:204-215,224` (at r61); `$KVADRO_ROOT/docs/api.md:1579-1585,1700-1705,1808-1811,1827-1831` (r61); parity `owner-form-refused`, `owner-form-refused-mine`, `owner-form-review-bot`, `owner-mine-refused`, `owner-listing-mine-refused`, `owner-listing-mine-review-got`, `owner-listing-mine-fee`, `owner-listing-mine-status-fail` |
+| BR-APP-141 | **The check asks for photos** (since release `index-DCrcEeq-.js`; SCR-052, SCR-057, SCR-059). `review_photos` of an owner listing, read with a truthy check, asks for more photos: «Для проверки нужны ещё фото: комната целиком, кухня, ванная.» (`own.reviewPhotos`) and the button «Добавить фото» (`own.addPhotos`). In «Мои объявления» the text stands instead of the line about the check (LB-APP-107), and the button shows for `paused` with `held` that is not `withdrawn`, whatever `review` says (LB-APP-106), between «Отклики» and «Поддержка». On the panel the text stands above the note of BR-APP-138 or BR-APP-140, and the bottom bar, empty in review until now, holds the button. Both open the form scrolled to the photos, as a fill hint does (BR-APP-093); only the panel sends `owner_hint_opened {field: "photos"}`. The whole form can be edited and saved by a publish. The screen after a publish does not read the field. When the server sets and clears it is open (`02` BR-API-203, Q-API-098). HOMI's own server never sets it (DEC-73). HOMI: both lines on the card and the panel, the button in review alone, and a form that shows nothing but the photos, because a listing in review is locked: WP-113, L1 … L10. | `$KVADRO_ROOT/demo/app/src/features/owner/OwnerListings.jsx:64-97,200-219`; `$KVADRO_ROOT/demo/app/src/features/owner/OwnerPanel.jsx:141-143,218-225,271-279,305-320`; `$KVADRO_ROOT/demo/app/src/features/owner/OwnerForm.jsx:544-567`; `$KVADRO_ROOT/demo/app/src/features/owner/owner.js:215-216` (at r61+); `$KVADRO_ROOT/docs/api.md:1392-1393,1583-1585,1662-1665,1713-1715,1824-1825` (r61+); parity `owner-mine-review-photos`, `owner-mine-review-photos-withdrawn`, `owner-mine-review-photos-uz`, `owner-mine-review-photos-add`, `owner-listing-mine-review-photos`, `owner-listing-mine-review-photos-en`, `owner-listing-mine-review-photos-add` |
 
 ## 5. Known legacy bugs (LB-APP, tag `bug`)
 
@@ -5352,7 +5377,7 @@ are proposals.
   «Снять» under it. Legacy expects `paused` with `held`, or a status of its own, and asks its own server about it.
 - **Evidence:** `$KVADRO_ROOT/demo/app/src/features/owner/OwnerPanel.jsx:128-129,204-205` (at r54);
   `$KVADRO_ROOT/docs/api.md:1638-1641,1685-1688` (r54); the sync report's "Что стоит знать".
-- **HOMI:** a listing in review has no actions, whatever its status (WP-94, L10).
+- **HOMI:** a listing in review has no actions, whatever its status (WP-94, L10), except «Добавить фото» (WP-113, L6).
 
 #### LB-APP-103 — A refused listing depends on `held`, and its status and its note are ordered differently (`decision`, CONFIRMED; trigger UNVERIFIED, Q-API-097)
 
@@ -5391,6 +5416,27 @@ are proposals.
   (r61).
 - **HOMI:** the error `409 owner_answer_in_bot` shows the toast in the list and on the panel; HOMI's own server never
   answers it (WP-95, L7).
+
+#### LB-APP-106 — «Добавить фото» of the card does not ask whether the listing is in review (`decision`, CONFIRMED; trigger UNVERIFIED, Q-API-098)
+
+- **Since:** release `index-DCrcEeq-.js`.
+- **Symptom:** the button of «Мои объявления» shows for every listing that is `paused` with `held`, not `withdrawn` and has
+  `review_photos`. With `refused: true`, or held by the support, it stands beside «Объявление не прошло проверку…» or the
+  text of the hold, and nothing says why photos are wanted. The panel asks for `review`.
+- **Evidence:** `$KVADRO_ROOT/demo/app/src/features/owner/OwnerListings.jsx:200-219`;
+  `$KVADRO_ROOT/demo/app/src/features/owner/OwnerPanel.jsx:218-225` (at r61+); `$KVADRO_ROOT/docs/api.md:1662-1665` (r61+);
+  `$KVADRO_ROOT/demo/app/docs/RECOVERY.md` §7 at r61+; parity `owner-mine-review-photos`.
+- **HOMI:** the request and the button show only in review, on the card and on the panel (WP-113, L2).
+
+#### LB-APP-107 — The card's request for photos hides what the check still waits for (`decision`, CONFIRMED)
+
+- **Since:** release `index-DCrcEeq-.js`.
+- **Symptom:** in «Мои объявления» `own.reviewPhotos` stands instead of `own.reviewText` or `own.reviewGot`, so the owner
+  does not read there whether the video has come. The panel shows both lines. The sync report speaks of the line «с кодом
+  для кружка», but the card never showed the code.
+- **Evidence:** `$KVADRO_ROOT/demo/app/src/features/owner/OwnerListings.jsx:72-86`;
+  `$KVADRO_ROOT/demo/app/src/features/owner/OwnerPanel.jsx:305-320` (at r61+).
+- **HOMI:** the card and the panel show both lines, the request first (WP-113, L5).
 
 ## 6. Reconstruction guesses and open questions
 
@@ -5444,12 +5490,12 @@ guesses (`$KVADRO_ROOT/demo/app/docs/RECOVERY.md:88-95`).
 | Kind | Count | Status |
 | ---- | ----- | ------ |
 | Screens and states (SCR) | 64: 24 `screen`, 14 `sheet`, 12 `overlay`, 2 `modal`, 12 `state` (SCR-046 and SCR-047 since `index-DY_DH7h-.js`, SCR-048 since `index-BnFvC-Ft.js`, SCR-049 to SCR-062 since `index-CBlEKxdL.js`, SCR-063 since `index-CIa0Ldj2.js`, SCR-064 since `index-iUBzVnPW.js`) | 64 CONFIRMED in the client (SCR-011 contains 2 inferred style details; for SCR-048 the bot side is UNVERIFIED; the server and bot sides of SCR-049 to SCR-062 are DOCUMENTED_ONLY or UNVERIFIED) |
-| i18n keys | 607 per locale (ru, uz_Latn, en) at the pinned release `index-cC-e-lty.js`, at `index-BQ21TiYL.js` and at `index-iUBzVnPW.js`, 604 at `index-BUU2_cHg.js` and `index-Bu4n8zm5.js`, 597 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`, 587 at `index-CIa0Ldj2.js`, 569 at `index-CBlEKxdL.js`, 510 at `index-BnFvC-Ft.js`, 482 at `index-DY_DH7h-.js`, 461 at the audit (§3.1); 0 missing; 17 plural since `index-BUU2_cHg.js` (`sheet.narrowSub`; 16 since `index-CIa0Ldj2.js`, 15 at `index-CBlEKxdL.js`, 14 up to `index-BNLZFfL0.js`); 8 unused (`listing.loadFailed` since `index-CIa0Ldj2.js`, `found.thanksYes` since `index-YX9bFVws.js`); plus 220 keys per locale in the owner chunk's own dictionary (3 plural; 207 up to `index-B8IA72mi.js`, which adds the three price hints, 210 up to `index-BQ21TiYL.js`, which adds the six of the check before the publication, and 216 up to `index-cC-e-lty.js`, which adds the four of its refusal, the received video and the question in the bot); the main dictionaries gain seven keys at `index-BUU2_cHg.js` (`sheet.narrow*`) and three at `index-iUBzVnPW.js` (`share.*`); `index-BQ21TiYL.js` adds five and removes five | CONFIRMED |
+| i18n keys | 607 per locale (ru, uz_Latn, en) at the pinned release `index-DCrcEeq-.js`, at `index-cC-e-lty.js`, at `index-BQ21TiYL.js` and at `index-iUBzVnPW.js`, 604 at `index-BUU2_cHg.js` and `index-Bu4n8zm5.js`, 597 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`, 587 at `index-CIa0Ldj2.js`, 569 at `index-CBlEKxdL.js`, 510 at `index-BnFvC-Ft.js`, 482 at `index-DY_DH7h-.js`, 461 at the audit (§3.1); 0 missing; 17 plural since `index-BUU2_cHg.js` (`sheet.narrowSub`; 16 since `index-CIa0Ldj2.js`, 15 at `index-CBlEKxdL.js`, 14 up to `index-BNLZFfL0.js`); 8 unused (`listing.loadFailed` since `index-CIa0Ldj2.js`, `found.thanksYes` since `index-YX9bFVws.js`); plus 222 keys per locale in the owner chunk's own dictionary (3 plural; 207 up to `index-B8IA72mi.js`, which adds the three price hints, 210 up to `index-BQ21TiYL.js`, which adds the six of the check before the publication, and 216 up to `index-cC-e-lty.js`, which adds the four of its refusal, the received video and the question in the bot, and 220 up to `index-DCrcEeq-.js`, which adds the two of the request for photos); the main dictionaries gain seven keys at `index-BUU2_cHg.js` (`sheet.narrow*`) and three at `index-iUBzVnPW.js` (`share.*`); `index-BQ21TiYL.js` adds five and removes five | CONFIRMED |
 | Client storage keys | 14 `kv-*` in localStorage at the pin (9 mirrored to DeviceStorage, 7 restored, with `kv-share` since `index-iUBzVnPW.js`; 13, 8 and 6 from `index-CBlEKxdL.js` to `index-Bu4n8zm5.js`; 11, 6 and 4 at `index-BnFvC-Ft.js`; 10, 5 and 3 at the audit) + 3 in sessionStorage (`kv-own-focus`, `kv-start-done`, and `kv-stale-reload` since `index-BWBs2Kjq.js`) + 1 dev-only | CONFIRMED |
 | Analytics | 35 journal events (`POST /api/events`) at the pinned release (the three `share_prompt_*` since `index-iUBzVnPW.js`; 32 at `index-BUU2_cHg.js` and `index-Bu4n8zm5.js`, with `narrow_step_shown` and `narrow_step_skipped`; 30 from `index-YX9bFVws.js` to `index-BWBs2Kjq.js`, with `owner_entry` and `landlord_share` since `index-YX9bFVws.js`; 28 at `index-CIa0Ldj2.js`, with six owner events; 22 at `index-CBlEKxdL.js`, with `owner_info_opened`), 16 at the audit, + PostHog `$pageview` with 19 screen names (`owner/form` and `owner/mine` since `index-CBlEKxdL.js`, `owner/listing` since `index-CIa0Ldj2.js`), autocapture, web vitals, exceptions (not «ResizeObserver loop» since `index-BWBs2Kjq.js`), replay; the four releases after `index-YX9bFVws.js` add no journal event (the no-access report is a call of its own, `POST /api/noaccess`) | CONFIRMED |
-| Business rules (BR-APP) | 140 (BR-APP-070 to 073 since `index-DY_DH7h-.js`, BR-APP-074 since `index-BnFvC-Ft.js`, BR-APP-075 to 103 since `index-CBlEKxdL.js`, BR-APP-104 to 111 since `index-CIa0Ldj2.js`, BR-APP-112 to 121 since `index-YX9bFVws.js`, BR-APP-122 since `index-D95lzbQ1.js`, BR-APP-123 and 124 since `index-K96obfF-.js`, BR-APP-125 and 126 since `index-B8IA72mi.js`, BR-APP-127 and 128 since `index-BWBs2Kjq.js`, BR-APP-129 to 131 since `index-BUU2_cHg.js`, BR-APP-132 since `index-Bu4n8zm5.js`, BR-APP-133 to 136 since `index-iUBzVnPW.js`, BR-APP-137 to 139 since `index-BQ21TiYL.js`, BR-APP-140 since `index-cC-e-lty.js`) | CONFIRMED (in BR-APP-112 the swipe-back case in BR-APP-121 the effect of reduced motion and in BR-APP-126 the busy button of an active twin are `inferred` from the code) |
+| Business rules (BR-APP) | 141 (BR-APP-070 to 073 since `index-DY_DH7h-.js`, BR-APP-074 since `index-BnFvC-Ft.js`, BR-APP-075 to 103 since `index-CBlEKxdL.js`, BR-APP-104 to 111 since `index-CIa0Ldj2.js`, BR-APP-112 to 121 since `index-YX9bFVws.js`, BR-APP-122 since `index-D95lzbQ1.js`, BR-APP-123 and 124 since `index-K96obfF-.js`, BR-APP-125 and 126 since `index-B8IA72mi.js`, BR-APP-127 and 128 since `index-BWBs2Kjq.js`, BR-APP-129 to 131 since `index-BUU2_cHg.js`, BR-APP-132 since `index-Bu4n8zm5.js`, BR-APP-133 to 136 since `index-iUBzVnPW.js`, BR-APP-137 to 139 since `index-BQ21TiYL.js`, BR-APP-140 since `index-cC-e-lty.js`, BR-APP-141 since `index-DCrcEeq-.js`) | CONFIRMED (in BR-APP-112 the swipe-back case in BR-APP-121 the effect of reduced motion and in BR-APP-126 the busy button of an active twin are `inferred` from the code) |
 | Legacy bugs (LB-APP, `bug`) | 52 (LB-APP-001 to 023, 046, 048, 049, 051, 052, 059 to 064, 068, 070, 071, 072, 074, 078, 079, 080, 084, 085, 087, 096, 097, 099, 100, 101, 104, 105; 15 from RECOVERY.md §7, 37 found here); of them fixed in legacy since `index-CIa0Ldj2.js`: 017, since `index-cC-e-lty.js`: 101; partly: 002, 008, 011, 022, 046, and 078 since `index-BQ21TiYL.js`. At r52, 097 is fixed and 019 is fixed for watched runtime failures | 39 CONFIRMED (the way into 099 `inferred`); 10 with the defect CONFIRMED but the trigger or impact UNVERIFIED (005, 006, 015, 016, 020, 022, 048, 060, 074, 079); 3 CONFIRMED with the effect derived from the code, not seen running (085, 087, 096) |
-| Questionable decisions (LB-APP, `decision`) | 53 (LB-APP-024 to 045, 047, 050, 053, 054 to 058, 065 to 067, 069, 073, 075 to 077, 081, 082, 083, 086, 088 to 091, 092 to 094 since `index-BUU2_cHg.js`, 095 and 098 since `index-Bu4n8zm5.js`, 102 since `index-BQ21TiYL.js`, 103 since `index-cC-e-lty.js`); of them fixed in legacy since `index-CIa0Ldj2.js`: 025; partly: 027, 029, 044, 058; decided for HOMI: 088 (DEC-89), 089 (DEC-90), 092 (DEC-131), 093 (DEC-132), 094 (DEC-134), each kept as legacy | CONFIRMED (the intent of 053, the server side of 076 and the time zone behind 083 UNVERIFIED) |
+| Questionable decisions (LB-APP, `decision`) | 55 (LB-APP-024 to 045, 047, 050, 053, 054 to 058, 065 to 067, 069, 073, 075 to 077, 081, 082, 083, 086, 088 to 091, 092 to 094 since `index-BUU2_cHg.js`, 095 and 098 since `index-Bu4n8zm5.js`, 102 since `index-BQ21TiYL.js`, 103 since `index-cC-e-lty.js`, 106 and 107 since `index-DCrcEeq-.js`); of them fixed in legacy since `index-CIa0Ldj2.js`: 025; partly: 027, 029, 044, 058; decided for HOMI: 088 (DEC-89), 089 (DEC-90), 092 (DEC-131), 093 (DEC-132), 094 (DEC-134), each kept as legacy | CONFIRMED (the intent of 053, the server side of 076 and the time zone behind 083 UNVERIFIED) |
 | `TODO: inferred from build` | 5 (4 in `src`, 1 in `vite.config.js`); the owner files of `index-CBlEKxdL.js` have none | UNVERIFIED |
 | Open questions (Q-APP) | 27 (Q-APP-001 to 022, 026 to 029 and 031 here; Q-APP-023 to 025 and 030 are in `24`) | open |
 | Telegram integration points (TMA) | 49 in `05-telegram-miniapp-audit.md` (44 used, 5 confirmed absences; TMA-049 since `index-Bu4n8zm5.js`) | CONFIRMED (2 server-side parts DOCUMENTED_ONLY, and the bot side of TMA-034) |

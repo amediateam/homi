@@ -310,12 +310,13 @@ of the owner cabinet, and DEC-136 … DEC-152 the same day, asked before the lau
 | DEC-151 | Opening a real author's number on production to prove the contact (2026-12-24) | Allowed at any time; the number is written nowhere and nobody is called. «всегда можно» | — | WP-48, WP-71 |
 | DEC-152 | The launch date (2026-12-24) | None: the launch is declared when the checklist is green, and the day of the old bot's post is agreed then. «По готовности (Рекомендую)» | — | WP-71 |
 | DEC-153 | What the privacy texts say of the fingerprint of an owner's number after his erasure (2026-12-25) | One paragraph in both texts: it stays with other users' realtor marks and blocks while their accounts exist, and with the mark itself up to three years, not linked to his account. A report for another reason stores no fingerprint. «1» | — | WP-44, WP-56, WP-61, WP-84 |
-| DEC-154 | What is still taken from the old product, and where listings come from (2026-12-25) | Nothing more is taken; `telegram.uz` pushes listings, maintained by a colleague. [Record](decisions/2026-12-25-own-data.md) | — | WP-48, WP-87 |
+| DEC-154 | What is still taken from the old product, and where listings come from (2026-12-25) | Nothing more is taken (one exception: DEC-160); `telegram.uz` pushes listings, maintained by a colleague. [Record](decisions/2026-12-25-own-data.md) | — | WP-48, WP-87 |
 | DEC-155 | With which cities HOMI launches (2026-12-25) | Every region of Uzbekistan. [Record](decisions/2026-12-25-all-regions.md) | — | WP-96, WP-97, WP-98 |
 | DEC-156 | Whether a search of the whole Andijan region takes in the city of Andijan (2026-12-26) | Yes. [Record](decisions/2026-12-26-andijan-in-region.md) | — | WP-99 |
 | DEC-157 | Whether the public site shows the listings of HOMI's owners (2026-12-26) | Yes, with the photo; the owner is told before he publishes and in both privacy texts. [Record](decisions/2026-12-26-owner-listings-on-the-site.md) | — | WP-101 |
 | DEC-158 | With which listings HOMI launches (2026-12-27) | It waits for the listings of the Telegram channels. [Record](decisions/2026-12-27-launch-with-channels.md) | the first pushes of `telegram.uz` | WP-71, WP-107 … WP-111 |
 | DEC-159 | What the privacy texts say of the listings of Telegram channels (2026-12-27) | The Russian text of WP-107 for the bot and the site, approved with two edits. [Record](decisions/2026-12-27-privacy-channels.md) | the reading of the Uzbek and English texts (DEC-149) | WP-107 |
+| DEC-160 | Whether release `index-DCrcEeq-.js` of the old product is taken in after DEC-154 (2026-12-28) | Yes, this release only: «надо перенести грамотно и умно». [Record](decisions/2026-12-28-release-DCrcEeq.md) | — | WP-113 |
 
 The 2026-12-16 intake pins `index-Bu4n8zm5.js`. WP-91 follows the intake after WP-65 and records
 L1–L8 under “Decided by the lead”. The developer decision register stays at DEC-134. The API contract and landing pin are unchanged ([baseline](wave-1/baseline.md)).
@@ -332,17 +333,22 @@ listing means and HOMI's own check; only its label changes, from «Провер�
 HOMI wants such a check is Q-SYS-010. The contract gains `owner_self`, `review` and `review_code`; the landing pin is
 unchanged ([baseline](wave-1/baseline.md)).
 
-The intake of `index-cC-e-lty.js` (2026-12-25) pins that release. WP-95 comes with it and records L1–L7 under "Decided by
+The intake of `index-cC-e-lty.js` (2026-12-25) pinned that release. WP-95 comes with it and records L1–L7 under "Decided by
 the lead"; they are technical, so the register gains no row. DEC-73 stays in force: the release's check can now end in a
 refusal, which the Mini App can show and HOMI's server never sets. The contract gains `refused` and the error code
 `owner_answer_in_bot`, which HOMI's server never answers; the landing pin is unchanged ([baseline](wave-1/baseline.md)).
+
+The intake of `index-DCrcEeq-.js` (2026-12-28) pins that release, as the one exception to DEC-154 (DEC-160). WP-113 comes
+with it and records L1–L10 under "Decided by the lead". DEC-73 stays in force: the check may now ask for more photos, which
+the Mini App can show and HOMI's server never does. The contract gains `review_photos`, and the three photo methods work
+on a listing in review; the landing pin is unchanged ([baseline](wave-1/baseline.md)).
 
 ### 8.2 Questions
 
 | ID | Question | Check that closes it | Who can answer |
 | -- | -------- | -------------------- | -------------- |
 | `Q-SYS-009` | Open on 2026-12-24: the request and its owner-cabinet addendum were sent, an answer is promised for 2026-12-25; the launch does not wait for the post in the old bot (DEC-152). Who is the operator's contact, and by when will the operator deliver the service key, the dump and the schema, and later the announcement in the old bot? `UNVERIFIED` | A named contact and dates in writing | Product owner |
-| `Q-SYS-010` | Does HOMI want a check of a new owner listing before its publication, with a round video message from the flat sent to the bot, as legacy has since `index-BQ21TiYL.js` (`02` BR-API-201)? Since `index-cC-e-lty.js` legacy also refuses a listing after its check (BR-API-202). Today the answer is no: DEC-73 publishes at once and checks afterwards. The Mini App can show the state and the refusal (WP-94, WP-95); the server and the bot have nothing for it. `UNVERIFIED` | A product decision; a yes amends DEC-73 and needs a server, a bot and an operator part of its own | Product owner |
+| `Q-SYS-010` | Does HOMI want a check of a new owner listing before its publication, with a round video message from the flat sent to the bot, as legacy has since `index-BQ21TiYL.js` (`02` BR-API-201)? Since `index-cC-e-lty.js` legacy also refuses a listing after its check (BR-API-202), and since `index-DCrcEeq-.js` it asks for more photos (BR-API-203). Today the answer is no: DEC-73 publishes at once and checks afterwards. The Mini App can show the state, the refusal and the request for photos (WP-94, WP-95, WP-113); the server and the bot have nothing for it. `UNVERIFIED` | A product decision; a yes amends DEC-73 and needs a server, a bot and an operator part of its own | Product owner |
 | `Q-API-059` | Which limits apply to the service key? Legacy rate limits are unknown (Q-API-001), and HOMI will add load of its own: every user's search plus the radar matcher's polling. Legacy release `index-CIa0Ldj2.js` shows a daily cap on opening listings (`02` BR-API-193, Q-API-080): if it counts per service key, all of HOMI's users share it. `UNVERIFIED` | The operator's numbers; a measured ramp on staging | Operator |
 | `Q-API-060` | The service-key contract: header name, which routes it opens, whether it replaces the user's identity entirely. `UNVERIFIED` | The operator's specification; contract tests of the legacy driver | Operator |
 | `Q-API-061` | Can production `initData` of the legacy bot be validated without its token? `DEPRECATED_CANDIDATE`: not needed, HOMI has its own bot (DEC-40) | — | — |

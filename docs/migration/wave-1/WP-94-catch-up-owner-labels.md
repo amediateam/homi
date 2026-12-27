@@ -92,7 +92,9 @@ Review before publication:
   review has no actions on its card or panel, whatever its `status` (legacy keeps the actions for `active` without
   `held`: not taken over, LB-APP-102), and counts as locked. The panel's note is `own.reviewNote` with the code;
   without a code `own.reviewText` (legacy leaves a gap in the sentence: not taken over, LB-APP-101). *Since the intake
-  of `index-cC-e-lty.js` it is `own.reviewGot`, on the done step too: L6 of [WP-95](WP-95-catch-up-owner-refusal.md).*
+  of `index-cC-e-lty.js` it is `own.reviewGot`, on the done step too: L6 of [WP-95](WP-95-catch-up-owner-refusal.md).
+  Since the intake of `index-DCrcEeq-.js` a listing in review takes photos, and has «Добавить фото» when its check asks for
+  them: L2, L3 and L6 of [WP-113](WP-113-catch-up-review-photos.md).*
 
 News launch:
 
@@ -179,7 +181,7 @@ after `withdrawn`. Two groups of texts say «На проверке» and must no
 - The review plays the success haptic and nothing else: no confetti, no mascot, no demand line.
 - It is shown for a publish, for a saved edit of a listing that is still in review, and when the done step is loaded
   directly.
-- A listing in review stays in «Актуальные» and counts as locked: the form does not open for a change and the panel
+- A listing in review stays in «Актуальные» and counts as locked: the form does not open for a change (since WP-113 it opens for photos) and the panel
   shows no fill hints.
 - L10 names the panel's note. The card of «Мои объявления» shows the same one, through the same component.
 
@@ -316,7 +318,7 @@ In cookie and header modes, against the API on stubs, with `launchApp` and `stub
       strip and the toast stand clear of the taller bar.
 - [ ] A publish that goes to review shows the code and «Открыть бот», without confetti; without a code the sentence
       about the video is absent.
-- [ ] A listing in review has the status «На проверке», its note and no actions, in the list and on the panel; HOMI's
+- [ ] A listing in review has the status «На проверке», its note and no actions (since WP-113 «Добавить фото» when asked), in the list and on the panel; HOMI's
       own hold looks as before.
 - [ ] HOMI's server answers `review: false` and `review_code: null` for every owner listing.
 - [ ] `?owner=new&from=news` opens the form with one `owner_entry {src: news}`; with the cabinet off neither.

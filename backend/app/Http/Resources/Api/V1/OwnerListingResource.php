@@ -35,6 +35,8 @@ class OwnerListingResource extends JsonResource
             'review_code' => $listing->reviewCode,
             /** The check refused the listing: it is not published; HOMI's own listings answer `false` (DEC-73). */
             'refused' => $listing->refused,
+            /** The check before publication asks for more photos. HOMI's own listings answer `false` (DEC-73). */
+            'review_photos' => $listing->reviewPhotos,
             'published_at' => $listing->publishedAt,
             'photos' => OwnerPhotoResource::collection($listing->photos),
             'form' => new OwnerListingFormResource($listing->form),

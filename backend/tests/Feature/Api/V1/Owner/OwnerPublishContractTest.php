@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Laravel\Sanctum\Sanctum;
 
 beforeEach(function (): void {
@@ -39,24 +40,52 @@ it('publish refusals and the realtor hold by scenario', function (): void {
     $this->getJson('/api/v1/owner/listings/'.OWNER_COMPLETE, ['X-Stub-Scenario' => 'rejected_denied'])->assertJsonPath('data.status', 'rejected')->assertJsonPath('data.reject_reason', 'denied');
 });
 
-it('a publish that goes to the review before the first publication, with and without a code (WP-94)', function (string $scenario, ?string $code): void {
+it('shows the review on publish, show and list and allows photo changes throughout it', function (string $scenario, ?string $code, bool $asked): void {
     $headers = ['X-Stub-Scenario' => $scenario];
-    $state = ['status' => 'paused', 'held' => true, 'hold_reason' => null, 'review' => true, 'review_code' => $code, 'refused' => false, 'published_at' => null, 'number' => 10000013];
+    $url = '/api/v1/owner/listings/'.OWNER_COMPLETE;
+    $state = ['status' => 'paused', 'held' => true, 'hold_reason' => null, 'review' => true, 'review_code' => $code, 'refused' => false, 'review_photos' => $asked, 'published_at' => null, 'number' => 10000013];
 
-    $published = $this->postJson('/api/v1/owner/listings/'.OWNER_COMPLETE.'/publish', [], $headers)->assertOk()->json('data');
-    $shown = $this->getJson('/api/v1/owner/listings/'.OWNER_COMPLETE, $headers)->assertOk()->json('data');
+    $published = $this->postJson($url.'/publish', [], $headers)->assertOk()->json('data');
+    $shown = $this->getJson($url, $headers)->assertOk()->json('data');
     $listed = collect($this->getJson('/api/v1/owner/listings', $headers)->assertOk()->json('data.items'))->keyBy('id');
 
     expect($published)->toMatchArray($state)
         ->and($shown)->toMatchArray($state)
         ->and($listed[OWNER_COMPLETE])->toMatchArray($state)
-        ->and($listed->where('review', true)->keys()->all())->toBe([OWNER_COMPLETE]);
-    $this->patchJson('/api/v1/owner/listings/'.OWNER_COMPLETE, ['rooms' => 2], $headers)->assertStatus(409)->assertJsonPath('code', 'owner_listing_locked');
-})->with(['with a code' => ['review', '4821'], 'without a code' => ['review_no_code', null]]);
+        ->and($listed->where('review', true)->keys()->all())->toBe([OWNER_COMPLETE])
+        ->and($listed->where('review_photos', true)->keys()->all())->toBe($asked ? [OWNER_COMPLETE] : []);
+
+    $ids = array_column($shown['photos'], 'id');
+    $this->post($url.'/photos', ['file' => UploadedFile::fake()->image('a.jpg')], ['Accept' => 'application/json', ...$headers])
+        ->assertCreated()->assertJsonCount(count($ids) + 1, 'data.photos')->assertJsonPath('data.review_photos', $asked);
+    $this->deleteJson($url.'/photos/'.$ids[0], [], $headers)->assertOk()->assertJsonCount(count($ids) - 1, 'data.photos');
+    $this->putJson($url.'/photos/order', ['ids' => array_reverse($ids)], $headers)->assertOk()->assertJsonPath('data.photos.0.id', end($ids));
+
+    $this->patchJson($url, ['rooms' => 2], $headers)->assertStatus(409)->assertJsonPath('code', 'owner_listing_locked');
+    $this->putJson($url.'/contact-mode', ['mode' => 'phone'], $headers)->assertStatus(409)->assertJsonPath('code', 'owner_listing_locked');
+    $this->deleteJson($url, [], $headers)->assertStatus(409)->assertJsonPath('code', 'owner_listing_locked');
+    $this->putJson($url.'/status', ['status' => 'rented'], $headers)->assertOk()->assertJsonPath('data.status', 'rented');
+})->with([
+    'with a code' => ['review', '4821', false],
+    'without a code' => ['review_no_code', null, false],
+    'more photos and a code' => ['review_photos', '4821', true],
+    'more photos without a code' => ['review_photos_no_code', null, true],
+]);
+
+it('keeps photo changes locked outside review with 409 owner_listing_locked', function (string $scenario): void {
+    $headers = ['X-Stub-Scenario' => $scenario];
+    $url = '/api/v1/owner/listings/'.OWNER_COMPLETE;
+    $ids = array_column($this->getJson($url, $headers)->assertOk()->json('data.photos'), 'id');
+
+    $this->post($url.'/photos', ['file' => UploadedFile::fake()->image('a.jpg')], ['Accept' => 'application/json', ...$headers])
+        ->assertStatus(409)->assertJsonPath('code', 'owner_listing_locked');
+    $this->deleteJson($url.'/photos/'.$ids[0], [], $headers)->assertStatus(409)->assertJsonPath('code', 'owner_listing_locked');
+    $this->putJson($url.'/photos/order', ['ids' => array_reverse($ids)], $headers)->assertStatus(409)->assertJsonPath('code', 'owner_listing_locked');
+})->with(['refused', 'held_check', 'listing_locked']);
 
 it('a listing that check refused, after the publish, on its own and in the list (WP-95)', function (): void {
     $headers = ['X-Stub-Scenario' => 'refused'];
-    $state = ['status' => 'paused', 'held' => true, 'hold_reason' => null, 'review' => false, 'review_code' => null, 'refused' => true, 'published_at' => null, 'number' => 10000013];
+    $state = ['status' => 'paused', 'held' => true, 'hold_reason' => null, 'review' => false, 'review_code' => null, 'refused' => true, 'review_photos' => false, 'published_at' => null, 'number' => 10000013];
 
     $published = $this->postJson('/api/v1/owner/listings/'.OWNER_COMPLETE.'/publish', [], $headers)->assertOk()->json('data');
     $shown = $this->getJson('/api/v1/owner/listings/'.OWNER_COMPLETE, $headers)->assertOk()->json('data');
@@ -70,7 +99,7 @@ it('a listing that check refused, after the publish, on its own and in the list 
 });
 
 it('answers no review and no refusal without the scenario, the realtor hold included', function (): void {
-    $none = ['review' => false, 'review_code' => null, 'refused' => false];
+    $none = ['review' => false, 'review_code' => null, 'refused' => false, 'review_photos' => false];
 
     expect($this->getJson('/api/v1/owner/listings/'.OWNER_COMPLETE)->json('data'))->toMatchArray($none)
         ->and($this->postJson('/api/v1/owner/listings/'.OWNER_COMPLETE.'/publish', [], ['X-Stub-Scenario' => 'held_check'])->json('data'))->toMatchArray(['held' => true, ...$none]);

@@ -29,7 +29,7 @@ use Illuminate\Validation\ValidationException;
  * nothing: the show answers the entry of `owner/list.json` with that id (`404` for any other), writes answer that entry
  * with the change applied. The complete draft without a phone (`…04`) stands in for the scenarios of the phone and of
  * publish (`phone_set`, `phone_not_uz`, `phone_not_own`, `rejected_*`, `held_check`, `review`, `review_no_code`,
- * `refused`); the review and its refusal also show on that draft inside the list.
+ * `review_photos`, `review_photos_no_code`, `refused`). The list shows the review, its photo request and its refusal too.
  */
 final class StubOwner
 {
@@ -42,7 +42,7 @@ final class StubOwner
     /** The number a first publish gives on stubs. */
     public const int NEXT_NUMBER = 10000013;
 
-    /** The code of the video the scenario `review` asks for (WP-94). */
+    /** The video code for `review` and `review_photos` until the video arrives. */
     public const string REVIEW_CODE = '4821';
 
     public function __construct(private readonly FixtureStore $fixtures) {}
@@ -130,7 +130,7 @@ final class StubOwner
 
     public function addPhoto(string $id, SourceContext $context): OwnerListing
     {
-        $entry = $this->unlocked($id, $context);
+        $entry = $this->photosUnlocked($id, $context);
 
         if (count(Fields::objects($entry, 'photos')) >= Config::integer('owner.limits.photos')) {
             throw new OwnerPhotoLimit;
@@ -144,7 +144,7 @@ final class StubOwner
 
     public function removePhoto(string $id, string $photo, SourceContext $context): OwnerListing
     {
-        $entry = $this->unlocked($id, $context);
+        $entry = $this->photosUnlocked($id, $context);
         $photos = array_values(array_filter(Fields::objects($entry, 'photos'), fn (array $item): bool => ($item['id'] ?? null) !== $photo));
 
         if (count($photos) === count(Fields::objects($entry, 'photos'))) {
@@ -159,7 +159,7 @@ final class StubOwner
     /** @param  list<string>  $ids */
     public function orderPhotos(string $id, array $ids, SourceContext $context): OwnerListing
     {
-        $entry = $this->unlocked($id, $context);
+        $entry = $this->photosUnlocked($id, $context);
         $byId = [];
 
         foreach (Fields::objects($entry, 'photos') as $photo) {
@@ -188,13 +188,13 @@ final class StubOwner
         return OwnerListing::fromArray($entry);
     }
 
-    /** `POST …/publish`: refusals in the order of WP-84, else the listing active with its number. */
+    /** Publish can return a hold, a review with or without a photo request, or a refusal instead of going live. */
     public function publish(string $id, SourceContext $context): OwnerListing
     {
         // The listing as it is before publish: the phone scenarios apply, while a hold or a refusal is what publish
         // answers, not the state it starts from.
         // (`rejected_*` and `owner_limit` are answered by the controller's scenario errors before this point.)
-        $outcome = in_array($context->scenario, ['held_check', 'review', 'review_no_code', 'refused'], true);
+        $outcome = in_array($context->scenario, ['held_check', 'review', 'review_no_code', 'review_photos', 'review_photos_no_code', 'refused'], true);
         $entry = $outcome ? $this->entry($id) : $this->entry($id, $context);
 
         if ($context->scenario === 'listing_locked' || OwnerListing::fromArray($entry)->locked()) {
@@ -364,7 +364,8 @@ final class StubOwner
     }
 
     /**
-     * The entry of a write: `listing_locked` and a held, withdrawn, let or removed listing are locked.
+     * The entry of a write of the form or the contact mode: `listing_locked` and a held, refused, withdrawn, let or
+     * removed listing are locked, and so is one in review.
      *
      * @return array<array-key, mixed>
      */
@@ -373,6 +374,22 @@ final class StubOwner
         $entry = $this->notLockedByScenario($id, $context);
 
         if (OwnerListing::fromArray($entry)->locked()) {
+            throw new OwnerListingLocked;
+        }
+
+        return $entry;
+    }
+
+    /**
+     * The entry of a photo write: allowed during the review, even after the request for more photos clears.
+     *
+     * @return array<array-key, mixed>
+     */
+    private function photosUnlocked(string $id, SourceContext $context): array
+    {
+        $entry = $this->notLockedByScenario($id, $context);
+
+        if (OwnerListing::fromArray($entry)->photosLocked()) {
             throw new OwnerListingLocked;
         }
 
@@ -392,14 +409,14 @@ final class StubOwner
     }
 
     /**
-     * An item of the list: only the review of WP-94 and its refusal (WP-95) reach it, the other scenarios stay those of the show answer.
+     * Only the review, its photo request and its refusal also appear in the list.
      *
      * @param  array<array-key, mixed>  $entry
      * @return array<array-key, mixed>
      */
     private function listed(array $entry, SourceContext $context): array
     {
-        return in_array($context->scenario, ['review', 'review_no_code', 'refused'], true) ? $this->scenario($entry, $context) : $entry;
+        return in_array($context->scenario, ['review', 'review_no_code', 'review_photos', 'review_photos_no_code', 'refused'], true) ? $this->scenario($entry, $context) : $entry;
     }
 
     /**
@@ -420,15 +437,13 @@ final class StubOwner
             'phone_not_own' => array_merge($entry, ['phone_error' => 'not_own']),
             'rejected_denied' => array_merge($entry, ['status' => 'rejected', 'reject_reason' => 'denied']),
             'rejected_limit' => array_merge($entry, ['status' => 'rejected', 'reject_reason' => 'limit']),
-            'held_check', 'review', 'review_no_code', 'refused' => array_merge($entry, ['number' => self::NEXT_NUMBER], $this->waiting($context)),
+            'held_check', 'review', 'review_no_code', 'review_photos', 'review_photos_no_code', 'refused' => array_merge($entry, ['number' => self::NEXT_NUMBER], $this->waiting($context)),
             default => $entry,
         };
     }
 
     /**
-     * What a publish that does not reach the feed at once leaves: held by the realtor check (`held_check`), in the
-     * review before the first publication (`review`, and `review_no_code` once the video has come; WP-94), or refused by
-     * it (`refused`; WP-95).
+     * A hold, a refusal or a review before publication. The request for photos is independent of the video code.
      *
      * @return array<string, mixed>
      */
@@ -439,7 +454,12 @@ final class StubOwner
         return match ($context->scenario) {
             'held_check' => [...$state, 'hold_reason' => 'on_hold'],
             'refused' => [...$state, 'refused' => true],
-            default => [...$state, 'review' => true, 'review_code' => $context->scenario === 'review' ? self::REVIEW_CODE : null],
+            default => [
+                ...$state,
+                'review' => true,
+                'review_code' => in_array($context->scenario, ['review', 'review_photos'], true) ? self::REVIEW_CODE : null,
+                'review_photos' => in_array($context->scenario, ['review_photos', 'review_photos_no_code'], true),
+            ],
         };
     }
 

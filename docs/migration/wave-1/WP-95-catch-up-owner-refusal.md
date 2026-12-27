@@ -87,6 +87,9 @@ The first row that matches wins; "support" is the button of the support contact.
 
 A refused listing stays in «Актуальные», as a held one.
 
+Since the intake of `index-DCrcEeq-.js` a listing in review can also ask for photos: a second line above its note, the action
+«Добавить фото» and a bar for it ([WP-113](WP-113-catch-up-review-photos.md#rules-and-states)).
+
 ## Texts
 
 From the release (`legacy` layer). None names the legacy brand.

@@ -4,7 +4,7 @@
 | ----- | ----- |
 | Stage | B |
 | Status | WAITING (parts 1 to 4 merged in #111, #112, #113 and #121; the five runs on `main` are done, 927 passed each time (WP-40, "As built"); the manual run of DEC-103 and steps 14 to 17 remain: see "Handoff") |
-| Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*), WP-90 (*added by the intake of `index-BWBs2Kjq.js`*), WP-65 (*added by the intake of `index-BUU2_cHg.js`*), WP-91 (remaining acceptance for `index-Bu4n8zm5.js`), WP-93 (*added by the intake of `index-iUBzVnPW.js`*), WP-94 (*added by the intake of `index-BQ21TiYL.js`*), WP-95 (*added by the intake of `index-cC-e-lty.js`*) |
+| Depends on | WP-24 … WP-32, WP-34 … WP-39 (WP-39 *added by the intake of `index-YX9bFVws.js`*), WP-80 … WP-83 (*added by the owner-cabinet plan*), WP-90 (*added by the intake of `index-BWBs2Kjq.js`*), WP-65 (*added by the intake of `index-BUU2_cHg.js`*), WP-91 (remaining acceptance for `index-Bu4n8zm5.js`), WP-93 (*added by the intake of `index-iUBzVnPW.js`*), WP-94 (*added by the intake of `index-BQ21TiYL.js`*), WP-95 (*added by the intake of `index-cC-e-lty.js`*), WP-113 (*added by the intake of `index-DCrcEeq-.js`*) |
 | Size | ≈ 2 600 changed lines (specs, fixtures, check scripts, the pass record; product code only as fixes), L |
 | Behaviour reference | `25` §9 (acceptance, test layers, definition of done), §14; `24` §8.3 (RK-27, RK-30, RK-31); `03` §2, §4, §5, §5b and `data/screens.json`; `05` §1, §3.2; the specifications WP-20 … WP-32; task files KV-FE-170 (suite shape, fake Telegram, version matrix), KV-FE-173 (budgets), KV-FE-174 and KV-QA-022 (device pass) — test ideas and constants only. KV-FE-171 (pixel comparison with legacy) and KV-FE-172 (request comparison with the legacy client) are not carried: DEC-46 asks for functional parity and no legacy client ever talks to HOMI |
 | Needs from the production track | (1) Deploy of the merged stage B to staging and to production. (2) The Mini App address attached to the staging bot and the production bot, so the app opens inside Telegram on both. (3) The app vhosts without `X-Frame-Options`, so Telegram Web can frame the app (Q-SEC-012, requested by WP-21). (4) `NEXT_PUBLIC_APP_ENV=staging` on staging (the stub scenario cookie and the gallery work there, not on production). (5) The PostHog keys of WP-32 on staging. (6) One test account per client for the pass |
@@ -464,6 +464,8 @@ the legacy branch is what the checklist sees and the other branch is proven by a
 | 62 | LB-APP-103 | a refused listing that is not held keeps its actions and shows no text; with a review besides, the status of one and the note of the other | WP-95 | one order of the states, lead decisions L2 and L3 |
 | 63 | LB-APP-104 | the celebration haptic on a refused publish | WP-95 | the error haptic, lead decision L5 |
 | 64 | LB-APP-105 | «Мои объявления» does not know the question in the bot's chat | WP-95 | one toast in the list and on the panel, lead decision L7 |
+| 65 | LB-APP-106 | «Добавить фото» of the card beside a refusal or a hold | WP-113 | only in review, lead decision L2 |
+| 66 | LB-APP-107 | the card's request for photos hides the line about the check | WP-113 | both lines, lead decision L5 |
 
 For the original 53 rows, 39 are fixed, 13 flagged and 1 kept as legacy (LB-APP-053). Four more flags exist without a client defect behind
 them — off, except the five that legacy adopted (DEC-58): of these four `dev051RentedUndo`, of the 13 above
@@ -879,6 +881,24 @@ Seven new scenarios of the owner cabinet, and `owner-form-review-bot` with anoth
 
 The rows are ticked when WP-95 is merged with its evidence.
 
+### Scenarios of legacy release `index-DCrcEeq-.js` (7)
+
+Seven new scenarios of the owner cabinet (`$KVADRO_ROOT/demo/app/tools/parity/mocks.mjs` at r61+). The
+[WP-113 tests](WP-113-catch-up-review-photos.md#tests) say which of them run in the browser and which are unit tests.
+*Added by the intake of `index-DCrcEeq-.js`.*
+
+| # | Screens | Legacy scenario | WP-113 test | What to tick |
+| - | ------- | --------------- | ----------- | ------------ |
+| 1 | SCR-057 | `owner-mine-review-photos` | `tests/owner/{OwnerListingsPage.test.tsx,status.test.ts}`, `e2e/owner-lists.spec.ts` | the request and the line about the video, «Добавить фото» alone; a refused or held listing has neither |
+| 2 | SCR-057 | `owner-mine-review-photos-withdrawn` | `tests/owner/status.test.ts` | a withdrawn listing has its own text and no button |
+| 3 | SCR-057 | `owner-mine-review-photos-uz` | `frontend/packages/i18n/tests/catalogue.test.ts` | the Uzbek texts |
+| 4 | SCR-052, SCR-057 | `owner-mine-review-photos-add` | `e2e/owner-lists.spec.ts`, `tests/owner/OwnerListingsPage.test.tsx` | the button opens the photos, a photo is added, «Готово» returns; no event |
+| 5 | SCR-059 | `owner-listing-mine-review-photos` | `tests/owner/OwnerPanel.test.tsx` | both lines and the button in the bar |
+| 6 | SCR-059 | `owner-listing-mine-review-photos-en` | `tests/owner/OwnerPanel.test.tsx` | the received video under the request |
+| 7 | SCR-052, SCR-059 | `owner-listing-mine-review-photos-add` | `tests/owner/OwnerPanel.test.tsx` | the button opens the photos and sends `owner_hint_opened` with `photos` |
+
+The rows are ticked when WP-113 is merged with its evidence.
+
 ### Statements
 
 - [ ] Rows 1–48 are ticked in ru, uz and en and in light and dark, with staging screenshots; the reviewer signed.
@@ -902,6 +922,8 @@ The rows are ticked when WP-95 is merged with its evidence.
       (*added by the intake of `index-BQ21TiYL.js`*).
 - [ ] The 8 scenarios of `index-cC-e-lty.js` are ticked on a local stack with the cabinet on (*added by the intake of
       `index-cC-e-lty.js`*).
+- [ ] The 7 scenarios of `index-DCrcEeq-.js` are ticked on a local stack with the cabinet on (*added by the intake of
+      `index-DCrcEeq-.js`*).
 - [ ] Every line of the acceptance checklists of WP-20 … WP-32 is ticked in its own PR or re-ticked here.
 - [ ] Every spec runs in cookie mode and in header mode in every PR (DEC-101): `miniapp-header` runs every test that
       does not name its mode, and a test that names it loops over both modes. A spec cannot opt out of a mode.

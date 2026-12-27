@@ -11,6 +11,7 @@ import type { Page, Request } from "@playwright/test";
 
 const ACTIVE = "01JF0000000000000000000003";
 const DRAFT = "01JF0000000000000000000001";
+const COMPLETE = "01JF0000000000000000000004";
 
 const visible = (page: Page, selector: string) => page.locator(selector).filter({ visible: true });
 const appToast = (page: Page) => visible(page, '[data-toast-host="app"] [data-toast]');
@@ -74,6 +75,36 @@ for (const mode of ["cookie", "header"] as const) {
 
       // The list stays mounted below «Отклики»: Back finds it on its tab.
       await back(page);
+      await expect(page).toHaveURL(/\/ru\/settings\/owner$/);
+      await expect(card).toBeVisible();
+    });
+
+    test("a review asks for more photos and «Готово» returns to the list", { annotation: [{ type: "screen", description: "SCR-057" }, { type: "screen", description: "SCR-052" }] }, async ({ page }) => {
+      await stubMedia(page);
+      await setScenario(page, "review_photos");
+      await launchApp(page, { mode, path: "/settings/owner" });
+      const card = visible(page, `[data-owner-card="${COMPLETE}"]`);
+      await card.getByRole("button", { name: "Добавить фото", exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`/ru/owner/${COMPLETE}$`));
+      const form = visible(page, "[data-owner-questionnaire]");
+      await expect(form.locator("[data-owner-title]")).toHaveText("Добавить фото");
+      await expect(form.locator('[data-action="next"]')).toHaveCount(0);
+
+      const png = await page.evaluate(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 8;
+        return canvas.toDataURL("image/png").split(",")[1]!;
+      });
+      const upload = page.waitForResponse((response) =>
+        response.request().method() === "POST" && new URL(response.url()).pathname === `/bff/owner/listings/${COMPLETE}/photos`,
+      );
+      await form.locator("[data-photo-input]").setInputFiles({ name: "room.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+      // The BFF preserves the API's 201 Created. The next stub read restores the original photos.
+      expect((await upload).status()).toBe(201);
+      const done = form.getByRole("button", { name: "Готово", exact: true });
+      await expect(done).toBeEnabled();
+      await expect(form.locator("[data-photo-error]")).toHaveCount(0);
+      await done.click();
       await expect(page).toHaveURL(/\/ru\/settings\/owner$/);
       await expect(card).toBeVisible();
     });

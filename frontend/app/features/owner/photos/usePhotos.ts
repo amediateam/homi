@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { deleteOwnerPhoto, orderOwnerPhotos } from "@/lib/actions/owner";
 import { useAction } from "@/lib/actions/useAction";
 import { tg } from "@/lib/telegram";
-import { showToast, TOAST_ACTION_MS } from "@/lib/ui/toast";
+import { currentToast, dismissToast, showToast, TOAST_ACTION_MS } from "@/lib/ui/toast";
 
 import type { OwnerPhoto } from "../normalize";
 import { invalidateOwner, type OwnerListingBody, putOwnerListing } from "../store";
@@ -19,7 +19,7 @@ export interface UploadTile {
   progress: number;
 }
 
-export type PhotoError = { key: "own.photosMax"; n: number } | { key: "own.photoBad" | "own.photoBig" | "own.photoFailed" | "own.photoUnreadable" };
+export type PhotoError = { key: "own.photosMax"; n: number } | { key: "own.photoBad" | "own.photoBig" | "own.photoFailed" | "own.photoUnreadable" | "common.saveFailed" };
 
 export interface Photos {
   /** The listing's photos without the ones deleted in this form and not yet sent. */
@@ -32,8 +32,8 @@ export interface Photos {
   add: (files: readonly File[]) => Promise<void>;
   makeCover: (id: string) => Promise<void>;
   remove: (id: string) => void;
-  /** Sends the deletes still inside their «Вернуть» window now (before «Дальше» and before publish). */
-  flushDeletes: () => Promise<void>;
+  /** Finish waiting deletes before uploading, continuing, publishing or closing; `false` when one failed. */
+  flushDeletes: () => Promise<boolean>;
 }
 
 /** How long a new photo carries its tick. */
@@ -44,8 +44,8 @@ export const ARRIVED_MS = 1500;
  * cut to the free places of `limit` («Не больше N фото.»); each shrunk (a file the browser cannot read is skipped
  * with `own.photoUnreadable`) and sent with its progress; `409 owner_photo_limit` stops the batch, the media codes
  * show their text and the batch goes on. «Сделать обложкой» sends the full order with that id first. «Удалить фото»
- * hides the photo at once and offers «Вернуть» for 6 s; the delete is sent when that time ends or the form unmounts,
- * never before, and «Вернуть» sends nothing.
+ * frees the place at once. «Вернуть» lasts up to 6 s, until the delete is sent. A lock on any photo write stops the
+ * batch and refreshes the listing (WP-113).
  */
 export function usePhotos({
   listingId,
@@ -68,13 +68,23 @@ export function usePhotos({
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<PhotoError | null>(null);
   const busy = tiles.length > 0;
-  const pending = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  /** Aborted when the form unmounts: a batch on its way stops. */
-  const alive = useRef<AbortController | null>(null);
+  const visible = all.filter((photo) => !hidden.has(photo.id));
+  const pending = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; toastId: number | undefined }>());
+  const upload = useRef<AbortController | null>(null);
+  /** False once the form is hidden or gone: files picked after that are not sent. */
+  const shown = useRef(false);
   useEffect(() => {
-    const controller = new AbortController();
-    alive.current = controller;
-    return () => controller.abort();
+    shown.current = true;
+    return () => {
+      shown.current = false;
+      upload.current?.abort();
+    };
+  }, []);
+
+  const onLocked = useCallback(() => {
+    upload.current?.abort();
+    setError(null);
+    invalidateOwner();
   }, []);
 
   const accept = useCallback((data: OwnerListingBody) => {
@@ -82,32 +92,83 @@ export function usePhotos({
     invalidateOwner();
   }, []);
 
+  /** The deletes on their way: `flushDeletes` waits for them too. */
+  const sending = useRef(new Set<Promise<boolean>>());
+  const send = useCallback(
+    (photo: string) => {
+      const waiting = pending.current.get(photo);
+      if (waiting === undefined) {
+        return;
+      }
+      clearTimeout(waiting.timer);
+      pending.current.delete(photo);
+      if (waiting.toastId !== undefined) {
+        dismissToast("app", waiting.toastId);
+      }
+      const run = (async () => {
+        const result = await remove({ id: listingId, photo });
+        if (result.ok) {
+          accept(result.data);
+          return true;
+        }
+        setHidden((set) => new Set([...set].filter((id) => id !== photo)));
+        if (result.code === "owner_listing_locked") {
+          onLocked();
+        } else {
+          tg.haptic.error();
+          setError({ key: "common.saveFailed" });
+        }
+        return false;
+      })();
+      sending.current.add(run);
+      void run.finally(() => sending.current.delete(run));
+      return run;
+    },
+    [remove, listingId, accept, onLocked],
+  );
+
+  const flushDeletes = useCallback(async () => {
+    for (const photo of pending.current.keys()) {
+      void send(photo);
+    }
+    return (await Promise.all([...sending.current])).every(Boolean);
+  }, [send]);
+
   const add = useCallback(
     async (files: readonly File[]) => {
-      if (busy || files.length === 0) {
+      if (busy || files.length === 0 || !shown.current) {
         return;
       }
       tg.haptic.impact("light");
-      const free = Math.max(0, limit - all.length);
+      const free = Math.max(0, limit - visible.length);
       const batch = files.slice(0, free);
       setError(files.length > free ? { key: "own.photosMax", n: limit } : null);
       const keys = batch.map((_, index) => `upload-${Date.now()}-${index}`);
       setTiles(keys.map((key) => ({ key, status: "queued", progress: 0 })));
+      // Keep the grid busy while the server frees the places already visible to the owner.
+      const controller = new AbortController();
+      upload.current = controller;
+      const { signal } = controller;
+      if (!(await flushDeletes())) {
+        // The photo is back and so is its place: the batch would end in «Не больше N фото.».
+        setTiles([]);
+        return;
+      }
       let known = new Set(all.map((photo) => photo.id));
       for (const [index, file] of batch.entries()) {
+        if (signal.aborted) {
+          break;
+        }
         const key = keys[index]!;
         setTiles((list) => list.map((tile) => (tile.key === key ? { ...tile, status: "uploading" } : tile)));
         const photo = await shrinkPhoto(file);
+        if (signal.aborted) {
+          break;
+        }
         if (photo === null) {
           setError({ key: "own.photoUnreadable" });
           setTiles((list) => list.filter((tile) => tile.key !== key));
           continue;
-        }
-        const signal = alive.current?.signal;
-        if (signal?.aborted) {
-          // Hidden (`<Activity>`) or gone: the batch stops and its tiles go, so a later show is not left busy.
-          setTiles([]);
-          return;
         }
         const result = await uploadPhoto(
           listingId,
@@ -115,9 +176,8 @@ export function usePhotos({
           (share) => setTiles((list) => list.map((tile) => (tile.key === key ? { ...tile, progress: share } : tile))),
           signal,
         );
-        if (signal?.aborted) {
-          setTiles([]);
-          return;
+        if (signal.aborted) {
+          break;
         }
         setTiles((list) => list.filter((tile) => tile.key !== key));
         if (result.ok) {
@@ -127,6 +187,10 @@ export function usePhotos({
           setTimeout(() => setArrived((set) => new Set([...set].filter((id) => !fresh.includes(id)))), ARRIVED_MS);
           accept(result.data);
           continue;
+        }
+        if (result.code === "owner_listing_locked") {
+          onLocked();
+          break;
         }
         tg.haptic.error();
         if (result.code === "owner_disabled") {
@@ -143,7 +207,7 @@ export function usePhotos({
       }
       setTiles([]);
     },
-    [busy, limit, all, listingId, accept, onDisabled],
+    [busy, limit, visible.length, all, flushDeletes, listingId, accept, onLocked, onDisabled],
   );
 
   const makeCover = useCallback(
@@ -156,64 +220,34 @@ export function usePhotos({
       const result = await order({ id: listingId, ids });
       if (result.ok) {
         accept(result.data);
+      } else if (result.code === "owner_listing_locked") {
+        onLocked();
       } else {
         tg.haptic.error();
         setError({ key: "own.photoFailed" });
       }
     },
-    [all, hidden, order, listingId, accept],
-  );
-
-  /** The deletes on their way: `flushDeletes` waits for them too. */
-  const sending = useRef(new Set<Promise<void>>());
-  const send = useCallback(
-    (photo: string) => {
-      pending.current.delete(photo);
-      const run = (async () => {
-        const result = await remove({ id: listingId, photo });
-        if (result.ok) {
-          accept(result.data);
-        } else {
-          tg.haptic.error();
-          setHidden((set) => new Set([...set].filter((id) => id !== photo)));
-        }
-      })();
-      sending.current.add(run);
-      void run.finally(() => sending.current.delete(run));
-      return run;
-    },
-    [remove, listingId, accept],
+    [all, hidden, order, listingId, accept, onLocked],
   );
 
   const removePhoto = useCallback(
     (photo: string) => {
       tg.haptic.impact("light");
       setHidden((set) => new Set([...set, photo]));
-      pending.current.set(
-        photo,
-        setTimeout(() => void send(photo), TOAST_ACTION_MS),
-      );
+      const timer = setTimeout(() => void send(photo), TOAST_ACTION_MS);
       showToast({
         text: texts.deleted,
         action: texts.undo,
         run: () => {
-          clearTimeout(pending.current.get(photo));
+          clearTimeout(timer);
           pending.current.delete(photo);
           setHidden((set) => new Set([...set].filter((id) => id !== photo)));
         },
       });
+      pending.current.set(photo, { timer, toastId: currentToast()?.id });
     },
     [send, texts.deleted, texts.undo],
   );
-
-  const flushDeletes = useCallback(async () => {
-    const waiting = [...pending.current.entries()];
-    for (const [, timer] of waiting) {
-      clearTimeout(timer);
-    }
-    waiting.forEach(([photo]) => void send(photo));
-    await Promise.all([...sending.current]);
-  }, [send]);
 
   // The form unmounts: the deletes still waiting are sent now.
   const sendRef = useRef(send);
@@ -223,13 +257,11 @@ export function usePhotos({
   useEffect(() => {
     const waiting = pending.current;
     return () => {
-      for (const [photo, timer] of waiting) {
-        clearTimeout(timer);
+      for (const photo of waiting.keys()) {
         void sendRef.current(photo);
       }
-      waiting.clear();
     };
   }, []);
 
-  return { photos: all.filter((photo) => !hidden.has(photo.id)), tiles, arrived, busy, error, add, makeCover, remove: removePhoto, flushDeletes };
+  return { photos: visible, tiles, arrived, busy, error, add, makeCover, remove: removePhoto, flushDeletes };
 }

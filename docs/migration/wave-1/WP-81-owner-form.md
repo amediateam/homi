@@ -614,6 +614,9 @@ Changed:
   stands between the review and the held one: `own.status.refused`, `own.refused`, the error haptic and «Мои объявления»
   alone. HOMI's server never answers it (*added by the intake of `index-cC-e-lty.js`*; rows 84 and 85,
   [WP-95](WP-95-catch-up-owner-refusal.md)).
+- Since legacy release `index-DCrcEeq-.js` the questionnaire of a listing in review shows the photos alone, with «Готово»;
+  the steps over it stay (*added by the intake of `index-DCrcEeq-.js`*; row 88,
+  [WP-113](WP-113-catch-up-review-photos.md), L4).
 - Footer «Мои объявления» and «Готово»; «Готово», Back and the swipe close the form.
 
 ### Defects fixed here

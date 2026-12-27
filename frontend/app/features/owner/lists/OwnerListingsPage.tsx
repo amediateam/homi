@@ -7,8 +7,9 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "reac
 
 import { useMinute } from "@/features/feed/minuteClock";
 import { SubPage } from "@/features/shell/SubPage";
+import { usePathname } from "@/i18n/navigation";
 import { nav } from "@/lib/navigation/nav";
-import { routes } from "@/lib/navigation/routes";
+import { matchRoute, routes } from "@/lib/navigation/routes";
 import { tg } from "@/lib/telegram";
 
 import { normalizeOwnerListing, type OwnerListingView } from "../normalize";
@@ -56,7 +57,9 @@ export function OwnerListingsPage({ cardTip }: { cardTip?: (listing: OwnerListin
   });
 
   // `?focus=<id>`: the tab of that listing, once per value of the parameter ("adjusting state when a prop changes").
-  const focus = useSearchParams()?.get("focus") ?? null;
+  // Only at the page's own address: it stays mounted below the form, whose `?focus=photos` is not its own (KI-43).
+  const parameter = useSearchParams()?.get("focus") ?? null;
+  const focus = matchRoute(usePathname()).route === "ownerListings" ? parameter : null;
   const [focused, setFocused] = useState<string | null>(null);
   const target = focus === null ? null : (items.find((item) => item.id === focus) ?? null);
   if (focus === null && focused !== null) {

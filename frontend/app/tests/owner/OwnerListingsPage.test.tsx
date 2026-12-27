@@ -6,6 +6,7 @@ import type { ActionResult } from "@/lib/actions/run";
 
 const state = vi.hoisted(() => ({
   push: vi.fn(),
+  track: vi.fn(),
   replace: vi.fn(),
   setStatus: vi.fn<(input: unknown) => Promise<ActionResult<unknown>>>(),
   remove: vi.fn<(input: unknown) => Promise<ActionResult<unknown>>>(),
@@ -15,6 +16,7 @@ const state = vi.hoisted(() => ({
   list: null as unknown,
   reads: 0,
   search: "",
+  pathname: "/settings/owner",
 }));
 
 vi.mock("@/lib/session/bootstrap", () => ({ refresh: state.refresh, reauthenticate: vi.fn() }));
@@ -31,9 +33,11 @@ vi.mock("@/lib/api/browser", () => ({
 vi.mock("@/lib/actions/owner", () => ({ setOwnerStatus: (input: unknown) => state.setStatus(input), deleteOwnerListing: (input: unknown) => state.remove(input) }));
 vi.mock("@/lib/actions/useAction", () => ({ useAction: (action: (input: unknown) => unknown) => (input: unknown) => action(input) }));
 vi.mock("@/lib/navigation/nav", () => ({ nav: { push: state.push, replace: state.replace, back: vi.fn(), tab: vi.fn() } }));
+vi.mock("@/lib/analytics/events", () => ({ track: state.track }));
 vi.mock("@/lib/ui/confirm", () => ({ confirmText: state.confirm }));
 vi.mock("@/lib/ui/toast", () => ({ showToast: state.toast }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(state.search) }));
+vi.mock("@/i18n/navigation", () => ({ usePathname: () => state.pathname }));
 vi.mock("@/features/shell/SubPage", () => ({
   SubPage: ({ title, children, ...rest }: { title: string; children: React.ReactNode }) => (
     <section data-subpage-title={title} {...rest}>
@@ -80,13 +84,14 @@ async function mount(cabinetOn = true) {
 }
 
 beforeEach(() => {
-  for (const mock of [state.push, state.replace, state.setStatus, state.remove, state.toast, state.refresh]) {
+  for (const mock of [state.push, state.track, state.replace, state.setStatus, state.remove, state.toast, state.refresh]) {
     mock.mockClear();
   }
   state.confirm.mockReset();
   state.confirm.mockResolvedValue(true);
   state.reads = 0;
   state.search = "";
+  state.pathname = "/settings/owner";
   state.list = listOf([item(1, "draft"), item(3, "active", {}, pendingStats), item(5, "paused"), item(8, "rented"), item(9, "rejected"), item(6, "paused", { held: true, hold_reason: "on_hold" }), item(7, "active", { withdrawn: true })], { can_add: false, past: 3 });
   resetResources();
   fake = fakeTelegram({ version: "8.0" });
@@ -135,6 +140,23 @@ describe("«Мои объявления» (WP-82, SCR-057)", () => {
     expect(card(4)?.querySelector("[data-owner-note]")?.textContent).toContain("с кодом 4821");
     expect(card(4)?.querySelector("[data-action]")).toBeNull();
     expect(card(4)?.children).toHaveLength(1);
+  });
+
+  it("shows the photo request before the video code and opens only the photos without a panel event", async () => {
+    state.list = listOf([item(4, "paused", { held: true, review: true, review_photos: true, review_code: "4821", published_at: null }, pendingStats)]);
+    await mount();
+
+    expect([...card(4)!.querySelectorAll("[data-owner-note]")].map((node) => node.textContent)).toEqual([
+      "Для проверки нужны ещё фото: комната целиком, кухня, ванная.",
+      expect.stringContaining("с кодом 4821"),
+    ]);
+    expect(card(4)!.querySelectorAll("[data-action]")).toHaveLength(1);
+    const button = action(4, "photos")!;
+    expect(button.textContent).toBe("Добавить фото");
+    expect(button.dataset.variant).toBe("primary");
+    fireEvent.click(button);
+    expect(state.push.mock.calls).toEqual([[`/owner/${id(4)}?focus=photos`]]);
+    expect(state.track).not.toHaveBeenCalled();
   });
 
   it("a refused listing says so in place of the hold and offers the support alone (WP-95)", async () => {
@@ -256,6 +278,13 @@ describe("«Мои объявления» (WP-82, SCR-057)", () => {
     await mount();
     expect(ids()).toEqual([id(8), id(7)]);
     expect(state.replace).toHaveBeenCalledWith("/settings/owner");
+  });
+
+  it("leaves the ?focus= of the form above it alone (KI-43)", async () => {
+    state.pathname = `/owner/${id(4)}`;
+    state.search = "focus=photos";
+    await mount();
+    expect(state.replace).not.toHaveBeenCalled();
   });
 
   it("a failed first read shows the error with «Повторить»", async () => {

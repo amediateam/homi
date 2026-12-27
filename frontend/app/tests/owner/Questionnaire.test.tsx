@@ -7,18 +7,27 @@ import type { ActionResult } from "@/lib/actions/run";
 
 const state = vi.hoisted(() => ({
   update: vi.fn<(input: { id: string; fields: Record<string, unknown> }) => Promise<ActionResult<unknown>>>(),
+  read: vi.fn(() => new Promise(() => undefined)),
+  upload: vi.fn(),
+  remove: vi.fn(),
+  close: vi.fn(async () => undefined),
   push: vi.fn(),
   replace: vi.fn(),
   me: { city: "tashkent" } as { city: string | null } | null,
   query: "",
 }));
-vi.mock("@/lib/api/browser", () => ({ bffFetch: () => new Promise(() => undefined) }));
+vi.mock("@/lib/api/browser", () => ({ bffFetch: state.read }));
+vi.mock("@/features/owner/closeOwnerForm", () => ({ closeOwnerForm: state.close, openMyListings: vi.fn() }));
+vi.mock("@/features/owner/photos/shrinkPhoto", () => ({ shrinkPhoto: async (file: File) => file }));
+vi.mock("@/features/owner/photos/upload", () => ({ uploadPhoto: state.upload }));
 vi.mock("@/lib/session/bootstrap", () => ({ onForbidden: vi.fn(), reauthenticate: vi.fn(), patchMe: vi.fn(), refresh: vi.fn(async () => undefined) }));
 vi.mock("@/lib/session/SessionProvider", () => ({ useSession: () => ({ status: "ready", me: state.me }) }));
 vi.mock("@/lib/actions/owner", () => ({
   updateOwnerListing: (input: { id: string; fields: Record<string, unknown> }) => state.update(input),
   orderOwnerPhotos: vi.fn(),
-  deleteOwnerPhoto: vi.fn(),
+  deleteOwnerPhoto: state.remove,
+  setContactMode: vi.fn(),
+  publishOwnerListing: vi.fn(),
 }));
 vi.mock("@/lib/actions/useAction", () => ({ useAction: (action: (input: unknown) => unknown) => (input: unknown) => action(input) }));
 vi.mock("@/lib/navigation/nav", () => ({ nav: { push: state.push, replace: state.replace, back: vi.fn(), tab: vi.fn() } }));
@@ -27,12 +36,14 @@ vi.mock("@/i18n/navigation", () => ({ usePathname: () => "/owner/01JF00000000000
 
 import { Questionnaire } from "@/features/owner/form/Questionnaire";
 import { normalizeOwnerListing } from "@/features/owner/normalize";
+import { DoneStep } from "@/features/owner/steps/DoneStep";
+import { ModeStep } from "@/features/owner/steps/ModeStep";
 import { resetResources } from "@/lib/data/useResource";
 import { resetReference } from "@/lib/reference/useReference";
 import { currentToast, dismissToast } from "@/lib/ui/toast";
 
 import { cityOf, feedReference } from "../helpers/reference";
-import { withIntl } from "../settings/harness";
+import { deferred, withIntl } from "../settings/harness";
 
 const ID = "01JF0000000000000000000004";
 const listingOf = (overrides: Record<string, unknown> = {}, form: Record<string, unknown> = {}) =>
@@ -48,6 +59,8 @@ const listingOf = (overrides: Record<string, unknown> = {}, form: Record<string,
 let fake: FakeTelegram | null = null;
 const ok: ActionResult<unknown> = { ok: true, data: { id: ID }, meta: { source: "stub" } };
 const next = () => document.querySelector<HTMLButtonElement>('[data-action="next"]')!;
+const done = () => document.querySelector<HTMLButtonElement>('[data-action="done-close"]')!;
+const review = { status: "paused", held: true, review: true, review_photos: true };
 const note = () => document.querySelector("[data-footer-note]")?.textContent ?? null;
 const notified = () => (fake?.calls ?? []).filter((call) => call.member === "HapticFeedback.notificationOccurred").map((call) => call.args[0]);
 
@@ -55,6 +68,10 @@ beforeEach(() => {
   vi.useFakeTimers();
   state.update.mockReset();
   state.update.mockResolvedValue(ok);
+  state.read.mockClear();
+  state.close.mockClear();
+  state.upload.mockReset();
+  state.remove.mockReset();
   state.push.mockReset();
   state.replace.mockReset();
   state.me = { city: "tashkent" };
@@ -74,6 +91,107 @@ afterEach(() => {
 });
 
 describe("Questionnaire (WP-81, SCR-052)", () => {
+  it("in review, focuses only the photos and shows the request above the video without reading demand", async () => {
+    state.query = "focus=photos";
+    render(withIntl(<Questionnaire listing={listingOf({ ...review, review_code: "4821" })} />));
+
+    expect(document.querySelector("[data-owner-title]")?.textContent).toBe("Добавить фото");
+    expect([...document.querySelectorAll("[data-owner-note]")].map((node) => node.textContent)).toEqual([
+      "Для проверки нужны ещё фото: комната целиком, кухня, ванная.",
+      expect.stringContaining("с кодом 4821"),
+    ]);
+    expect([...document.querySelectorAll("[data-focus]")].map((node) => node.getAttribute("data-focus"))).toEqual(["photos"]);
+    expect(document.querySelector('[data-focus="photos"]')?.hasAttribute("data-highlight")).toBe(true);
+    expect(state.replace).toHaveBeenCalledWith(`/owner/${ID}`);
+    expect(document.querySelector("[data-photos-count]")?.textContent).toBe("1 из 10");
+    expect(document.querySelector("[data-cover]")).not.toBeNull();
+    expect(document.querySelector("[data-footer-note], [data-owner-welcome], [data-field]")).toBeNull();
+    expect([...document.querySelectorAll("[data-owner-footer] button")].map((node) => node.textContent)).toEqual(["Готово"]);
+    expect(done().dataset.variant).toBe("primary");
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(state.read).not.toHaveBeenCalled();
+  });
+
+  it("keeps photos editable without a request, explains the limit and never defaults a locked listing's city", async () => {
+    const photos = Array.from({ length: 10 }, (_, i) => ({ id: String(i), url: `https://cdn.test/${i}.jpg` }));
+    render(withIntl(<Questionnaire listing={listingOf({ ...review, review_photos: false, photos }, { city: null })} />));
+    await act(() => vi.advanceTimersByTimeAsync(600));
+
+    expect(state.update).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-owner-note]")?.textContent).toBe("Кружок получили — проверяем.");
+    expect(document.querySelector("[data-owner-body]")?.textContent).toContain("Не больше 10 фото.");
+    expect(document.querySelector('[data-action="add-photo"]')).toBeNull();
+    fireEvent.click(document.querySelectorAll("[data-photo]")[1]!);
+    expect(document.querySelector('[data-action="cover"]')).not.toBeNull();
+    expect(document.querySelector('[data-action="remove-photo"]')).not.toBeNull();
+  });
+
+  it("disables «Готово» during upload, then waits for the undoable delete before closing", async () => {
+    const uploaded = deferred<ActionResult<unknown>>();
+    const removed = deferred<ActionResult<unknown>>();
+    state.upload.mockReturnValueOnce(uploaded.promise);
+    state.remove.mockReturnValueOnce(removed.promise);
+    const listing = listingOf(review);
+    render(withIntl(<Questionnaire listing={listing} />));
+    await act(async () => fireEvent.change(document.querySelector("[data-photo-input]")!, { target: { files: [new File(["x"], "room.jpg")] } }));
+    expect(state.upload).toHaveBeenCalledTimes(1);
+    expect(done().disabled).toBe(true);
+    await act(async () => uploaded.resolve(ok));
+    expect(done().disabled).toBe(false);
+
+    fireEvent.click(document.querySelector("[data-photo]")!);
+    fireEvent.click(document.querySelector('[data-action="remove-photo"]')!);
+    fireEvent.click(done());
+    expect(state.remove).toHaveBeenCalledWith({ id: ID, photo: listing.photos[0]!.id });
+    expect(state.close).not.toHaveBeenCalled();
+    await act(async () => removed.resolve(ok));
+    expect(state.close).toHaveBeenCalledTimes(1);
+    expect(state.push).not.toHaveBeenCalled();
+  });
+
+  it("stays open with the photo back when its delete failed", async () => {
+    state.remove.mockResolvedValueOnce({ ok: false, error: "server", status: 500, method: "DELETE", path: "owner" });
+    render(withIntl(<Questionnaire listing={listingOf(review)} />));
+    fireEvent.click(document.querySelector("[data-photo]")!);
+    fireEvent.click(document.querySelector('[data-action="remove-photo"]')!);
+    fireEvent.click(done());
+    expect(done().disabled).toBe(true);
+    await act(async () => undefined);
+    expect(state.close).not.toHaveBeenCalled();
+    expect(done().disabled).toBe(false);
+    expect(document.querySelector("[data-photos-count]")?.textContent).toBe("1 из 10");
+    expect(document.querySelector("[data-photo-error]")?.textContent).toMatch(/^Не получилось/);
+  });
+
+  it("does not close the page below when Back wins the race with a delete", async () => {
+    const removed = deferred<ActionResult<unknown>>();
+    state.remove.mockReturnValueOnce(removed.promise);
+    render(withIntl(<Questionnaire listing={listingOf(review)} />));
+    fireEvent.click(document.querySelector("[data-photo]")!);
+    fireEvent.click(document.querySelector('[data-action="remove-photo"]')!);
+    fireEvent.click(done());
+    const from = window.location.href;
+    window.history.replaceState(null, "", "/ru/settings/owner");
+    await act(async () => removed.resolve(ok));
+    window.history.replaceState(null, "", from);
+    expect(state.close).not.toHaveBeenCalled();
+  });
+
+  it("keeps the mode and done steps over a new review and restores the whole form when it ends", () => {
+    const view = render(withIntl(<Questionnaire listing={listingOf()}><ModeStep /></Questionnaire>));
+    const mode = document.querySelector('[data-owner-step="mode"]');
+    expect(mode).not.toBeNull();
+    view.rerender(withIntl(<Questionnaire listing={listingOf(review)}><ModeStep /></Questionnaire>));
+    expect(document.querySelector('[data-owner-step="mode"]')).toBe(mode);
+    expect(next()).toBeNull();
+    view.rerender(withIntl(<Questionnaire listing={listingOf(review)}><DoneStep /></Questionnaire>));
+    expect(document.querySelector('[data-done="review"] [data-review-got]')).not.toBeNull();
+    view.rerender(withIntl(<Questionnaire listing={listingOf({ status: "active", review_photos: true })} />));
+    expect(document.querySelector('[data-focus="price"]')).not.toBeNull();
+    expect(next()).not.toBeNull();
+    expect(done()).toBeNull();
+  });
+
   it("renders the sections in order with the draft's title; «Дальше: подтвердить номер» without a phone", () => {
     render(withIntl(<Questionnaire listing={listingOf()} />));
 

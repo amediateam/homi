@@ -11,7 +11,8 @@ import { nav } from "@/lib/navigation/nav";
 import { routes } from "@/lib/navigation/routes";
 import { tg } from "@/lib/telegram";
 
-import { OwnerStatusChip, ownerNote } from "../lists/parts";
+import { OwnerStatusChip, ownerNotes } from "../lists/parts";
+import { useVisibleActions } from "../lists/useVisibleActions";
 import { normalizeOwnerListing, type OwnerListingView, type OwnerStats } from "../normalize";
 import { trackAttention } from "../signals/attention";
 import { inReview, manageable, waitingRequests } from "../status";
@@ -20,20 +21,20 @@ import { fillHints } from "./fillHints";
 import { barHeights, weekLabels } from "./weekChart";
 
 /**
- * Whether the user's own listing has a bar at the bottom (`OwnerPanelFooter`), and the page room for it: all but one in
- * review before publication (WP-94), which has no actions. True until the owner listing is there.
+ * Only a review with no visible action loses the bar and its space. Every other state keeps the footer or MineBar.
  */
 export function useOwnerBar(listingId: string | null): boolean {
   const { data } = useOwnerListing(listingId);
   const listing = useMemo(() => (data === undefined ? null : normalizeOwnerListing(data)), [data]);
-  return listing === null || !inReview(listing);
+  const actions = useVisibleActions(listing, "panel");
+  return listing === null || !inReview(listing) || actions.length > 0;
 }
 
 /**
  * The panel «Ваше объявление» on the user's own listing (WP-82, SCR-059, BR-APP-103): the heading with the status chip
  * and «Этот блок видите только вы.»; «N человек ждут ответа · Ответить» while requests wait (`owner_attention` banner,
  * shown and clicked once per launch); the four stats tiles; «Открывали за 7 дней» with seven bars; «В HOMI N дней»;
- * the note of a withdrawn, held or refused listing or of one in review; and, for a manageable listing while the cabinet
+ * the notes of a withdrawn, held or refused listing or of one in review; and, for a manageable listing while the cabinet
  * is on, the fill hints. It reads `GET /owner/listings/{id}` through the store: a skeleton while it loads, an island
  * with «Повторить» after it failed. The footer is `OwnerPanelFooter`.
  */
@@ -65,7 +66,7 @@ export function OwnerPanel({ listingId, number }: { listingId: string; number: n
     );
   }
   const stats = listing.stats;
-  const note = ownerNote(listing, (key, values) => t(key as never, values as never));
+  const notes = ownerNotes(listing, (key, values) => t(key as never, values as never));
 
   return (
     <section data-owner-panel="" className="flex flex-col gap-[14px] rounded-[16px] bg-fill p-[14px]">
@@ -101,7 +102,9 @@ export function OwnerPanel({ listingId, number }: { listingId: string; number: n
           {t("own.listedDays", { days: t("own.days", { n: stats.daysListed }) })}
         </p>
       ) : null}
-      {note === null ? null : <p data-owner-note="" className="text-[13px] leading-[1.4] text-hint">{note}</p>}
+      {notes.map((note) => (
+        <p key={note} data-owner-note="" className="text-[13px] leading-[1.4] text-hint">{note}</p>
+      ))}
       <FillHints listing={listing} />
     </section>
   );

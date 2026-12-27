@@ -1340,7 +1340,8 @@
       "kv-own-focus"
     ],
     "analytics_events": [],
-    "status": "CONFIRMED"
+    "status": "CONFIRMED",
+    "notes": "Since index-DCrcEeq-.js «Добавить фото» of a listing in review opens the form at the photos (BR-APP-141); HOMI shows the photos alone (WP-113)."
   },
   {
     "id": "SCR-053",
@@ -1456,7 +1457,7 @@
       "owner_limit_sheet"
     ],
     "status": "CONFIRMED",
-    "notes": "Since index-BQ21TiYL.js the status «На проверке» of a listing in review (BR-APP-138). Since index-cC-e-lty.js the status «Не опубликовано» and the text of a refused listing, and a note of its own for a listing in review (BR-APP-140, LB-APP-103, LB-APP-105)."
+    "notes": "Since index-BQ21TiYL.js the status «На проверке» of a listing in review (BR-APP-138). Since index-cC-e-lty.js the status «Не опубликовано» and the text of a refused listing, and a note of its own for a listing in review (BR-APP-140, LB-APP-103, LB-APP-105). Since index-DCrcEeq-.js the request for photos and the button «Добавить фото» (BR-APP-141, LB-APP-106, LB-APP-107)."
   },
   {
     "id": "SCR-058",
@@ -1514,7 +1515,7 @@
       "owner_hint_opened"
     ],
     "status": "CONFIRMED",
-    "notes": "Since index-BQ21TiYL.js the state on review: the note with the code and no action bar (BR-APP-138, LB-APP-101, LB-APP-102). Since index-cC-e-lty.js the note that the video has come, the status and the text of a refused listing, and the toast for a status change that waits for an answer in the bot (BR-APP-140, LB-APP-103)."
+    "notes": "Since index-BQ21TiYL.js the state on review: the note with the code and no action bar (BR-APP-138, LB-APP-101, LB-APP-102). Since index-cC-e-lty.js the note that the video has come, the status and the text of a refused listing, and the toast for a status change that waits for an answer in the bot (BR-APP-140, LB-APP-103). Since index-DCrcEeq-.js the request for photos above the note and the button «Добавить фото» in the bar (BR-APP-141)."
   },
   {
     "id": "SCR-060",
