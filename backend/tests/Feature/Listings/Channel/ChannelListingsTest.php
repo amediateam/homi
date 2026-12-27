@@ -126,7 +126,7 @@ it('presents a harvested card with public copies and a masked original', functio
         ->assertJsonPath('data.market.tone', 'good')->assertJsonPath('data.comparison.value', 625)
         ->assertJsonPath('data.source_ref.channel', 'fake_channel')->assertJsonPath('data.sources.0.url', 'https://t.me/fake_channel/42')
         ->assertJsonPath('data.original.url', 'https://t.me/fake_channel/42')->assertJsonPath('data.price_history.0.price_usd', 500)
-        ->assertJsonPath('data.photos.items', [Storage::disk('public')->url($first->path), Storage::disk('public')->url($second->path)]);
+        ->assertJsonPath('data.photos.items', [Storage::disk('public')->url($first->path).'?v=1', Storage::disk('public')->url($second->path).'?v=1']);
     assertDoesNotMatchRegularExpression('/\d/', $response->json('data.author.label'));
     expect($response->json('data.original.text'))->toStartWith('Hello');
     assertDoesNotMatchRegularExpression('/\d/', $response->json('data.original.text'));

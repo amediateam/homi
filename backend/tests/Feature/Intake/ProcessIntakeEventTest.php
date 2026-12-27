@@ -18,7 +18,6 @@ use App\Services\Listings\AuthorKey;
 use App\Services\Owner\Contracts\PlaceLookup;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Facades\Storage;
 use Tests\Support\FakePlaceLookup;
 
 use function Pest\Laravel\travel;
@@ -192,7 +191,6 @@ it('converts sums at the local rate without adding a rate change to the history'
 });
 
 it('reconciles photos by key and keeps downloaded copies on reorder', function (): void {
-    $disk = Storage::fake('public');
     $first = ['type' => 'photo', 'url' => 'https://media.example.test/a'];
     $second = ['type' => 'photo', 'url' => 'https://media.example.test/b', 'sha256' => str_repeat('b', 64)];
     channelEvent(changes: ['media' => [$first, $second, ['type' => 'video', 'url' => 'https://media.example.test/v']]]);
@@ -200,13 +198,9 @@ it('reconciles photos by key and keeps downloaded copies on reorder', function (
     $kept = $listing->photos()->where('position', 1)->sole();
     expect($listing->has_video)->toBeTrue()->and($kept->status)->toBe(ChannelPhotoStatus::Pending)
         ->and($listing->photos()->firstOrFail()->source_key)->toBe(hash('sha256', $first['url']));
-    $kept->update(['status' => ChannelPhotoStatus::Ready, 'path' => 'channel/b.webp']);
-    $listing->photos()->firstOrFail()->update(['status' => ChannelPhotoStatus::Ready, 'path' => 'channel/a.webp']);
-    $disk->put('channel/a.webp', 'old');
-    $disk->put('channel/b.webp', 'kept');
+    $kept->update(['status' => ChannelPhotoStatus::Ready, 'path' => 'channel/b.jpg']);
+    $listing->photos()->firstOrFail()->update(['status' => ChannelPhotoStatus::Ready, 'path' => 'channel/a.jpg']);
     channelEvent(2, ['media' => [$second, ['type' => 'photo', 'url' => 'https://media.example.test/c']]]);
-    $disk->assertMissing('channel/a.webp');
-    $disk->assertExists('channel/b.webp');
     expect($listing->refresh()->has_video)->toBeFalse()->and($listing->photos()->count())->toBe(2)
         ->and($kept->refresh()->position)->toBe(0)->and($kept->status)->toBe(ChannelPhotoStatus::Ready)
         ->and($listing->photos()->where('source_key', hash('sha256', $first['url']))->exists())->toBeFalse();
@@ -222,18 +216,14 @@ it('takes a channel out immediately and allows fresh posts after opt-in', functi
     expect(ChannelListing::query()->sole()->listed())->toBeTrue();
 });
 
-it('purges expired content, its photo files and the filed author', function (): void {
-    $disk = Storage::fake('public');
+it('purges expired content, its photos and the filed author', function (): void {
     channelEvent(changes: ['contacts' => [['phone' => '+998001234567']], 'media' => [['type' => 'photo', 'url' => 'https://media.example.test/a']]]);
     $listing = ChannelListing::query()->sole();
-    $listing->photos()->sole()->update(['path' => 'channel/a.webp', 'status' => ChannelPhotoStatus::Ready]);
-    $disk->put('channel/a.webp', 'photo');
+    $listing->photos()->sole()->update(['path' => 'channel/a.jpg', 'status' => ChannelPhotoStatus::Ready]);
     channelEvent(2, ['event' => 'withdrawn']);
     expect(Artisan::call('intake:purge'))->toBe(0);
-    $disk->assertExists('channel/a.webp');
     travel(91)->days();
     expect(Artisan::call('intake:purge'))->toBe(0);
-    $disk->assertMissing('channel/a.webp');
     expect($listing->refresh()->purged_at)->not->toBeNull()->and($listing->phone)->toBeNull()
         ->and($listing->text)->toBeNull()->and($listing->author_key)->toBeNull()->and($listing->photos()->exists())->toBeFalse()
         ->and(ListingRef::query()->sole()->gone_at)->not->toBeNull()->and(ListingRef::query()->sole()->author_key)->toBeNull();
@@ -287,4 +277,17 @@ it('takes failed events again on request', function (): void {
 
     expect($event->refresh())->status->toBe(IntakeEventStatus::Received)->error->toBeNull();
     Queue::assertPushed(ProcessIntakeEvent::class, fn (ProcessIntakeEvent $job): bool => $job->eventId === $event->id);
+});
+
+it('fetches a failed photo again once the collector sends another address for it', function (): void {
+    $photo = ['type' => 'photo', 'url' => 'https://media.example.test/a', 'sha256' => str_repeat('a', 64)];
+    channelEvent(changes: ['media' => [$photo]]);
+    $row = ChannelListing::query()->sole()->photos()->sole();
+    $row->update(['status' => ChannelPhotoStatus::Failed]);
+
+    channelEvent(2, ['media' => [$photo]]);
+    expect($row->refresh()->status)->toBe(ChannelPhotoStatus::Failed);
+
+    channelEvent(3, ['media' => [['url' => 'https://media.example.test/a2'] + $photo]]);
+    expect($row->refresh()->status)->toBe(ChannelPhotoStatus::Pending);
 });

@@ -7,7 +7,6 @@ use App\Enums\ChannelPhotoStatus;
 use App\Enums\IntakeEventStatus;
 use App\Enums\IntakeEventType;
 use App\Models\ChannelListing;
-use App\Models\ChannelListingPhoto;
 use App\Models\ExchangeRate;
 use App\Models\IntakeEvent;
 use App\Models\SourceChannel;
@@ -18,8 +17,6 @@ use App\Services\Listings\ListingRefs;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
-use RuntimeException;
 
 final readonly class ChannelListingWriter
 {
@@ -178,7 +175,8 @@ final readonly class ChannelListingWriter
     }
 
     /**
-     * WP-104 can queue downloads after commit here, by id of each new pending row.
+     * The rows follow the post; `photos:fetch` takes the pending ones and `photos:sweep` deletes the files no row names
+     * (WP-104), so a file two listings share outlives one of them.
      *
      * @param  array<string, string>  $photos
      */
@@ -189,6 +187,9 @@ final readonly class ChannelListingWriter
         foreach ($photos as $key => $url) {
             $photo = $existing->pull($key) ?? $listing->photos()->make(['source_key' => $key, 'status' => ChannelPhotoStatus::Pending]);
             $photo->fill(['position' => $position++, 'source_url' => $url]);
+            if ($photo->status === ChannelPhotoStatus::Failed && $photo->isDirty('source_url')) {
+                $photo->status = ChannelPhotoStatus::Pending;
+            }
             if ($photo->isDirty()) {
                 $photo->save();
             }
@@ -196,11 +197,6 @@ final readonly class ChannelListingWriter
 
         foreach ($existing as $removed) {
             $removed->delete();
-            $path = $removed->path;
-            if ($path !== null && ! ChannelListingPhoto::query()->where('path', $path)->exists() && ! Storage::disk('public')->delete($path)) {
-                // Roll back so the next attempt still knows the file to retry.
-                throw new RuntimeException('A channel photo could not be deleted.');
-            }
         }
     }
 }

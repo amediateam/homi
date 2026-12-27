@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $source_url
  * @property ChannelPhotoStatus $status
  * @property string|null $path
+ * @property string|null $fingerprint 16 hex digits
  * @property CarbonImmutable|null $fetched_at
  */
 class ChannelListingPhoto extends Model
@@ -28,7 +29,7 @@ class ChannelListingPhoto extends Model
     /** @use HasFactory<ChannelListingPhotoFactory> */
     use HasFactory, HasUlids;
 
-    protected $fillable = ['channel_listing_id', 'position', 'source_key', 'source_url', 'status', 'path', 'fetched_at'];
+    protected $fillable = ['channel_listing_id', 'position', 'source_key', 'source_url', 'status', 'path', 'fingerprint', 'fetched_at'];
 
     /** @var list<string> */
     protected $hidden = ['source_url'];

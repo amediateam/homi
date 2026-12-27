@@ -86,7 +86,8 @@ final readonly class ChannelListingPresenter
         if ($listed) {
             foreach ($listing->photos as $photo) {
                 if ($photo->path !== null) {
-                    $photos[] = Storage::disk('public')->url($photo->path);
+                    // The query makes it a media address, whose small copy the Mini App derives (`images.ts`).
+                    $photos[] = Storage::disk('public')->url($photo->path).'?v=1';
                 }
             }
         }

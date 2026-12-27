@@ -47,6 +47,8 @@ it('has no name, phone, username, contact or e-mail column in a table with a use
 
 it('has such a column in a table without a user link only where a reason names it', function (): void {
     $exceptions = [
+        'channel_listings.contact_username' => 'WP-103: the public contact a channel\'s post names; intake:purge clears it',
+        'channel_listings.phone' => 'WP-103: the advertiser\'s number of a public post, encrypted, shown only through POST …/contact; intake:purge clears it',
         'features.name' => 'Pennant: the class name of a feature flag',
         'job_batches.name' => 'the framework\'s label of a job batch',
         'owner_phone_denials.phone_author_key' => 'DEC-77: the keyed hash of a number the operators refuse, never the number',
@@ -57,6 +59,7 @@ it('has such a column in a table without a user link only where a reason names i
         'reference_cities.name_ru' => 'WP-96: the name of a city or a region, not of a person',
         'reference_cities.name_uz' => 'WP-96: the name of a city or a region, not of a person',
         'reference_cities.name_en' => 'WP-96: the name of a city or a region, not of a person',
+        'source_channels.username' => 'WP-103: the public name of a channel, not of a person',
         'sources.name' => 'the name of a listing source, not of a person',
     ];
 

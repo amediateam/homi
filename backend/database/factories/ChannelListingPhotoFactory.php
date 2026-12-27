@@ -28,7 +28,7 @@ class ChannelListingPhotoFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'status' => ChannelPhotoStatus::Ready,
-            'path' => 'channel/'.$attributes['source_key'].'.webp',
+            'path' => 'channel/001/'.$this->faker->unique()->numerify(str_repeat('#', 96)).'.jpg',
             'fetched_at' => now(),
         ]);
     }
