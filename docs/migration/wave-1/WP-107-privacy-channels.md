@@ -1,6 +1,6 @@
 # WP-107 — privacy texts for the listings of channels, and the way out
 
-Depends on: WP-105, WP-109, WP-110. Source: `docs/launch/plan.md` §4. Facts: [privacy facts 1.10](../../legal/privacy-facts.md#110-listings-of-telegram-channels-wp-102-to-wp-110).
+Depends on: WP-105, WP-109, WP-110, WP-112. Source: `docs/launch/plan.md` §4. Facts: [privacy facts 1.10](../../legal/privacy-facts.md#110-listings-of-telegram-channels-wp-102-to-wp-110).
 
 **The Russian wording below is approved** by the head of HOMITECH on 2026-12-27, with two edits that it already holds
 ([DEC-159](../decisions/2026-12-27-privacy-channels.md)). The Uzbek and English ones wait for a reading.
@@ -41,9 +41,8 @@ Since WP-103 and WP-105 both are untrue.
 
 ## Left open
 
-- **A fault of WP-109, not fixed here.** After `intake:remove-phone` or `--opt-out` the sent cards are not taken down as
-  K2 says: no takedown mark is set, so `EditCardWithdrawn` does nothing. The recheck edits cards of 14 days later; photos
-  and phone replies stay. The procedure runs `delivery:withdraw` first. With a fix the texts stay true.
+- A fault of WP-109, found here: a removal did not edit the sent cards. Fixed in [WP-112](WP-112-removal-cards.md), which this
+  package stands on. The texts promise less than that: 14 days, the period of the recheck.
 - A listing without a phone cannot be erased on request, only hidden. `--opt-out` asks nothing and leaves no audit row.
 - How support makes sure that the one who asks is the author or runs the channel: a check is proposed, not decided.
 - A number drawn on a photo, or written in an unusual form in the text (KI-80), is seen without a tap.

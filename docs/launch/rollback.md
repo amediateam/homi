@@ -233,7 +233,7 @@ For the person on support (WP-107). The privacy texts promise an answer within 1
 
 **A listing or a phone**
 
-1. Find the numbers. The person sends a link `https://t.me/<channel>/<post>` or a phone. With a phone alone ask for one link: without it step 3 still erases everything, but step 2 has no number, so phone replies already in chats stay. By the link, in the database of the server:
+1. Find the numbers. The person sends a link `https://t.me/<channel>/<post>` or a phone. A phone alone is enough for step 3. By the link, in the database of the server:
 
    ```sql
    select l.number, l.status, l.phone is not null as has_phone, m.number as shown_as
@@ -242,19 +242,19 @@ For the person on support (WP-107). The privacy texts promise an answer within 1
    where c.username = '<channel in lower case>' and l.post_id = <post>;
    ```
 
-   `shown_as` is the post this one repeats: the feed shows that number, so take it into step 2 too. All listings of the same phone, by one of these numbers:
+   `shown_as` is the post this one repeats: the feed shows that number, so hide that one too in step 2. All listings of the same phone, by one of these numbers:
 
    ```sql
    select number from channel_listings where author_key like 'phone:%'
    and author_key = (select author_key from channel_listings where number = <number>);
    ```
 
-2. Hide each number and take its cards out of the chats: `php artisan delivery:withdraw <number> --by=<name> --reason=<text>`. Do it **before** step 3: the removal alone leaves photos and phone replies in the chats, and afterwards the numbers can no longer be found. Undo: the same with `--restore`.
-3. Erase, and refuse the phone from now on: `php artisan intake:remove-phone <number> --by=<name> --reason=<text>`. With a phone instead of a number: `php artisan intake:remove-phone --stdin --by=<name> --reason=<text>`, then type the phone and Enter. Never put a phone into the command line or the reason. It says how many listings it will erase and asks.
+2. Only while you are still checking who asks, or when the post has no phone: hide each number with `php artisan delivery:withdraw <number> --by=<name> --reason=<text>`. It takes the cards out of the chats too. Undo: the same with `--restore`.
+3. Erase, and refuse the phone from now on: `php artisan intake:remove-phone <number> --by=<name> --reason=<text>`. With a phone instead of a number: `php artisan intake:remove-phone --stdin --by=<name> --reason=<text>`, then type the phone and Enter. Never put a phone into the command line or the reason. It says how many listings it will erase and asks. The cards and phone replies already in chats change to «Объявление снято» within minutes, and once more five minutes later (WP-112).
 4. `A usable author key secret is required.` means that `AUTHOR_KEY_SECRET` is not set on the server: nothing was erased. `Name one channel listing with a phone …` means that the post has no phone (with `has_phone` true, use `--stdin`). Then step 2 is all there is: the listing stays hidden and is erased 90 days after it leaves the feed. That time starts when the collector reports the post as deleted, or after 60 days without news of it.
 5. Check: `select number, status, purged_at from channel_listings where number in (<numbers>);` shows `withdrawn` and a time for each (the link of the post is erased too, so ask by number); the listing does not open in the Mini App. For a phone, run step 3 with `--stdin` again: it must ask about `0 listing(s)`; answer no. The site follows within an hour, the photo files with `photos:sweep` (daily at 05:30) within two days.
 
-Undo of the refusal, not of the erasing: `php artisan intake:remove-phone --stdin --allow --by=<name> --reason=<text>`, then `delivery:withdraw <number> --restore` for the numbers of step 2, or they stay hidden when they are sent again. The phone may still be used for an own listing in the cabinet; to refuse that too: `owner:deny-phone`.
+Undo of the refusal, not of the erasing: `php artisan intake:remove-phone --stdin --allow --by=<name> --reason=<text>`, then `delivery:withdraw <number> --restore` for the numbers hidden in step 2, if any: that mark stays until you lift it. The phone may still be used for an own listing in the cabinet; to refuse that too: `owner:deny-phone`.
 
 **A channel**
 
@@ -267,7 +267,7 @@ Undo of the refusal, not of the erasing: `php artisan intake:remove-phone --stdi
    where c.username = '<channel in lower case>' and l.purged_at is null;
    ```
 
-4. Cards already in chats change to «Объявление снято» within hours, those of the last 14 days; their photos stay. For single numbers run `delivery:withdraw` as above.
+4. Cards and phone replies already in chats change to «Объявление снято» within minutes; for a channel with many sent cards it takes longer, one edit a second for each chat.
 
 `--opt-in` lets new posts in again; what was erased does not come back by itself. The same flat posted in another channel stays.
 
