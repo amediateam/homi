@@ -139,3 +139,6 @@ Schedule::command('telegram:close-abandoned')->everyFiveMinutes()->withoutOverla
 Schedule::command('telegram:health')->everyFiveMinutes()->environments(['staging', 'production'])->withoutOverlapping(10)->onOneServer();
 Schedule::command('telegram:health', ['--bot' => TelegramBotKey::Support->value])->everyFiveMinutes()->environments(['staging', 'production'])
     ->when(fn (): bool => TelegramBotIdentity::for(TelegramBotKey::Support)->isConfigured())->withoutOverlapping(10)->onOneServer();
+
+Schedule::command('photos:fetch')->everyMinute()->withoutOverlapping(10)->onOneServer();
+Schedule::command('photos:sweep')->dailyAt('05:30')->timezone('Asia/Tashkent')->withoutOverlapping()->onOneServer();

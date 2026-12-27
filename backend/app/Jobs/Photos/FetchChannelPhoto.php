@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Jobs\Photos;
+
+use App\Enums\ChannelPhotoStatus;
+use App\Services\Photos\ChannelPhotoWriter;
+use App\Services\Photos\PhotoDownloader;
+use App\Services\Photos\PhotoFailure;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+class FetchChannelPhoto implements ShouldBeUnique, ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 5;
+
+    public int $timeout = 150;
+
+    public bool $failOnTimeout = true;
+
+    public int $uniqueFor = 3600;
+
+    /** @var list<int> */
+    public array $backoff = [30, 120, 300, 900];
+
+    public function __construct(public readonly string $photoId)
+    {
+        $this->onQueue(Config::string('media.queue'));
+    }
+
+    public function uniqueId(): string
+    {
+        return $this->photoId;
+    }
+
+    /** @return list<WithoutOverlapping> */
+    public function middleware(): array
+    {
+        return [(new WithoutOverlapping($this->photoId))->expireAfter(180)->dontRelease()];
+    }
+
+    public function handle(PhotoDownloader $downloader, ChannelPhotoWriter $writer): void
+    {
+        if (Config::array('photos.hosts') === []) {
+            return;
+        }
+
+        $photo = ChannelPhotoWriter::pending($this->photoId)->first();
+        if ($photo === null) {
+            return;
+        }
+
+        try {
+            $bytes = $downloader->download($photo->source_url);
+            if ($bytes !== null) {
+                $writer->write($photo, $bytes);
+            }
+        } catch (PhotoFailure $failure) {
+            if ($failure->retryable && $this->attempts() < $this->tries) {
+                Log::warning('photos.retry', ['photo' => $this->photoId, 'reason' => $failure->reason]);
+                $this->release($this->backoff[$this->attempts() - 1]);
+
+                return;
+            }
+
+            $this->markFailed($failure->reason, $photo->source_key);
+        } catch (Throwable) {
+            $this->markFailed('processing', $photo->source_key);
+        }
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        $this->markFailed('job_failed');
+    }
+
+    private function markFailed(string $reason, ?string $key = null): void
+    {
+        $pending = ChannelPhotoWriter::pending($this->photoId);
+        if ($key !== null) {
+            $pending->where('source_key', $key);
+        }
+
+        if ($pending->update(['status' => ChannelPhotoStatus::Failed]) > 0) {
+            Log::warning('photos.failed', ['photo' => $this->photoId, 'reason' => $reason]);
+        }
+    }
+}
