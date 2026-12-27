@@ -77,11 +77,14 @@ it('keeps no command of the operators, whose reason is typed by hand, and keeps 
 it('keeps no command that shows or changes what an operator sees of an owner or a user', function (string $command): void {
     expect(Artisan::all())->toHaveKey($command)
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::COMMAND, ['command' => $command, 'arguments' => ['reference' => '10000001']])))->toBeFalse();
-})->with(['owner:allow-phone', 'owner:deny-phone', 'owner:holds', 'owner:show', 'user:find', 'reports:list']);
+})->with(['owner:allow-phone', 'owner:deny-phone', 'owner:holds', 'owner:show', 'user:find', 'reports:list', 'intake:channel']);
 
-it('keeps no job of the cabinet or of the contact requests, and keeps the other jobs', function (): void {
+it('keeps no job of the cabinet, contact requests or channel listings, and keeps the other jobs', function (): void {
     expect(cabinetTelescopeKeeps(telescopeEntry(EntryType::JOB, ['name' => 'App\Jobs\Owner\WritePublicPhotos', 'status' => 'failed'])))->toBeFalse()
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::JOB, ['name' => 'App\Jobs\Requests\ExpireRequests', 'status' => 'pending'])))->toBeFalse()
+        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::JOB, ['name' => 'App\Jobs\Intake\ProcessIntakeEvent', 'status' => 'failed'])))->toBeFalse()
+        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::JOB, ['name' => 'App\Jobs\Matching\MatchChannelListing', 'status' => 'pending'])))->toBeFalse()
+        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::JOB, ['name' => 'App\Jobs\Photos\FetchChannelPhoto', 'status' => 'processed'])))->toBeFalse()
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::JOB, ['name' => 'App\Jobs\Media\ConvertMedia', 'status' => 'processed'])))->toBeTrue();
 });
 
@@ -94,10 +97,14 @@ it('keeps no query that names a cabinet table, and keeps the others', function (
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::QUERY, ['sql' => 'select * from "users" where "id" = 1'])))->toBeTrue();
 });
 
-it('keeps no model entry of an owner listing or a contact request, and keeps the others', function (): void {
+it('keeps no model entry of sensitive owner or channel records, and keeps the others', function (): void {
     expect(cabinetTelescopeKeeps(telescopeEntry(EntryType::MODEL, ['model' => 'App\Models\OwnerListing:01JH0000000000000000000000', 'action' => 'updated'])))->toBeFalse()
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::MODEL, ['model' => 'App\Models\ContactRequest:01JH0000000000000000000000', 'action' => 'created'])))->toBeFalse()
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::MODEL, ['model' => 'App\Models\OwnerPhoneDenial:phone:0123456789abcdef0123456789abcdef', 'action' => 'created'])))->toBeFalse()
+        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::MODEL, ['model' => 'App\Models\ChannelListing:01JH0000000000000000000000', 'action' => 'updated'])))->toBeFalse()
+        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::MODEL, ['model' => 'App\Models\ChannelListingPhoto:01JH0000000000000000000000', 'action' => 'created'])))->toBeFalse()
+        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::MODEL, ['model' => 'App\Models\ListingRef:1', 'action' => 'updated'])))->toBeFalse()
+        ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::MODEL, ['model' => 'App\Models\IntakeEvent:01JH0000000000000000000000', 'action' => 'created'])))->toBeFalse()
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::MODEL, ['model' => 'App\Models\OwnerListingPhoto:01JH0000000000000000000000', 'action' => 'created'])))->toBeTrue()
         ->and(cabinetTelescopeKeeps(telescopeEntry(EntryType::MODEL, ['model' => 'App\Models\User:1', 'action' => 'updated'])))->toBeTrue();
 });

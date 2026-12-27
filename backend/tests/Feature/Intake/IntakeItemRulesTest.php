@@ -22,7 +22,12 @@ it('reports the field of an invalid intake item', function (string $path, #[Sens
     'channel title' => ['post.channel.title', str_repeat('a', 256)],
     'message id' => ['post.message_id', 0],
     'segment index' => ['post.segment_index', 1001],
-    'post URL' => ['post.url', 'http://t.me/fake_channel/42'],
+    'post URL with another host' => ['post.url', 'https://example.test/fake_channel/42'],
+    'post URL with HTTP' => ['post.url', 'http://t.me/fake_channel/42'],
+    'post URL with another message ID' => ['post.url', 'https://t.me/fake_channel/42/43'],
+    'post URL with a query' => ['post.url', 'https://t.me/fake_channel/42?single'],
+    'post URL with a fragment' => ['post.url', 'https://t.me/c/1234567890/42#post'],
+    'post URL with an extra segment' => ['post.url', 'https://t.me/c/1234567890/7/8/42'],
     'post time' => ['post.posted_at', null],
     'edit time' => ['post.edited_at', 'unknown'],
     'text size' => ['text', str_repeat('a', 12_001)],
@@ -66,4 +71,16 @@ it('reports the field of an invalid intake item', function (string $path, #[Sens
     'media order' => ['media.0.order', -1],
     'duplicate group' => ['duplicate.group', str_repeat('a', 65)],
     'duplicate master' => ['duplicate.master_external_id', 'listing/42'],
+]);
+
+it('accepts a Telegram post URL ending with the message ID', function (string $url): void {
+    $item = IntakeApi::intakeItem();
+    data_set($item, 'post.url', $url);
+
+    expect(IntakeItemRules::errors($item))->toBeEmpty();
+})->with([
+    'public channel' => 'https://t.me/fake_channel/42',
+    'private channel' => 'https://t.me/c/1234567890/42',
+    'public topic' => 'https://t.me/fake_channel/7/42',
+    'private topic' => 'https://t.me/c/1234567890/7/42',
 ]);

@@ -3,6 +3,7 @@
 namespace App\Services\Photos;
 
 use App\Enums\ChannelPhotoStatus;
+use App\Enums\MediaVisibility;
 use App\Models\ChannelListingPhoto;
 use finfo;
 use Illuminate\Database\Eloquent\Builder;
@@ -42,7 +43,7 @@ final class ChannelPhotoWriter
 
         // The sweep must not remove an old, unreferenced copy while a new row adopts it.
         Cache::lock("photos:files:{$directory}", 120)->block(30, function () use ($photo, $path, $large, $small, $fingerprint): void {
-            $disk = Storage::disk('public');
+            $disk = Storage::disk(MediaVisibility::Public->disk());
             foreach ([$path => $large, self::smallPath($path) => $small] as $file => $jpeg) {
                 if (! $disk->exists($file) && ! $disk->put($file, $jpeg, ['visibility' => 'public', 'ContentType' => 'image/jpeg'])) {
                     throw new PhotoFailure('storage', true);
@@ -92,7 +93,7 @@ final class ChannelPhotoWriter
 
     private function checkCanvas(int $width, int $height): void
     {
-        if (max($width, $height) > Config::integer('media.max_dimension') || $width * $height > Config::integer('media.max_pixels')) {
+        if (max($width, $height) > Config::integer('media.max_dimension') || $width * $height > Config::integer('photos.max_pixels')) {
             throw new PhotoFailure('canvas_too_large');
         }
     }
