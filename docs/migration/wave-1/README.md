@@ -198,12 +198,12 @@ its row is its place in the queue.
 | [WP-104](WP-104-photos-duplicates-medians.md) | Photo copies, duplicates and HOMI's own medians | WP-103 | DONE (merged in #324 on 2026-12-27) |
 | [WP-105](WP-105-channel-safety.md) | Channel listings: removal, expiry and the fixes of the security review | WP-104 | DONE (merged in #325 on 2026-12-27) |
 | WP-106 | The launch plan on HOMI's own listings ([plan](../../launch/plan.md), DEC-158) | WP-105 | REVIEW (#326) |
-| [WP-107](WP-107-privacy-channels.md) | Privacy texts for the stored listings of channels, and the way out for an author or a channel | WP-105 | REVIEW (the Russian text is approved, DEC-159; Uzbek and English wait for a reading) |
-| [WP-108](WP-108-intake-signals.md) | Signals of the intake: metrics, alerts, the day's numbers | WP-105 | REVIEW (#328) |
-| [WP-109](WP-109-sent-cards.md) | Cards already sent follow a channel listing that left | WP-105 | REVIEW (#327) |
-| [WP-110](WP-110-landing-channels.md) | The landing over channel listings | WP-101, WP-105 | REVIEW (#329) |
-| [WP-111](WP-111-native-defaults.md) | `native` as the server default, `launch:check` and the launch documents without the old product | WP-108, WP-110 | REVIEW (#330) |
-| [WP-112](WP-112-removal-cards.md) | A removal of a phone or a channel edits the cards already sent | WP-109 | REVIEW |
+| [WP-107](WP-107-privacy-channels.md) | Privacy texts for the stored listings of channels, and the way out for an author or a channel | WP-105 | DONE (merged in #332 on 2026-12-27; the Uzbek and English texts wait for a reading) |
+| [WP-108](WP-108-intake-signals.md) | Signals of the intake: metrics, alerts, the day's numbers | WP-105 | DONE (merged in #328 on 2026-12-27) |
+| [WP-109](WP-109-sent-cards.md) | Cards already sent follow a channel listing that left | WP-105 | DONE (merged in #327 on 2026-12-27) |
+| [WP-110](WP-110-landing-channels.md) | The landing over channel listings | WP-101, WP-105 | DONE (merged in #329 on 2026-12-27) |
+| [WP-111](WP-111-native-defaults.md) | `native` as the server default, `launch:check` and the launch documents without the old product | WP-108, WP-110 | DONE (merged in #330 on 2026-12-27) |
+| [WP-112](WP-112-removal-cards.md) | A removal of a phone or a channel edits the cards already sent | WP-109 | DONE (merged in #331 on 2026-12-27) |
 | [WP-48](WP-48-stubs-off.md) | Stubs off: contract tests across drivers, flags to real sources | WP-41 … WP-47, WP-84 … WP-86 | WAITING (part A merged in #167; part B as written is dropped by DEC-154: no `legacy` default on a server; the `native` listing driver is WP-100, the landing's is WP-101; #311 closed, its branch deleted on 2026-12-26, the commits stay under `refs/pull/311/head`) |
 | [WP-87](WP-87-request-relay.md) | Relay of requests on legacy `gate` listings | WP-85, WP-41, WP-50 | WAITING (will not be built as specified: DEC-154, nothing more is taken from the old product) |
 
