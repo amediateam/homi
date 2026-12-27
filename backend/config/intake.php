@@ -51,4 +51,26 @@ return [
     // Normalisation of the stored events runs on this queue.
     'queue' => 'ingest',
 
+    // Collector spellings, after the district codes and translated names have been tried.
+    'district_aliases' => [
+        'chilanzar' => 'chilonzor',
+        'mirabad' => 'mirobod',
+        'mirzo-ulugbek' => 'mirzo_ulugbek',
+        'almazar' => 'olmazor',
+        'shaykhantahur' => 'shayxontohur',
+        'shaykhantakhur' => 'shayxontohur',
+        'shaikhantakhur' => 'shayxontohur',
+        'yakkasaray' => 'yakkasaroy',
+        'yangikhayot' => 'yangihayot',
+        'yashnabad' => 'yashnobod',
+        'yunusabad' => 'yunusobod',
+    ],
+
+    'renovations' => [
+        'euro' => 'euro', 'euro_remont' => 'euro', 'евроремонт' => 'euro',
+        'cosmetic' => 'cosmetic', 'косметический' => 'cosmetic',
+        'none' => 'none', 'no_renovation' => 'none', 'без ремонта' => 'none',
+        'shell' => 'shell', 'коробка' => 'shell',
+    ],
+
 ];
