@@ -55,6 +55,9 @@ class FetchChannelPhoto implements ShouldBeUnique, ShouldQueue
 
         $photo = ChannelPhotoWriter::pending($this->photoId)->first();
         if ($photo === null) {
+            // Settled by an earlier attempt, which may have ended before it could queue this.
+            $this->matchAgain();
+
             return;
         }
 
@@ -62,7 +65,6 @@ class FetchChannelPhoto implements ShouldBeUnique, ShouldQueue
             $bytes = $downloader->download($photo->source_url);
             if ($bytes !== null) {
                 $writer->write($photo, $bytes);
-                $this->matchAgain();
             }
         } catch (Throwable $e) {
             // Anything unforeseen, such as an outage of the storage, is tried again; its message is never kept.
@@ -76,7 +78,12 @@ class FetchChannelPhoto implements ShouldBeUnique, ShouldQueue
             }
 
             $this->markFailed($failure->reason, $photo->source_key);
+
+            return;
         }
+
+        // Outside the try: a queue that is out must not count against a photo already written.
+        $this->matchAgain();
     }
 
     public function failed(?Throwable $exception): void

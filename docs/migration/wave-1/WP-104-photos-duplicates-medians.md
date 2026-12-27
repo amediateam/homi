@@ -23,7 +23,8 @@ flat once, and counts the market from HOMI's own feed.
 - **M3. Merged** when nothing of M2 holds and one of these does:
   - `phone`: one author's phone, the same rooms and district, and a shared photo, or the same floor and area, or one of
     these two with the same price. A realtor has many flats alike, so one agreeing fact is not enough;
-  - `group`: one `duplicate_group` of one collector, with the same author or a shared photo;
+  - `group`: one `duplicate_group` of one collector, with the same author or any shared photo: the collector already
+    says that it is one flat, HOMI only asks for a sign of it;
   - `photos`: two shared photos and the same rooms.
   A shared photo is the same file or the same fingerprint, and it counts only when at least half of the smaller set is
   shared: channels put one banner into every post.
@@ -49,4 +50,6 @@ flat once, and counts the market from HOMI's own feed.
 ## Before it runs on a server
 
 - The collector's media host in `INTAKE_MEDIA_HOSTS`, agreed with the colleague who maintains `telegram.uz`.
+- `AUTHOR_KEY_SECRET` set (`security:check` names it when it is missing): without it no phone author key exists, so the
+  `phone` rule finds nothing and authors cannot be blocked.
 - `matching:run --dry-run` over the first real posts, and a look at the pairs, before trusting the numbers.
