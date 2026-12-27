@@ -94,6 +94,8 @@ return new class extends Migration
             $table->text('source_url');
             $table->string('status', 16)->default('pending');
             $table->string('path', 255)->nullable();
+            // The picture's 64-bit difference hash, for finding the same photo encoded anew (WP-104).
+            $table->char('fingerprint', 16)->nullable()->index();
             $table->timestampTz('fetched_at')->nullable();
             $table->timestampsTz();
 

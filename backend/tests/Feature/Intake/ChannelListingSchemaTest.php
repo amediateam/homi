@@ -10,8 +10,9 @@ it('numbers channel listings below the owners\' numbers and keeps the text and p
     $numbers = app(ChannelNumbers::class);
     $first = ChannelListing::factory()->create(['number' => $numbers->next()]);
 
-    expect($first->number)->toBe(1_000_000)
-        ->and($numbers->next())->toBe(1_000_001)
+    // Not the first number itself: a sequence of PostgreSQL keeps what other tests took.
+    expect($first->number)->toBeGreaterThanOrEqual(1_000_000)
+        ->and($numbers->next())->toBe($first->number + 1)
         ->and(ListingNumber::isNative($first->number))->toBeFalse()
         ->and($first->fresh()->phone)->toBe('+998001234567')
         ->and(DB::table('channel_listings')->value('phone'))->not->toContain('998001234567')

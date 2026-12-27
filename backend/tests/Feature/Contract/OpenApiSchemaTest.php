@@ -83,5 +83,5 @@ it('validates an undocumented error status against ApiError, and refuses an undo
 
 it('lists the operations of the file', function (): void {
     expect(validatorFor(['type' => 'object'])->operations())->toBe(['DELETE /gone', 'GET /thing'])
-        ->and(OpenApiSchema::load()->operations())->toHaveCount(65);
+        ->and(OpenApiSchema::load()->operations())->toHaveCount(67);
 });

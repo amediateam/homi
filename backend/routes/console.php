@@ -39,6 +39,10 @@ Schedule::command('sanctum:prune-expired --hours=24')->daily();
 
 Schedule::command('landing:refresh')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
 
+Schedule::command('intake:process')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
+Schedule::command('intake:reprice')->dailyAt('05:05')->timezone('Asia/Tashkent')->withoutOverlapping(30)->onOneServer();
+Schedule::command('intake:purge')->dailyAt('04:25')->timezone('Asia/Tashkent')->withoutOverlapping(60)->onOneServer();
+
 // HOMI's own dollar rate (WP-96): the Central Bank's rate, read at 09:05, 10:05 and 11:05 in Tashkent, so that a
 // deploy or a short outage of the bank does not cost the day. A failed read keeps the stored rate and logs a warning; a
 // changed rate runs owner:reprice.

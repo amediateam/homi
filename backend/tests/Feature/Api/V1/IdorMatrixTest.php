@@ -59,13 +59,14 @@ use Tests\Support\Telegram\FakeBotApi;
  * bearer route — every route behind Sanctum, however its guards are declared (`idorBehindSanctum()`) — with the
  * actors of `15` §3.1:
  *
- * - no token → `401 unauthenticated`, and a blocked user → `403 access_denied` with `blocked`, on every row;
+ * - no token → `401 unauthenticated` on every row; the user routes refuse a blocked user with `403 access_denied`;
  * - a real row runs the owner (`A`), another user (`B`) and an unknown id against HOMI's rows: B's call answers B's own
  *   data and leaves A's rows as they were, a foreign id answers exactly as an unknown one (status, body, queries), an
  *   unknown listing number is `404` where the route looks the listing up; the owner cabinet's routes with an id go
  *   through `idorForeignLikeUnknown()`, and `OwnerIdorMatrixTest` and `RequestIdorTest` hold more states of them;
  * - a media row points at the ownership tests of WP-00 (`MediaOwnershipTest`), which hold B, the unknown id and the
- *   query count for the five `api.v1.media.*` routes.
+ *   query count for the five `api.v1.media.*` routes;
+ * - an intake row points at `IntakeAccessTest`: the owner of a pushed listing is its source.
  *
  * A coverage case walks `Route::getRoutes()` and fails on a bearer route without a row, and on a row without its route.
  * The listings live on the stub driver; an author is filed in `listing_refs` where a row needs one.
@@ -125,10 +126,9 @@ function idorBearerRoutes(): array
 }
 
 /**
- * The rows of the matrix by route name: `['real', Closure(User $owner, User $other): void]` or `['media', '<test of
- * MediaOwnershipTest>']`.
+ * The rows by route name. A real row runs here. Media and intake rows name their ownership tests.
  *
- * @return array<string, array{0: 'real'|'media', 1: Closure(User, User): void|string}>
+ * @return array<string, array{0: 'real'|'media'|'intake', 1: Closure(User, User): void|string}>
  */
 function idorMatrix(): array
 {
@@ -143,6 +143,8 @@ function idorMatrix(): array
     return [
         ...array_map(fn (string $test): array => ['media', $test], $media),
         ...array_map(fn (Closure $row): array => ['real', $row], [...idorRealRows(), ...idorOwnerRows()]),
+        'api.v1.intake.listings.store' => ['intake', 'scopes a pushed listing and its idempotency key to the source'],
+        'api.v1.intake.listings.show' => ['intake', 'answers 404 for a listing held by another source'],
     ];
 }
 
@@ -690,7 +692,7 @@ it('has a row for every bearer route, and none for a route that is gone', functi
 
     expect(array_values(array_diff($routes, $rows)))->toBe([])
         ->and(array_values(array_diff($rows, $routes)))->toBe([])
-        ->and($routes)->toHaveCount(59);
+        ->and($routes)->toHaveCount(61);
 });
 
 it('fails the coverage on a bearer route registered without a row, however its Sanctum guard is declared', function (string $middleware): void {
@@ -715,19 +717,20 @@ it('counts no route as a bearer route whose guards leave Sanctum out', function 
     expect(idorBearerRoutes())->not->toHaveKey('api.v1.idor-probe');
 })->with(['auth:web', 'a guard named like it' => 'auth:sanctum-like']);
 
-it('counts the rows by kind: real, and the media tests of WP-00', function (): void {
+it('counts the rows run here and those covered by the media and intake tests', function (): void {
     $kinds = array_count_values(array_column(idorMatrix(), 0));
     ksort($kinds);
 
-    expect($kinds)->toBe(['media' => 5, 'real' => 54]);
+    expect($kinds)->toBe(['intake' => 2, 'media' => 5, 'real' => 54]);
 });
 
-it('points every media row at an ownership test of WP-00 that exists', function (string $name): void {
-    $test = idorMatrix()[$name][1];
-    $source = (string) file_get_contents(base_path('tests/Feature/Media/MediaOwnershipTest.php'));
+it('points every media and intake row at an ownership test that exists', function (string $name): void {
+    [$kind, $test] = idorMatrix()[$name];
+    $file = $kind === 'intake' ? 'Intake/IntakeAccessTest.php' : 'Media/MediaOwnershipTest.php';
+    $source = (string) file_get_contents(base_path('tests/Feature/'.$file));
 
     expect(is_string($test) && str_contains($source, "it('{$test}'"))->toBeTrue("{$name} points at a missing test.");
-})->with(['api.v1.media.show', 'api.v1.media.destroy', 'api.v1.media.store', 'api.v1.media.presign', 'api.v1.media.register']);
+})->with(fn (): array => array_keys(array_filter(idorMatrix(), fn (array $row): bool => $row[0] !== 'real')));
 
 it('answers 401 without a token on every row', function (string $name): void {
     [$method, $uri] = idorBearerRoutes()[$name];
@@ -735,7 +738,7 @@ it('answers 401 without a token on every row', function (string $name): void {
     test()->json($method, $uri)->assertUnauthorized()->assertJsonPath('code', 'unauthenticated');
 })->with(fn (): array => array_keys(idorMatrix()));
 
-it('answers a blocked user 403 blocked on every row, and stores nothing for him', function (string $name): void {
+it('answers a blocked user 403 blocked on every user row and stores nothing for him', function (string $name): void {
     [$method, $uri] = idorBearerRoutes()[$name];
     $blocked = User::factory()->telegram()->create();
     AccessGrant::factory()->for($blocked)->blocked()->create();
@@ -744,7 +747,7 @@ it('answers a blocked user 403 blocked on every row, and stores nothing for him'
     test()->json($method, $uri)->assertForbidden()->assertJsonPath('code', 'access_denied')->assertJsonPath('reason', 'blocked');
 
     expect(array_filter(idorRowsOf($blocked)))->toBe([]);
-})->with(fn (): array => array_keys(idorMatrix()));
+})->with(fn (): array => array_keys(array_filter(idorMatrix(), fn (array $row): bool => $row[0] !== 'intake')));
 
 it('holds for the owner, another user and an unknown id on every real row', function (string $name): void {
     [$kind, $row] = idorMatrix()[$name];

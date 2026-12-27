@@ -46,8 +46,14 @@ final class ListingRefs
     public function remember(ListingDetails $card, ?AuthorKey $author): void
     {
         $preview = $card->preview;
-        $channel = self::fits($preview->sourceRef?->channel);
-        $district = self::fits($preview->districtCode);
+        $this->rememberChannel($preview->number, $preview->sourceRef?->channel, $preview->sourceRef?->postId, $author, $preview->districtCode);
+    }
+
+    /** File a channel post from intake or a legacy card, keeping any stronger author already filed. */
+    public function rememberChannel(int $number, ?string $username, ?int $postId, #[\SensitiveParameter] ?AuthorKey $author, ?string $districtCode): void
+    {
+        $channel = self::fits($username);
+        $district = self::fits($districtCode);
         $now = now();
         $update = ['merged_into', 'last_seen_at', 'gone_at'];
 
@@ -66,9 +72,9 @@ final class ListingRefs
 
         ListingRef::query()->upsert(
             [[
-                'listing_number' => $preview->number,
+                'listing_number' => $number,
                 'source_channel' => $channel,
-                'source_post_id' => $preview->sourceRef?->postId,
+                'source_post_id' => $postId,
                 'author_key' => $author?->key,
                 'author_kind' => $author?->kind,
                 'district_code' => $district,

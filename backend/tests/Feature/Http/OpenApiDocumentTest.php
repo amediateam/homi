@@ -166,7 +166,7 @@ it('documents the fields of legacy release index-CIa0Ldj2: with_point, agent_mar
         ->and($schemas['ListingPreviewResource']['properties']['floor']['description'])->toContain('`0` is the ground-level');
 });
 
-it('has every method of the Wave 1 table (25 §4.2) as a route and an OpenAPI path, and no other (WP-13)', function (): void {
+it('has every method of the Wave 1 table (25 §4.2) and of the intake as a route and an OpenAPI path, and no other (WP-13)', function (): void {
     $table = [
         'POST /auth/telegram', 'GET /me', 'GET /settings', 'PATCH /settings', 'POST /settings/card-sample',
         'GET /reference', 'GET /cities', 'GET /listings', 'GET /listings/count', 'GET /listings/flow', 'GET /listings/new', 'GET /listings/map',
@@ -186,6 +186,8 @@ it('has every method of the Wave 1 table (25 §4.2) as a route and an OpenAPI pa
         'POST /listings/{number}/contact-request',
         // The no-access screen's report (WP-90, DEC-118).
         'POST /no-access',
+        // The collectors' intake (WP-102).
+        'POST /intake/listings', 'GET /intake/listings/{externalId}',
     ];
     $routes = [];
 
@@ -206,7 +208,7 @@ it('has every method of the Wave 1 table (25 §4.2) as a route and an OpenAPI pa
     sort($expected);
     $paths = exportedOpenApi()['paths'];
 
-    expect($table)->toHaveCount(60)
+    expect($table)->toHaveCount(62)
         ->and($routes)->toBe($expected);
 
     foreach ($table as $pair) {

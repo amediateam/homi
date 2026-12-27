@@ -13,8 +13,9 @@ A successful answer:
 { "success": true, "data": { "number": 71234, "title": "2-room flat" }, "meta": { "source": "stub" } }
 ```
 
-`message` is optional and only for people. Every successful answer with a body carries `meta.source` (the media
-methods too, since WP-48); a cursor list adds `meta.next_cursor`. `204 No Content` has no body and therefore no `meta`.
+`message` is optional and only for people. Successful answers from the app and media methods carry `meta.source` when
+they have a body. A cursor list adds `meta.next_cursor`. Collector answers have `success` and `data`. `204 No Content`
+has no body and therefore no `meta`.
 
 An error:
 
@@ -337,7 +338,7 @@ set, carry the floor variants: `100022` is on the ground-level floor (`floor: 0`
 
 ## Methods (Wave 1)
 
-The `/api/v1` surface built so far (the first table of `25` §4.2, the owner cabinet of WP-80 and WP-90's no-access
+The Mini App and landing methods under `/api/v1` (the first table of `25` §4.2, the owner cabinet of WP-80 and WP-90's no-access
 report): 60 pairs of a method and a path. "Public" methods need no token; the others need a bearer token with
 `app:read` for reads and `app:write` for writes. The driver is the Wave 1 target. Sign-in, `GET /me`, `GET /settings` and
 `PATCH /settings` answer natively since WP-40 (`meta.source = native`; their stubs only behind `SOURCES_NATIVE_STUBS`
@@ -454,6 +455,16 @@ radar's five newest listings, count and flow, shared by users with the same sear
 `null` where the source failed, the list's 4-second budget ran out or its 10 source rounds were spent (active radars
 first), and the list itself never fails because of it. `PATCH` reads its one change from the JSON body only: the same
 key in the query string is `422`.
+
+## Collectors
+
+Both methods require a bearer token with `intake:write` from an active source. The source shares one `intake` limiter
+across both methods. See the [collector contract](intake.md).
+
+| Method | Route name | Purpose |
+| ------ | ---------- | ------- |
+| `POST /intake/listings` | `api.v1.intake.listings.store` | Push a batch of listing events with an `Idempotency-Key` |
+| `GET /intake/listings/{externalId}` | `api.v1.intake.listings.show` | Read the source's stored version and status by its own listing ID |
 
 ## Keeping the contract current
 
