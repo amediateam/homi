@@ -210,6 +210,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/intake/listings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Push listings
+         * @description Takes 1 to 100 events and answers one result per item, in the same order. A repeat with the same key and body
+         *     answers `200` with the first result.
+         */
+        post: operations["v1.intake.listings.store"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intake/listings/{externalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show what HOMI holds of a listing
+         * @description For the collector's reconciliation; another source's listing answers `404`.
+         */
+        get: operations["v1.intake.listings.show"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/landing/live": {
         parameters: {
             query?: never;
@@ -1065,6 +1106,27 @@ export interface components {
             listings: components["schemas"]["ListingPreviewResource"][];
             authors: components["schemas"]["BlockedAuthorResource"][];
         };
+        /** IntakeListingResource */
+        IntakeListingResource: {
+            id: string;
+            external_id: string;
+            source_version: number | null;
+            status: components["schemas"]["SourceListingStatus"];
+            first_seen_at: string;
+            last_event_at: string;
+        };
+        /** IntakeResultResource */
+        IntakeResultResource: {
+            /** @description as it was sent; `null` when the item had none */
+            external_id: string | null;
+            /** @description HOMI's id of the listing; `null` for a rejected item */
+            id: string | null;
+            status: string;
+            /** @description field => messages, for a rejected item */
+            errors: {
+                [key: string]: string[];
+            } | null;
+        };
         /** LandingLatestResource */
         LandingLatestResource: {
             number: number;
@@ -1851,6 +1913,11 @@ export interface components {
          */
         SourceDriver: "stub" | "legacy" | "native";
         /**
+         * SourceListingStatus
+         * @enum {string}
+         */
+        SourceListingStatus: "active" | "withdrawn";
+        /**
          * StoreContactRequestRequest
          * @description `POST /listings/{number}/contact-request` (WP-80): who asks and how many, when and a message, and the raw `initData`
          *     of the current launch (at most 4 096 bytes; never stored, logged or echoed — WP-85 verifies it).
@@ -1889,6 +1956,16 @@ export interface components {
         StoreFoundWhereRequest: {
             /** @enum {string} */
             where: "telegram" | "olx" | "site" | "agent" | "friends" | "street" | "other";
+        };
+        /**
+         * StoreIntakeListingsRequest
+         * @description The envelope of a push (WP-102): the schema version, 1 to `intake.batch_max` items and the `Idempotency-Key` header.
+         *     The items are checked one by one in `IntakeService`, so a bad one does not fail the others.
+         */
+        StoreIntakeListingsRequest: {
+            /** @enum {integer} */
+            schema_version: "1";
+            items: string[][];
         };
         /** StoreMediaRequest */
         StoreMediaRequest: {
@@ -2658,6 +2735,91 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["AuthenticationException"];
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    "v1.intake.listings.store": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description One key per batch: 8 to 128 letters, digits, dots, colons, dashes or underscores. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoreIntakeListingsRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        data: components["schemas"]["IntakeResultResource"][];
+                    };
+                };
+            };
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        data: components["schemas"]["IntakeResultResource"][];
+                    };
+                };
+            };
+            401: components["responses"]["AuthenticationException"];
+            422: components["responses"]["ValidationException"];
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    "v1.intake.listings.show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                externalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        success: boolean;
+                        data: components["schemas"]["IntakeListingResource"];
+                    };
+                };
             };
             401: components["responses"]["AuthenticationException"];
             /** @description Too many requests */

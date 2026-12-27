@@ -8,10 +8,10 @@ use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Route as Router;
 use Laravel\Sanctum\Sanctum;
 
-/** The access gate on the routes (WP-40, SEC-REQ-006): `access` on every bearer route, `access:lenient` on events. */
+/** The access gate on user bearer routes (WP-40, SEC-REQ-006), with `access:lenient` on events. */
 
 /**
- * Every bearer route of `/api/v1` by name, as a method and an address with sample parameters (a listing number, a
+ * Every user bearer route of `/api/v1` by name, as a method and an address with sample parameters (a listing number, a
  * ULID). The gate runs before any form request, so no route needs a body to reach it.
  *
  * @return array<string, array{0: string, 1: string}>
@@ -21,7 +21,7 @@ function bearerRoutesOfV1(): array
     $routes = [];
 
     foreach (Router::getRoutes()->getRoutesByName() as $name => $route) {
-        if (! str_starts_with($name, 'api.v1.') || ! $route instanceof Route || ! in_array('Illuminate\Auth\Middleware\Authenticate:sanctum', Router::gatherRouteMiddleware($route), true)) {
+        if (! str_starts_with($name, 'api.v1.') || str_starts_with($name, 'api.v1.intake.') || ! $route instanceof Route || ! in_array('Illuminate\Auth\Middleware\Authenticate:sanctum', Router::gatherRouteMiddleware($route), true)) {
             continue;
         }
 
@@ -34,7 +34,7 @@ function bearerRoutesOfV1(): array
 }
 
 /**
- * The status, code and reason of every bearer route for the acting user.
+ * The status, code and reason of every user bearer route for the acting user.
  *
  * @return array<string, array{0: int, 1: mixed, 2: mixed}>
  */
@@ -51,7 +51,7 @@ function answersOfBearerRoutes(): array
     return $answers;
 }
 
-it('refuses a blocked user on every bearer route with blocked, POST /events too, before the abilities', function (): void {
+it('refuses a blocked user on every user bearer route with blocked, including POST /events', function (): void {
     $user = User::factory()->telegram()->create();
     AccessGrant::factory()->for($user)->blocked()->create();
     Sanctum::actingAs($user, []);
@@ -62,7 +62,7 @@ it('refuses a blocked user on every bearer route with blocked, POST /events too,
         ->and(array_values(array_unique(array_map(serialize(...), $answers))))->toBe([serialize([403, 'access_denied', 'blocked'])]);
 });
 
-it('refuses everyone on every bearer route with paused during a pause, a blocked user too', function (bool $blocked): void {
+it('refuses every user on the user bearer routes with paused during a pause', function (bool $blocked): void {
     config(['access.paused' => true]);
     $user = User::factory()->telegram()->create();
 
@@ -81,7 +81,7 @@ it('keeps answering the public methods during a pause, for the no-access screen'
     $this->getJson($uri)->assertOk();
 })->with(['/api/v1/reference', '/api/v1/cities', '/api/v1/landing/live', '/api/v1/landing/pins']);
 
-it('lets a user of open mode through the gate on every bearer route, and nothing answers paused while the pause is off', function (): void {
+it('lets a user of open mode through the gate on every user bearer route', function (): void {
     Sanctum::actingAs(User::factory()->telegram()->create(), ['*']);
 
     foreach (answersOfBearerRoutes() as $name => [$status, $code, $reason]) {

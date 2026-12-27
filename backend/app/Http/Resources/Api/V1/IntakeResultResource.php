@@ -24,8 +24,9 @@ class IntakeResultResource extends JsonResource
     public function toArray(Request $request): array
     {
         return [
+            /** @var string|null as it was sent; `null` when the item had none */
             'external_id' => $this->result['external_id'],
-            /** HOMI's id of the listing; `null` for a rejected item. */
+            /** @var string|null HOMI's id of the listing; `null` for a rejected item */
             'id' => $this->result['id'],
             'status' => IntakeItemStatus::from($this->result['status']),
             /** @var array<string, list<string>>|null field => messages, for a rejected item */
