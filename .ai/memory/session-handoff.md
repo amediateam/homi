@@ -16,13 +16,13 @@ Written for whoever continues the **development track**. The servers' state is i
 - Decisions of 2026-12-24 and 2026-12-25: DEC-136 to DEC-157, `docs/migration/decisions/`.
 
 ## State at handoff
-- `main` at `b913ad81`: #321 to #325 (WP-102 to WP-105, the leftovers of WP-97) merged on 2026-12-27, each after a green CI.
-- A stack of open pull requests, each on the one before: #326 (WP-106, the launch plan, DEC-158), #327 (WP-109), #328 (WP-108), #329 (WP-110), #330 (WP-111, carries this file). Merge from the bottom; retarget the next one to `main` first. **No merge word was given for them when this was written.**
-- WP-107 (privacy texts) is the last package of `docs/launch/plan.md` §4; its texts need the developer's approval.
+- `main` at `d41123ab`: #321 to #329 merged on 2026-12-27, each after a green CI. #330 (WP-111) has the merge word too («да, сливай #326–#330 после зелёного CI»).
+- #331 (WP-112, a removal edits the sent cards) stands on #330, #332 (WP-107, privacy texts, carries this file) on #331. **No merge word was given for these two when this was written.** Retarget the next one to `main` before a merge.
+- The Russian text of WP-107 is approved (DEC-159); the Uzbek and English ones wait for a reading.
 - **A deploy that includes WP-111 puts all twelve methods of a server on `native`.** WP-105 is in it, as the security review asked.
 - #5 (Dependabot, TypeScript 7) is open with a red `ci`; not to be merged.
-- The local stack's `homi_db` is a development database on another host. All migrations up to `2026_12_27_160000` are applied. Its server is PostgreSQL 19: `pg_dump` 18 of the `PATH` refuses it, take the one of `postgresql@19`.
-- Next numbers: AM-140, KI-97, DEC-159, ADR-0024, WP-112.
+- The local stack's `homi_db` is a development database on another host. All migrations up to `2026_12_27_160000` are applied; `…170000` follows after #331. Its server is PostgreSQL 19: `pg_dump` 18 of the `PATH` refuses it, take the one of `postgresql@19`.
+- Next numbers: AM-140, KI-97, DEC-160, ADR-0024, WP-113.
 - Verify: `gh pr list`; `cd backend && php artisan test --compact --parallel --processes=4`; `scripts/security/scan-secrets.sh tree`.
 
 ## Done this session
@@ -34,13 +34,14 @@ Written for whoever continues the **development track**. The servers' state is i
 
 ## Waiting for the developer (do NOT start on your own)
 1. When `source.reference` goes to `native` (`WP-97-all-regions-data.md`, last section), and the status of Yangi Toshkent.
-2. The merge word for #326 to #330, and the approval of the texts of WP-107.
+2. The merge word for #331 and #332; the reading of the Uzbek privacy text; how support checks that the one who asks for a removal is the author or runs the channel (`rollback.md` §3.15 proposes a way).
 3. The bot tokens in the servers' `backend/.env`; then B7 to B10 of `docs/infrastructure/deployment.md`. A copy of both files in the password manager.
 4. The logo file, the two public PostHog keys, the numeric Telegram id of the person on duty; the Uzbek texts.
 5. Whether to correct `CLAUDE.md` (it calls the webhook a stub, says `initData` is not verified, and knows nothing of WP-96 to WP-105); `docs/security/incident.md` §6.
 6. `telegram.uz` has to push: `docs/api/intake-telegram-uz-request.md`, `docs/api/intake.md`. Its real data was never seen.
 
 ## Gotchas learned this session
+- A test that fakes an event proves only that it was sent: WP-109 merged with a removal that edited nothing (WP-112).
 - Lock order of the intake: event, source listing, channel, phone key, channel listing. An operator command commits its flag first and then erases listing by listing.
 - A test's child process (`concurrently()`) has the application's classes and not the functions of the test file.
 - `(int)` of a float beyond 64 bits raises a warning in PHP 8.6, which Laravel turns into a 500: compare first.
