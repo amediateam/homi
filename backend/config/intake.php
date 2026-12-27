@@ -45,6 +45,9 @@ return [
     // below `owner.native_number_floor`.
     'number_start' => 1_000_000,
 
+    // Days since the last accepted event before the listing leaves the feed.
+    'expire_after_days' => 60,
+
     // How long the text, the phone and the photos of a listing that left the feed are kept (`intake:purge`).
     'purge_after_days' => 90,
 

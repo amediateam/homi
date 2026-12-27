@@ -16,6 +16,7 @@ use App\Services\Intake\Data\NormalisedListing;
 use App\Services\Listings\AuthorKey;
 use App\Services\Listings\ListingRefs;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 
@@ -54,16 +55,25 @@ final readonly class ChannelListingWriter
     {
         $item = $event->payload;
         $query = ChannelListing::query()->where('source_listing_id', $source->id)->lockForUpdate();
-        if ($event->event_type === IntakeEventType::Withdrawn) {
-            return $this->withdraw($query->first(), $event, 'withdrawn');
+        if ($item === ChannelPrivacy::OPTED_OUT || $item === ChannelPrivacy::DENIED) {
+            return $this->redact($query->first(), $event, $item);
         }
 
-        $channel = $this->channel($item['post']['channel'], $event);
+        $channel = $event->event_type === IntakeEventType::Withdrawn
+            ? null : ChannelPrivacy::channel($item['post']['channel'], $event->source_id);
         $listing = $query->first();
-        if ($channel->opted_out_at !== null) {
-            $this->withdrawChannel($channel);
+        if ($channel?->opted_out_at !== null) {
+            return $this->redact($listing, $event, ChannelPrivacy::OPTED_OUT);
+        }
+        if (ChannelPrivacy::denied($item)) {
+            return $this->redact($listing, $event, ChannelPrivacy::DENIED);
+        }
+        if ($channel === null) {
+            return $this->withdraw($listing, $event, 'withdrawn');
+        }
 
-            return $this->withdraw($listing, $event, 'opted_out');
+        if ($channel->getAttribute('source_id') === $event->source_id) {
+            $this->rename($channel, $item['post']['channel'], $event);
         }
 
         $rate = ($item['price']['currency'] ?? null) === 'UZS'
@@ -91,38 +101,77 @@ final readonly class ChannelListingWriter
     }
 
     /** @param array{tg_id: int|string, username?: ?string, title?: ?string} $post */
-    private function channel(#[\SensitiveParameter] array $post, #[\SensitiveParameter] IntakeEvent $event): SourceChannel
+    private function rename(SourceChannel $channel, #[\SensitiveParameter] array $post, #[\SensitiveParameter] IntakeEvent $event): void
     {
-        // Serialize publication with an operator opting out the same channel.
-        $channel = SourceChannel::query()->lockForUpdate()->firstOrCreate(['tg_id' => $post['tg_id']]);
         $channel->fill([
             'username' => isset($post['username']) ? strtolower($post['username']) : null,
             'title' => $post['title'] ?? null,
         ]);
         if (! $channel->isDirty()) {
-            return $channel;
+            return;
         }
 
         // Two different posts have unrelated versions. Only consult receipt order on a rename.
         if (! $channel->wasRecentlyCreated && IntakeEvent::query()
+            ->where('source_id', $event->source_id)
             ->whereIn('source_listing_id', ChannelListing::query()->where('source_channel_id', $channel->id)->select('source_listing_id'))
             ->where('status', IntakeEventStatus::Processed)->where('event_type', '!=', IntakeEventType::Withdrawn)
             ->whereRowValues(['received_at', 'id'], '>', [$event->received_at, $event->id])->exists()) {
-            return $channel->refresh();
+            $channel->refresh();
+
+            return;
         }
 
         $channel->save();
-
-        return $channel;
     }
 
     public function withdrawChannel(SourceChannel $channel): void
     {
-        ChannelListing::query()->where('source_channel_id', $channel->id)->where('status', ChannelListingStatus::Active)
-            ->update(['status' => ChannelListingStatus::Withdrawn, 'left_feed_at' => now()]);
+        $this->remove(ChannelListing::query()->where('source_channel_id', $channel->id));
+        ChannelPrivacy::eraseEvents(fn (#[\SensitiveParameter] array $item): bool => filter_var(
+            $item['post']['channel']['tg_id'] ?? null, FILTER_VALIDATE_INT
+        ) === $channel->tg_id);
     }
 
-    /** Called under the listing lock, after the sweep has rechecked the retention deadline. */
+    /** @param array{redacted: string} $marker */
+    private function redact(#[\SensitiveParameter] ?ChannelListing $listing, #[\SensitiveParameter] IntakeEvent $event, array $marker): string
+    {
+        $event->payload = $marker;
+        if ($listing !== null) {
+            $listing->source_version = $event->source_version;
+            $this->withdrawAndPurge($listing);
+        }
+
+        return $marker['redacted'];
+    }
+
+    /**
+     * @param  Builder<ChannelListing>  $listings
+     * @return array{int, int} Listings purged and events deleted.
+     */
+    public function remove(#[\SensitiveParameter] Builder $listings): array
+    {
+        $count = $events = 0;
+        foreach ($listings->lockForUpdate()->lazyById(100) as $listing) {
+            $this->withdrawAndPurge($listing);
+            $events += IntakeEvent::query()->where('source_listing_id', $listing->source_listing_id)->delete();
+            if ($listing->merged_into_id === null) {
+                MatchChannelListing::dispatch($listing->id);
+            }
+            $count++;
+        }
+
+        return [$count, $events];
+    }
+
+    private function withdrawAndPurge(#[\SensitiveParameter] ChannelListing $listing): void
+    {
+        $listing->status = ChannelListingStatus::Withdrawn;
+        $listing->left_feed_at ??= now();
+        $this->purge($listing);
+    }
+
+    /** Called under the listing lock, on request or after the retention deadline. */
     public function purge(#[\SensitiveParameter] ChannelListing $listing): void
     {
         $clear = array_fill_keys(Config::array('retention.tables.channel_listings.rule.columns'), null);

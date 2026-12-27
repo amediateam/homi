@@ -8,11 +8,14 @@ use App\Enums\IntakeItemStatus;
 use App\Enums\SourceListingStatus;
 use App\Exceptions\Intake\IdempotencyConflict;
 use App\Jobs\Intake\ProcessIntakeEvent;
+use App\Models\ChannelListing;
 use App\Models\IntakeEvent;
 use App\Models\IntakeRequest;
 use App\Models\Source;
+use App\Models\SourceChannel;
 use App\Models\SourceListing;
 use App\Services\Intake\Data\IntakeOutcome;
+use App\Services\Owner\PersonalWrites;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +29,7 @@ use Illuminate\Support\Facades\Log;
  * 2. Each item on its own: an invalid one is `rejected` with its errors and not stored, the others go on.
  * 3. The listing's row (`source_id`, `external_id`) is locked, and the version decides: the same one is `duplicate`,
  *    an older one `stale` (its event is kept and never applied), a newer one `accepted`.
- * 4. The item is stored as it came, encrypted (`IntakeEvent`), and processed later.
+ * 4. Store the encrypted item, or a marker for a denied phone or opted-out channel, and process it later.
  *
  * The rows are locked in the order of their external ids, so two pushes with the same listings do not wait for each
  * other in a ring. The log names the source, the counts and the failed fields, never a value.
@@ -43,7 +46,7 @@ final class IntakeService
      */
     public function accept(Source $source, string $key, string $hash, #[\SensitiveParameter] array $items): IntakeOutcome
     {
-        $outcome = DB::transaction(function () use ($source, $key, $hash, $items): IntakeOutcome {
+        $outcome = PersonalWrites::run(fn (): IntakeOutcome => DB::transaction(function () use ($source, $key, $hash, $items): IntakeOutcome {
             $now = CarbonImmutable::now();
             $first = IntakeRequest::query()->insertOrIgnore([
                 'source_id' => $source->id, 'idempotency_key' => $key, 'request_hash' => $hash, 'status_code' => 202,
@@ -59,7 +62,7 @@ final class IntakeService
             $request->update(['response' => $results]);
 
             return new IntakeOutcome($results, false);
-        }, 3);
+        }, 3));
 
         if (! $outcome->replayed) {
             $this->report($source, $outcome);
@@ -126,6 +129,22 @@ final class IntakeService
 
         $stale = $listing->source_version !== null && $version < $listing->source_version;
         $type = IntakeEventType::from((string) $item['event']);
+        $post = $item['post']['channel'] ?? null;
+        if ($type !== IntakeEventType::Withdrawn && ! $stale) {
+            $optedOut = ChannelPrivacy::channel($post, $listing->source_id)->opted_out_at !== null;
+        } else {
+            $tgId = filter_var($post['tg_id'] ?? null, FILTER_VALIDATE_INT);
+            $channel = SourceChannel::query()->lockForUpdate();
+            $optedOut = $tgId !== false
+                ? $channel->where('tg_id', $tgId)->first()?->opted_out_at !== null
+                : $channel->whereIn('id', ChannelListing::query()->where('source_listing_id', $listing->id)->select('source_channel_id'))
+                    ->first()?->opted_out_at !== null;
+        }
+        if ($optedOut) {
+            $item = ChannelPrivacy::OPTED_OUT;
+        } elseif (ChannelPrivacy::denied($item)) {
+            $item = ChannelPrivacy::DENIED;
+        }
 
         $event = IntakeEvent::query()->create([
             'source_id' => $listing->source_id,
