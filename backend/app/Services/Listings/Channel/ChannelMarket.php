@@ -12,8 +12,8 @@ use App\Services\Owner\MedianBook;
 /** One median book per city for the duration of a single search or batch of cards. */
 final class ChannelMarket
 {
-    /** @var array<string, array<int, HarvestedMedian>> */
-    private array $books = [];
+    /** @param  array<string, array<int, HarvestedMedian>>  $books  books already read, by city */
+    public function __construct(private array $books = []) {}
 
     /** @return array{median: HarvestedMedian, delta: float, tone: ?string}|null */
     public function verdict(#[\SensitiveParameter] ChannelListing $listing): ?array
