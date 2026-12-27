@@ -26,7 +26,7 @@ must be able to leave, and nobody may use a merge to take over somebody else's l
 
 ## Left open
 
-- A radar card already sent to a chat is not edited when a channel listing leaves the feed.
+- A radar card already sent to a chat is not edited when a channel listing leaves the feed: WP-109.
 - A phone written on a photo is not found.
 - A review queue for one flat offered by two people.
 - `--opt-out` and `intake:remove-phone` read every stored event of the last 90 days: measure them with real volumes. A run

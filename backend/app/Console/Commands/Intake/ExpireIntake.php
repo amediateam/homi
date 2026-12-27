@@ -6,6 +6,7 @@ use App\Enums\ChannelListingStatus;
 use App\Models\ChannelListing;
 use App\Models\Source;
 use App\Models\SourceListing;
+use App\Services\Delivery\ChannelCards;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -31,7 +32,13 @@ final class ExpireIntake extends Command
                     // An event may have come since the scan, and a push holds the rows it is writing.
                     $silent = (clone $expired)->whereKey($rows->pluck('source_listing_id'))->lock('for update skip locked')->pluck('id');
 
-                    return ChannelListing::query()->whereIn('source_listing_id', $silent)->where('status', ChannelListingStatus::Active)
+                    $listings = ChannelListing::query()->whereIn('source_listing_id', $silent)->where('status', ChannelListingStatus::Active)
+                        ->lockForUpdate()->pluck('number', 'id');
+                    foreach ($listings as $number) {
+                        ChannelCards::withdraw($number, 'source');
+                    }
+
+                    return ChannelListing::query()->whereKey($listings->keys())
                         ->update(['status' => ChannelListingStatus::Withdrawn, 'left_feed_at' => now()]);
                 }, 3);
             });
