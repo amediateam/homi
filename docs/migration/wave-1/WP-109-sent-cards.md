@@ -8,7 +8,8 @@ taken down. Until now that worked for the old source and for the owners' listing
 - **K1. The writer tells the chats** (`ChannelCards`), at the moment a listing leaves: closed or withdrawn by its source, not
   publishable any more, or silent for 60 days. Only a number that some chat has raises the event `ListingWithdrawn`.
 - **K2. A removal takes the whole message down.** When a phone or a channel is removed (WP-105), the cause is `takedown`: the
-  card loses its content and the phone replies go too.
+  card loses its content and the phone replies go too. As merged, only the event went out and no message was edited: closed by
+  [WP-112](WP-112-removal-cards.md).
 - **K3. `delivery:recheck-delivered` works on the `native` driver as well.** It finds a card that was sent while its listing was
   leaving. The guard against a half-broken source stays for the old one only: a whole channel may really leave at once.
 - **K4.** A card names one post. When that post closes and the same flat is still offered by another one, the card says
