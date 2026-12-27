@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\Auth\TelegramAuthController;
 use App\Http\Controllers\Api\V1\CardSampleController;
 use App\Http\Controllers\Api\V1\CityController;
 use App\Http\Controllers\Api\V1\EventController;
+use App\Http\Controllers\Api\V1\Intake\IntakeListingController;
 use App\Http\Controllers\Api\V1\Landing\LandingLiveController;
 use App\Http\Controllers\Api\V1\Landing\LandingPinsController;
 use App\Http\Controllers\Api\V1\Listings\ListingContactController;
@@ -42,10 +43,12 @@ use App\Http\Controllers\Api\V1\ReferenceController;
 use App\Http\Controllers\Api\V1\SettingsController;
 use App\Http\Controllers\Internal\MetricsController;
 use App\Http\Middleware\AnswerNativeStubs;
+use App\Http\Middleware\EnsureIntakeSource;
 use App\Http\Middleware\EnsureOwnerCabinetEnabled;
 use App\Http\Middleware\EnsureRadarsEnabled;
 use App\Http\Middleware\RecordApiMetrics;
 use App\Http\Middleware\SetRequestLocale;
+use App\Services\Intake\IntakeItemRules;
 use App\Services\Listings\ListingNumber;
 use Illuminate\Support\Facades\Route;
 
@@ -86,6 +89,13 @@ Route::prefix('v1')->name('api.v1.')->middleware([RecordApiMetrics::class, SetRe
         // Events (WP-11) pass the lenient access gate (WP-40): the no-access screen still sends them, and only a block
         // or the pause refuses them.
         Route::post('events', EventController::class)->middleware(['access:lenient', 'ability:app:write', 'throttle:v1-events'])->name('events.store');
+
+        // The collectors' intake (WP-102, ADR-0009): no user, so no access gate; `EnsureIntakeSource` lets in only an
+        // active `Source`.
+        Route::prefix('intake')->name('intake.')->middleware(['ability:intake:write', 'throttle:intake', EnsureIntakeSource::class])->group(function (): void {
+            Route::post('listings', [IntakeListingController::class, 'store'])->name('listings.store');
+            Route::get('listings/{externalId}', [IntakeListingController::class, 'show'])->where('externalId', IntakeItemRules::EXTERNAL_ID)->name('listings.show');
+        });
 
         // Every other bearer route sits behind the access gate (WP-40), the media routes too (a collector's token passes it).
         Route::middleware('access')->group(function (): void {

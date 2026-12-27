@@ -70,7 +70,7 @@ it('answers each native method as the contract says', function (string $operatio
     $response = $request($this->user)->assertStatus($status);
 
     expect(ContractSamples::contractErrors($operation, $response))->toBe([]);
-})->with(ContractSamples::native());
+})->with([...ContractSamples::native(), ...ContractSamples::intake()]);
 
 it('answers 401 in the shared error shape from every method that documents it, without a token', function (): void {
     $operations = array_values(array_filter(
@@ -85,7 +85,7 @@ it('answers 401 in the shared error shape from every method that documents it, w
         [$method, $path] = explode(' ', $operation, 2);
         // Values that pass the routes' patterns (a listing number, ULIDs), so the request reaches the sign-in check.
         $ulid = '01JD7Z3K5V8N2Q4R6T8W0Y2A4C';
-        $uri = strtr($path, ['{number}' => '100001', '{id}' => $ulid, '{photo}' => $ulid, '{media}' => $ulid]);
+        $uri = strtr($path, ['{number}' => '100001', '{id}' => $ulid, '{photo}' => $ulid, '{media}' => $ulid, '{externalId}' => 'post-42:0']);
         $response = test()->json($method, '/api/v1'.$uri);
 
         expect($response->status())->toBe(401, $operation)
@@ -136,6 +136,7 @@ it('has a sample for every method of the contract', function (): void {
     $sampled = [
         ...array_column(ContractSamples::flagged(), 1),
         ...array_column(ContractSamples::native(), 0),
+        ...array_column(ContractSamples::intake(), 0),
     ];
     $sampled = array_values(array_unique($sampled));
     sort($sampled);

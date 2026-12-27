@@ -3,6 +3,7 @@
 use App\Http\Middleware\AnswerNativeStubs;
 use App\Http\Middleware\CountListingOpens;
 use App\Http\Middleware\EnsureAccessGranted;
+use App\Http\Middleware\EnsureIntakeSource;
 use App\Http\Middleware\EnsureOwnerCabinetEnabled;
 use App\Http\Middleware\EnsureRadarsEnabled;
 use App\Http\Middleware\SetRequestLocale;
@@ -61,6 +62,7 @@ function expectedLimiters(): array
         'v1-card-sample' => ['settings.card-sample'],
         'v1-radars' => ['settings.update', 'radars.destroy', 'radars.store', 'radars.update', 'radars.patch', 'radars.relax'],
         'v1-events' => ['events.store'],
+        'intake' => ['intake.listings.store', 'intake.listings.show'],
         'v1-media' => ['media.show'],
         'uploads' => ['media.store', 'media.presign', 'media.register', 'media.destroy'],
         'owner-place' => ['owner.place'],
@@ -97,7 +99,7 @@ it('puts every v1 route behind the request locale and named limiters of its own,
     }
 });
 
-it('authenticates a bearer route before its limiter, so the limit counts per user, not per address', function (string $name, string $limiter): void {
+it('authenticates a bearer route before its limiter, so the limit counts per actor', function (string $name, string $limiter): void {
     $middleware = middlewareOf($name);
     $auth = array_search('Illuminate\Auth\Middleware\Authenticate:sanctum', $middleware, true);
     $throttle = array_search('Illuminate\Routing\Middleware\ThrottleRequests:'.$limiter, $middleware, true);
@@ -107,6 +109,8 @@ it('authenticates a bearer route before its limiter, so the limit counts per use
     'media' => ['api.v1.media.show', 'v1-media'],
     'the card' => ['api.v1.listings.show', 'v1-listing'],
     'events' => ['api.v1.events.store', 'v1-events'],
+    'intake push' => ['api.v1.intake.listings.store', 'intake'],
+    'intake reconciliation' => ['api.v1.intake.listings.show', 'intake'],
 ]);
 
 it('puts the daily cap on opening cards on the card alone', function (): void {
@@ -121,19 +125,26 @@ it('keeps the public routes public', function (string $name): void {
     expect(middlewareOf($name))->not->toContain('Illuminate\Auth\Middleware\Authenticate:sanctum');
 })->with(['api.v1.reference.show', 'api.v1.cities.index']);
 
-it('puts the access gate on every bearer route and on no public one, lenient only on POST /events', function (): void {
+it('puts the access gate on user bearer routes, lenient only on POST /events', function (): void {
     $names = collect(Router::getRoutes()->getRoutesByName())->keys()->filter(fn (string $name): bool => str_starts_with($name, 'api.v1.'));
+    $collectors = ['api.v1.intake.listings.store', 'api.v1.intake.listings.show'];
 
     foreach ($names as $name) {
         $middleware = middlewareOf($name);
         $gates = array_values(array_filter($middleware, fn (string $entry): bool => explode(':', $entry)[0] === EnsureAccessGranted::class));
         $expected = match (true) {
             ! in_array('Illuminate\Auth\Middleware\Authenticate:sanctum', $middleware, true) => [],
+            in_array($name, $collectors, true) => [],
             $name === 'api.v1.events.store' => [EnsureAccessGranted::class.':'.EnsureAccessGranted::LENIENT],
             default => [EnsureAccessGranted::class],
         };
 
         expect($gates)->toBe($expected, "The access gate of {$name} is wrong.");
+
+        if (in_array($name, $collectors, true)) {
+            expect($middleware)->toContain('Laravel\Sanctum\Http\Middleware\CheckForAnyAbility:intake:write')
+                ->and($middleware)->toContain(EnsureIntakeSource::class);
+        }
     }
 
     expect(middlewareOf('api.v1.auth.telegram'))->not->toContain(EnsureAccessGranted::class)
@@ -149,6 +160,7 @@ it('runs the checks of every v1 route in one order and the stub answer last', fu
         EnsureAccessGranted::class,
         'Laravel\Sanctum\Http\Middleware\CheckForAnyAbility',
         'Laravel\Sanctum\Http\Middleware\CheckAbilities',
+        EnsureIntakeSource::class,
         EnsureRadarsEnabled::class,
         EnsureOwnerCabinetEnabled::class,
         CountListingOpens::class,

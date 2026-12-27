@@ -2,21 +2,25 @@
 
 namespace App\Models;
 
+use App\Services\Intake\Data\IntakeOutcome;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Stored response of an accepted intake request, replayed for the same Idempotency-Key.
+ * Stored response of an accepted intake request, replayed for the same Idempotency-Key and body (WP-102).
  *
  * @property int $id
  * @property int $source_id
  * @property string $idempotency_key
+ * @property string $request_hash SHA-256 of the body as sent
  * @property int $status_code
- * @property array<string, mixed> $response
+ * @property list<ItemResult> $response one result per item
+ *
+ * @phpstan-import-type ItemResult from IntakeOutcome
  */
 class IntakeRequest extends Model
 {
-    protected $fillable = ['source_id', 'idempotency_key', 'status_code', 'response'];
+    protected $fillable = ['source_id', 'idempotency_key', 'request_hash', 'status_code', 'response'];
 
     /**
      * @return array<string, string>
@@ -27,6 +31,12 @@ class IntakeRequest extends Model
             'status_code' => 'integer',
             'response' => 'array',
         ];
+    }
+
+    /** @return list<ItemResult> */
+    public function results(): array
+    {
+        return $this->response;
     }
 
     /**

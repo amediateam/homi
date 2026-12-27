@@ -918,6 +918,162 @@
                 }
             }
         },
+        "/intake/listings": {
+            "post": {
+                "operationId": "v1.intake.listings.store",
+                "description": "Takes 1 to 100 events and answers one result per item, in the same order. A repeat with the same key and body\nanswers `200` with the first result.",
+                "summary": "Push listings",
+                "tags": [
+                    "IntakeListing"
+                ],
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "description": "One key per batch: 8 to 128 letters, digits, dots, colons, dashes or underscores.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StoreIntakeListingsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/IntakeResultResource"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "success",
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/IntakeResultResource"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "success",
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    }
+                }
+            }
+        },
+        "/intake/listings/{externalId}": {
+            "get": {
+                "operationId": "v1.intake.listings.show",
+                "description": "For the collector's reconciliation; another source's listing answers `404`.",
+                "summary": "Show what HOMI holds of a listing",
+                "tags": [
+                    "IntakeListing"
+                ],
+                "parameters": [
+                    {
+                        "name": "externalId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "success": {
+                                            "type": "boolean"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/IntakeListingResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "success",
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    }
+                }
+            }
+        },
         "/landing/live": {
             "get": {
                 "operationId": "v1.landing.live",
@@ -6950,6 +7106,83 @@
                 ],
                 "title": "HiddenOverviewResource"
             },
+            "IntakeListingResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "external_id": {
+                        "type": "string"
+                    },
+                    "source_version": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "$ref": "#/components/schemas/SourceListingStatus"
+                    },
+                    "first_seen_at": {
+                        "type": "string"
+                    },
+                    "last_event_at": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "external_id",
+                    "source_version",
+                    "status",
+                    "first_seen_at",
+                    "last_event_at"
+                ],
+                "title": "IntakeListingResource"
+            },
+            "IntakeResultResource": {
+                "type": "object",
+                "properties": {
+                    "external_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "as it was sent; `null` when the item had none"
+                    },
+                    "id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "HOMI's id of the listing; `null` for a rejected item"
+                    },
+                    "status": {
+                        "type": "string"
+                    },
+                    "errors": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "description": "field => messages, for a rejected item",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                },
+                "required": [
+                    "external_id",
+                    "id",
+                    "status",
+                    "errors"
+                ],
+                "title": "IntakeResultResource"
+            },
             "LandingLatestResource": {
                 "type": "object",
                 "properties": {
@@ -10307,6 +10540,14 @@
                 ],
                 "title": "SourceDriver"
             },
+            "SourceListingStatus": {
+                "type": "string",
+                "enum": [
+                    "active",
+                    "withdrawn"
+                ],
+                "title": "SourceListingStatus"
+            },
             "StoreContactRequestRequest": {
                 "type": "object",
                 "description": "`POST /listings/{number}/contact-request` (WP-80): who asks and how many, when and a message, and the raw `initData`\nof the current launch (at most 4 096 bytes; never stored, logged or echoed \u2014 WP-85 verifies it).",
@@ -10405,6 +10646,34 @@
                     "where"
                 ],
                 "title": "StoreFoundWhereRequest"
+            },
+            "StoreIntakeListingsRequest": {
+                "type": "object",
+                "description": "The envelope of a push (WP-102): the schema version, 1 to `intake.batch_max` items and the `Idempotency-Key` header.\nThe items are checked one by one in `IntakeService`, so a bad one does not fail the others.",
+                "properties": {
+                    "schema_version": {
+                        "type": "integer",
+                        "enum": [
+                            "1"
+                        ]
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "minItems": 1,
+                        "maxItems": 100
+                    }
+                },
+                "required": [
+                    "schema_version",
+                    "items"
+                ],
+                "title": "StoreIntakeListingsRequest"
             },
             "StoreMediaRequest": {
                 "type": "object",
