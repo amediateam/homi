@@ -59,6 +59,12 @@ it('reports the switch of the rich card and nothing else changes (WP-66)', funct
     expect($off)->toBe($on);
 });
 
+it('offers a translation only where the driver has one (WP-111)', function (): void {
+    $this->getJson('/api/v1/reference')->assertJsonPath('data.translation_enabled', true);
+    Feature::globally()->activate('source.listings.translation', ['everyone' => 'native']);
+    $this->getJson('/api/v1/reference')->assertJsonPath('data.translation_enabled', false);
+});
+
 it('keeps only Tashkent in the single_city scenario', function (): void {
     $response = $this->getJson('/api/v1/reference', ['X-Stub-Scenario' => 'single_city', 'Accept-Language' => 'uz'])->assertOk();
 

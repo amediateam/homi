@@ -16,7 +16,7 @@ What a person reads once a day on **production** for 14 days after the announcem
 | A scheduler (`schedule:run`) on the servers | without it there is no heartbeat, no regular `telegram:health`, no radar search and no landing refresh | the timers are installed and not enabled (step B7) | [deployment](../infrastructure/deployment.md), [monitoring](../infrastructure/monitoring.md) |
 | The scrape of `GET /api/internal/metrics` | the metrics below exist in the application, but nobody collects them. Counters need two readings to become a rate | on `main`: `homi-metrics` reads the endpoint over loopback. It needs the deploy and its token files (step C1) | [WP-70](../migration/wave-1/WP-70-hardening.md) |
 | The alerts of WP-70 | [monitoring](../infrastructure/monitoring.md) lists the alerts that exist | the new rules are on `main`, not loaded (step C2). They also read the metrics of #290: `5xx`, listing source, breaker, service key, language model, due rows | [WP-70](../migration/wave-1/WP-70-hardening.md) |
-| A baseline for the latency of legacy | the threshold is "twice the baseline"; nothing has been measured | needs the service key | [performance](../testing/performance.md) |
+| A collector that pushes | without it rows 2 to 4 say nothing | stages 3 and 5 of [the plan](plan.md) | [WP-108](../migration/wave-1/WP-108-intake-signals.md) |
 | The queues `radar`, `llm` and `telegram-support` in `homi-metrics` | `HomiQueueBacklog` watches every queue that `homi-metrics` reads | on `main` it reads all eight. The three exist on the servers only after the deploy; `telegram-support` matters once the support bot is on | [monitoring](../infrastructure/monitoring.md) |
 
 ## 2. Watch
@@ -26,9 +26,9 @@ What a person reads once a day on **production** for 14 days after the announcem
 | # | Signal | Threshold | Exists | Read | Action |
 |---|---|---|---|---|---|
 | 1 | API errors per method | `5xx` above 0.5 % of an hour's requests, or one method above 2 % | new alert `HomiApi5xx`: above 1 % over 5 minutes, for all methods together. New: `api_responses_total` by class of status | nginx access log of the API host (status and path); alert `HomiLaravelErrors` | find the method. Native: fix and deploy. From legacy: rows 2 to 4 |
-| 2 | Legacy unavailable; its breaker | above 5 % over 10 minutes; breaker open longer than 5 minutes | new alerts `HomiListingSourceFailing`, `HomiLegacyBreakerOpen` and `HomiLegacyKeyRefused`. New: `source_calls_total` by feature and result, `legacy_breaker_open`, `legacy_breaker_open_seconds`, `legacy_key_refused_total` | `php artisan legacy:ping`; `503` in the nginx log; log lines "The legacy breaker opened." and "The legacy breaker closed." | lower `LEGACY_RATE_PER_SECOND` if legacy throttles (RK-25); tell the operator. No switch helps while the source is down |
-| 3 | Latency of legacy | p95 above twice the baseline of WP-70 | no: no baseline, no p95. Pulse keeps only slow requests, and its page is closed on servers | the milliseconds of `php artisan legacy:ping`, several times | as row 2; longer cache times only by a pull request |
-| 4 | Legacy changed its answers | any | yes | log at `error`: "A legacy answer does not fit its contract." and `landing.legacy_contract_error`; alert `HomiLaravelErrors` | open a release-intake row (`25` §8); fix the translator first |
+| 2 | A collector is silent | no push for 3 hours | yes: `intake_last_push_age_seconds`; alert `HomiIntakeSilent` | `php artisan intake:status` | [rollback 3.1](rollback.md#31-listings-do-not-load), step 3 |
+| 3 | Items refused, events stuck or failed | above 10 % of an hour's items; any failed event | yes: `intake_items_total`, `intake_events_waiting`, `intake_events_failed`; alerts `HomiIntakeRejected`, `HomiIntakeEventsStuck` | `php artisan intake:status` | as row 2; refused items: the maintainer of the collector |
+| 4 | Photos and the size of the feed | more than 500 photos wait for an hour; the feed shrinks by a tenth in a day | yes: `channel_photos_waiting`, `channel_listings_active`; alert `HomiChannelPhotosStuck`. The size has no alert | `php artisan intake:status`, once a day | as row 2 |
 | 5 | Failed sign-ins | `401` above 5 % | no metric | nginx access log: `POST /api/v1/auth/telegram` with `401` | the bot token, the clock, `php artisan security:check` |
 | 6 | Webhook | more than 100 updates waiting; a new last error | yes. The command already fails **at** 100 | `php artisan telegram:health`; `telegram_webhook_pending_updates`, `telegram_webhook_last_error_age_seconds`, `telegram_webhook_url_ok` | the supervisor of `telegram`; the hook host. Never register the webhook from a developer machine |
 | 7 | Updates wait too long | above 10 s for 2 minutes | not yet. New: `horizon:snapshot` every five minutes, so `/horizon` shows the wait of each queue; `webhook_ack_seconds` is the time to acknowledge an update, not to handle it | `telegram_updates_stuck`; the length of the queue (`HomiQueueBacklog`); query A | more workers; look for a stuck handler |
@@ -40,7 +40,7 @@ What a person reads once a day on **production** for 14 days after the announcem
 | 13 | Language model | spend at 80 % of the day's cap before the evening; failures above 20 % | new alerts `HomiLlmSpendHigh` and `HomiLlmFailing`. New: the log speaks at 80 % too, beside **50 %** and **100 %**; `llm_spend_micro_usd`, `llm_spend_cap_micro_usd`, `llm_calls_total` by result | log "Language model spend alert."; query D | `php artisan llm:feature query-parsing off` |
 | 14 | Queues | any failed job | yes | `php artisan queue:failed`; `/horizon`; alert `HomiJobsFailing` | read it the same day |
 | 15 | Errors of the Mini App | above 1 % of sessions | rows yes, sessions no: a report carries no session | query E, against the launches; PostHog once its key is set | by client and version; fix forward |
-| 16 | Landing | LCP above 2.5 s at p75; blocks without numbers | no: the landing sends no web vitals | a Lighthouse run by hand; the page itself; log `landing.serving_stale` | [rollback 3.9](rollback.md#39-the-landings-numbers); the media proxy |
+| 16 | Landing | LCP above 2.5 s at p75; blocks without numbers | no: the landing sends no web vitals | a Lighthouse run by hand; the page itself | [rollback 3.9](rollback.md#39-the-landings-numbers); the media proxy |
 | 17 | Product numbers | none | no command | query F | the daily note to the product owner |
 | 18 | Reports of users | any new `fraud` report | yes: `fraud_reports_total` | `php artisan reports:list --reason=fraud --days=2` once a day; after a missed day a `--days` that covers it | [rollback 3.14](rollback.md#314-a-listing-is-reported-as-a-scam) |
 | 19 | Owner listings on hold | one that waits longer than a day | yes: `owner_holds_open` | `php artisan owner:holds` once a day; one of them: `php artisan owner:show <listing>` | `owner:release` or `owner:withdraw`: a hold never ends by itself |
@@ -96,7 +96,7 @@ Limits: in `llm_calls` a call that the provider failed has the status `unavailab
 
 Write the number, or `ok`, or `not read`. The columns are the rows of section 2.
 
-| Day | Date | Who | 1 `5xx` | 2–4 Legacy | 5 `401` | 6–7 Webhook | 8 Sends | 9 Blocked | 10–12 Delivery | 13 Model | 14 Failed jobs | 15 App | 16 Landing | 18 Reports | 19 Holds | 20 Contacts |
+| Day | Date | Who | 1 `5xx` | 2–4 Intake | 5 `401` | 6–7 Webhook | 8 Sends | 9 Blocked | 10–12 Delivery | 13 Model | 14 Failed jobs | 15 App | 16 Landing | 18 Reports | 19 Holds | 20 Contacts |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | | | | | | | | | | | | | | | | |
 | 2 | | | | | | | | | | | | | | | | |

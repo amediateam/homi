@@ -67,6 +67,9 @@ import { resetSessionMaps } from "@/lib/data/sessionMaps";
 import { resetSources } from "@/lib/data/sources";
 import { resetResources, seedResource } from "@/lib/data/useResource";
 import { clearRecentErrors, recentErrors } from "@/lib/errors/report";
+import { EMPTY_REFERENCE } from "@/lib/reference/empty";
+import { ReferenceProvider } from "@/lib/reference/ReferenceProvider";
+import { resetReference } from "@/lib/reference/useReference";
 import { dismissToast } from "@/lib/ui/toast";
 
 import { contactOf, detailsOf } from "../helpers/details";
@@ -88,9 +91,9 @@ const initialOk = (details: ListingDetails = detailsOf()): ListingInitial => ({
 const PARAMS = Object.assign(Promise.resolve({ number: "100001" }), { status: "fulfilled", value: { number: "100001" } });
 
 /** The listing layer of the `@overlay` tree with the resolved screen (`fallback`: the one shown while it streams) and one child route, as the layout renders them. */
-async function mount({ initial = initialOk(), child = null, fallback = false }: { initial?: ListingInitial | null; child?: ReactNode; fallback?: boolean } = {}) {
+async function mount({ initial = initialOk(), child = null, fallback = false, locale = "ru" }: { initial?: ListingInitial | null; child?: ReactNode; fallback?: boolean; locale?: "ru" | "uz" } = {}) {
   const view = render(
-    <NextIntlClientProvider locale="ru" messages={getMessages("ru")} timeZone="Asia/Tashkent">
+    <NextIntlClientProvider locale={locale} messages={getMessages(locale)} timeZone="Asia/Tashkent">
       <Suspense fallback={null}>
         <ListingLayer params={PARAMS} presentation="layer" screen={<ListingScreen key={100001} number={100001} initial={fallback ? undefined : initial} />}>
           {child}
@@ -157,6 +160,7 @@ afterEach(() => {
   resetViewStates();
   resetPendingFavorites();
   resetTranslations();
+  resetReference();
   resetMarkerShows();
   resetSharePromptMemory();
   window.localStorage.removeItem("homi-share");
@@ -199,6 +203,18 @@ describe("ListingScreen wiring (WP-26, SCR-018)", () => {
     expect(document.querySelector('[data-section="sources"] [data-original] pre[data-original-text]')?.textContent).toBe(detailsOf().original.text);
     // ru: no translation is offered (BR-APP-034).
     expect(document.querySelector("button[data-translate]")).toBeNull();
+  });
+
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])("a translation is offered in uz only when the server has one: %s (WP-111)", async (enabled, buttons) => {
+    render(<ReferenceProvider reference={{ loaded: true, data: { ...EMPTY_REFERENCE, translation_enabled: enabled } }} cities={{ loaded: true, data: [] }} />);
+    await mount({ locale: "uz" });
+
+    openOriginal();
+
+    expect(document.querySelectorAll("button[data-translate]")).toHaveLength(buttons);
   });
 
   it("the sections bring their own gutter: their container adds none", async () => {

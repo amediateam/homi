@@ -412,6 +412,8 @@ sed -i '/^CSP_REPORT_ONLY=/d' "$FA"; systemctl restart "$N-app"
 
 ### Production before the legacy key
 
+> Overtaken by WP-111: a server answers from HOMI's own data by default and needs no key of the old product. The table is kept as the record of 2026-12-24.
+
 With `SOURCES_ALLOW_STUB=false` and no key, B1 – B8 go through as written. Read in the code, not run: migrations, Horizon, scheduler, builds, webhook and the health checks of `homi-deploy` (`/up`, `/`, `/ru`) need no listing source. These steps answer otherwise or wait:
 
 | Step | What happens | After the key |

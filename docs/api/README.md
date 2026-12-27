@@ -402,6 +402,9 @@ links, e-mail addresses and @names (`***`), whoever wrote them.
 style `rich`. While it is `false` the Mini App does not offer the choice; `card_style` is read and written as before, and the
 sample of a user who saved `rich` is the classic card.
 
+`translation_enabled` of `GET /reference` (WP-111) is `false` while `source.listings.translation` is on `native`, which has no
+translation: the Mini App then shows no «Перевести».
+
 The owner cabinet on stubs (WP-80): the stub listing catalogue has HOMI's own listings `10000001` … `10000008`
 (`origin: native`; request mode with no request, a request pending, given, declined, expired and cancelled; phone
 mode; the stub user's own listing), a legacy self-placed listing in `gate` mode `100024` (`contact.mode: hidden`) and a

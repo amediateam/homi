@@ -10180,6 +10180,9 @@
                     "rich_cards_enabled": {
                         "type": "boolean"
                     },
+                    "translation_enabled": {
+                        "type": "boolean"
+                    },
                     "meta_ads": {
                         "type": "boolean"
                     },
@@ -10302,6 +10305,7 @@
                     "radars_enabled",
                     "owner_enabled",
                     "rich_cards_enabled",
+                    "translation_enabled",
                     "meta_ads",
                     "rates",
                     "map",

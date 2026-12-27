@@ -1,16 +1,23 @@
 <?php
 
 use App\Enums\Access\AccessGrantState;
+use App\Enums\ChannelListingStatus;
+use App\Enums\IntakeEventStatus;
 use App\Features\LlmQueryParsing;
 use App\Models\AccessGrant;
+use App\Models\ChannelListing;
 use App\Models\ExchangeRate;
 use App\Models\GeoBoundary;
+use App\Models\IntakeEvent;
+use App\Models\IntakeRequest;
 use App\Models\ReferenceCity;
+use App\Models\Source;
 use App\Services\Delivery\Contracts\RadarSender;
 use App\Services\Delivery\DeliveryPause;
 use App\Services\Delivery\NullRadarSender;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Client\TelegramBot;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +47,7 @@ beforeEach(function (): void {
         'legacy.test/api/meta*' => Http::response(LegacyFixtures::golden('meta.ru')),
     ]);
     launchBoundaries();
+    launchIntake();
 
     config([...launchConfig(), 'telegram.support.username' => 'homi_support_test']);
     Artisan::call('telegram:profile', ['operation' => 'sync']);
@@ -88,6 +96,8 @@ function launchConfig(): array
         'access.paused' => false,
         'access.max_seats' => null,
         'maps.tiles_url' => 'https://maps.homi.test/uz.pmtiles',
+        'photos.hosts' => ['media.collector.test'],
+        'matching.enabled' => true,
     ];
 }
 
@@ -99,6 +109,22 @@ function launchBoundaries(): void
     foreach (['tashkent', 'tashkent_region', 'andijan'] as $city) {
         GeoBoundary::factory()->create(['code' => $city]);
     }
+}
+
+/** A collector with a token that pushed an hour ago, and one listing of a channel in the feed. */
+function launchIntake(): void
+{
+    $source = Source::factory()->create(['code' => 'collector_one']);
+    $source->createToken('collector', ['intake:write'], now()->addDays(30));
+    launchPush($source, CarbonImmutable::now()->subHour());
+    ChannelListing::factory()->create();
+}
+
+function launchPush(Source $source, CarbonImmutable $at): void
+{
+    (new IntakeRequest)->forceFill([
+        'source_id' => $source->id, 'idempotency_key' => 'launch-push', 'request_hash' => str_repeat('a', 64), 'status_code' => 200, 'response' => [], 'created_at' => $at,
+    ])->save();
 }
 
 /** The landing still reads public files. Only the reference and listings use the native drivers. */
@@ -166,8 +192,8 @@ it('exits 0 when every check passes, and shows the state of the language models'
 
     expect($failed)->toBe([])
         ->and($exit)->toBe(0)
-        ->and($rows)->toBe(range(1, 14))
-        ->and($output)->toContain('Environment: production', 'query-parsing on: openai, text-model-1', 'voice-queries off: groq, voice-model-1', 'All 14 launch checks passed.');
+        ->and($rows)->toBe(range(1, 15))
+        ->and($output)->toContain('Environment: production', 'query-parsing on: openai, text-model-1', 'voice-queries off: groq, voice-model-1', 'All 15 launch checks passed.');
     $this->api->assertNoViolations();
 });
 
@@ -208,8 +234,8 @@ it('fails on one broken line, names it and exits 1', function (Closure $break, a
 
     expect($failed)->toBe($failedRows)
         ->and($exit)->toBe(1)
-        ->and($rows)->toBe(range(1, 14))
-        ->and($output)->toContain($detail, count($failedRows).' of 14 launch checks failed.');
+        ->and($rows)->toBe(range(1, 15))
+        ->and($output)->toContain($detail, count($failedRows).' of 15 launch checks failed.');
 })->with([
     'a method on a stub by default' => [
         function (): void {
@@ -245,6 +271,12 @@ it('fails on one broken line, names it and exits 1', function (Closure $break, a
         }, [2], 'sources:check fails',
     ],
     'the legacy fixtures' => [fn () => config(['legacy.fake' => true]), [3], 'legacy:ping fails'],
+    'no collector with a valid token' => [fn () => Source::query()->where('code', 'collector_one')->sole()->tokens()->update(['expires_at' => now()->subMinute()]), [15], 'no active collector has a valid token'],
+    'a silent collector' => [fn () => IntakeRequest::query()->update(['created_at' => now()->subHours(4)]), [15], 'collector_one pushed nothing within the last 3 hours'],
+    'a failed intake event' => [fn () => IntakeEvent::factory()->create(['source_listing_id' => ChannelListing::query()->sole()->source_listing_id, 'status' => IntakeEventStatus::Failed]), [15], '1 intake events failed'],
+    'no photo host' => [fn () => config(['photos.hosts' => []]), [15], 'INTAKE_MEDIA_HOSTS is empty'],
+    'repeats that are not joined' => [fn () => config(['matching.enabled' => false]), [15], 'MATCHING_ENABLED is off'],
+    'a feed without channels' => [fn () => ChannelListing::query()->update(['status' => ChannelListingStatus::Withdrawn]), [15], 'the feed has no channel listing'],
     'radars that cannot be created' => [fn () => config(['radar.creation_enabled' => false]), [4], 'RADAR_CREATION_ENABLED is off'],
     'matching off' => [fn () => config(['radar.matching_enabled' => false]), [4], 'RADAR_MATCHING_ENABLED is off'],
     'no starter list' => [fn () => config(['radar.starter_enabled' => false]), [4], 'RADAR_STARTER_ENABLED is off'],
@@ -379,7 +411,7 @@ it('counts a check that breaks as failed, goes on and never prints the text of t
 
     expect($exit)->toBe(1)
         ->and($failed)->toBe([8])
-        ->and($rows)->toBe(range(1, 14))
+        ->and($rows)->toBe(range(1, 15))
         ->and($output)->toContain('the check broke: RuntimeException')
         ->not->toContain('private');
 });

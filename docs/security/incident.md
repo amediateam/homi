@@ -43,7 +43,7 @@ Alerts go to a chat shared with another project (`docs/infrastructure/monitoring
 | Every session of the Mini App | `php artisan security:end-sessions --reason=<text>`; it asks first (`--force`: it does not) | Nothing keeps a user from signing in again: the Mini App does so by itself |
 | The whole service for users | `ACCESS_PAUSED=true` | Team accounts still pass; `php artisan access:team <user> --by=<name> --reason=<text>` makes one, not `ACCESS_OWNER_TELEGRAM_IDS` ([rollback 3.11](../launch/rollback.md#311-close-the-service-for-users)). Reference data, the landing and the webhook keep answering |
 
-**`sources:reset` is not an emergency stop.** `php artisan sources:reset <feature> --all --by=<name> --reason=<text>` empties the rule, so the default driver answers again. The default of every feature is `stub` (`backend/config/sources.php`). Where `SOURCES_ALLOW_STUB=false`, no driver would be left: the command changes nothing and names the `sources:set` to use, and `--force` leaves the method on `503`. Where stubs are allowed, users would see demo listings. Check with `sources:list` and `sources:check`.
+**`sources:reset` is not an emergency stop.** `php artisan sources:reset <feature> --all --by=<name> --reason=<text>` empties the rule, so the default driver answers again: on a server that is `native`, HOMI's own listings (`backend/config/sources.php`, WP-111). It hides nothing. To take one listing, a phone or a channel out, use `delivery:withdraw`, `intake:remove-phone` or `intake:channel --opt-out`.
 
 ## 4. Cases
 

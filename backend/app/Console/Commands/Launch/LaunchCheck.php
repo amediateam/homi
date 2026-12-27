@@ -7,11 +7,13 @@ use App\Enums\Telegram\TelegramBotKey;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Features\LlmQueryParsing;
 use App\Features\LlmVoiceQueries;
+use App\Models\Source;
 use App\Models\User;
 use App\Services\Access\AccessGate;
 use App\Services\Delivery\Contracts\RadarSender;
 use App\Services\Delivery\DeliveryPause;
 use App\Services\Delivery\NullRadarSender;
+use App\Services\Intake\IntakeSignals;
 use App\Services\Owner\BoundaryCoverage;
 use App\Services\Sources\SourceConfig;
 use App\Services\Sources\SourceRule;
@@ -24,6 +26,7 @@ use App\Telegram\Client\TelegramBotIdentity;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -64,6 +67,9 @@ use Throwable;
  * |    |                       | is printed as a state                                                                    |
  * | 14 | support contact       | TELEGRAM_SUPPORT_USERNAME is a Telegram username; whether HOMI's own map file is set is  |
  * |    |                       | a state, never a failure (without it the Mini App draws the OpenStreetMap raster)        |
+ * | 15 | listing intake        | a collector with a valid token pushed within the last 3 hours, no event failed, photos   |
+ * |    |                       | have an allowed host, repeats are joined, the feed has channel listings; the row prints  |
+ * |    |                       | how many (WP-111)                                                                        |
  *
  * The output holds names and states only, never a value of a setting, a user id or the text of an exception. The flags
  * of the two frontends are constants of their builds: a person reads them at the deployed commit.
@@ -78,6 +84,9 @@ class LaunchCheck extends Command
 
     /** How far back a failed job or a delivery error of Telegram counts, in seconds. */
     private const int RECENT_SECONDS = 3600;
+
+    /** How long a collector may be silent, in seconds: the threshold of the alert `HomiIntakeSilent`. */
+    private const int PUSH_SECONDS = 10_800;
 
     private const string HIDE_RULES_SCOPE = 'radar';
 
@@ -106,6 +115,7 @@ class LaunchCheck extends Command
             'owner cabinet' => $this->ownerCabinet(...),
             'access gate' => $this->accessGate(...),
             'support contact' => $this->supportContact(...),
+            'listing intake' => $this->listingIntake(...),
         ];
 
         $rows = [];
@@ -442,6 +452,48 @@ class LaunchCheck extends Command
             Brand::supportUrl() === null ? ['TELEGRAM_SUPPORT_USERNAME is not a Telegram username'] : [],
             [MapTiles::url() === null ? 'the map draws the OpenStreetMap raster, MAP_TILES_URL names no map file' : "the map draws HOMI's own map file"],
         ];
+    }
+
+    /** @return array{0: list<string>, 1: list<string>} */
+    private function listingIntake(): array
+    {
+        $problems = [];
+        $sources = Source::query()->where('is_active', true)
+            ->whereHas('tokens', fn (Builder $token) => $token->where(fn (Builder $end) => $end->whereNull('expires_at')->orWhere('expires_at', '>', now())))
+            ->orderBy('code')->get();
+
+        if ($sources->isEmpty()) {
+            $problems[] = 'no active collector has a valid token, see intake:token';
+        }
+
+        foreach ($sources as $source) {
+            $last = IntakeSignals::lastPush($source);
+
+            if ($last === null || $last->diffInSeconds(now()) > self::PUSH_SECONDS) {
+                $problems[] = "{$source->code} pushed nothing within the last 3 hours";
+            }
+        }
+
+        $failed = IntakeSignals::eventsFailed();
+        $listings = IntakeSignals::listingsActive();
+
+        if ($failed > 0) {
+            $problems[] = "{$failed} intake events failed, see intake:status";
+        }
+
+        if (Config::array('photos.hosts') === []) {
+            $problems[] = 'INTAKE_MEDIA_HOSTS is empty: no photo is copied';
+        }
+
+        if (Config::get('matching.enabled') !== true) {
+            $problems[] = 'MATCHING_ENABLED is off';
+        }
+
+        if ($listings === 0) {
+            $problems[] = 'the feed has no channel listing';
+        }
+
+        return [$problems, ["channel listings in the feed: {$listings}"]];
     }
 
     /** @return array<string, mixed> the `devNNN` flags of `config/bot.php` with their values */

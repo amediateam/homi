@@ -32,12 +32,12 @@ Stages 1, 2 and the packages of section 4 run at the same time. Stage 3 starts w
 ### Stage 1. The servers get the intake (development track)
 
 1. Deploy `main` with WP-105 to staging, then to production: a backup first, then the four migrations of 2026-12-27.
-2. `source.reference` and `source.cities` to `native` with `sources:set` on both. A collector takes its city codes from
+2. `source.reference` and `source.cities` to `native` on both: with `sources:set`, or by the default once WP-111 is deployed. A collector takes its city codes from
    `GET /api/v1/reference`, so this comes before the first push. Then `geo:load-boundaries`.
 3. Settings: `AUTHOR_KEY_SECRET` is read back as present, `MATCHING_ENABLED=true`, `INTAKE_MEDIA_HOSTS` as soon as the
    collector names its photo host.
-4. The listing features to `native` too, once WP-105 runs there: an empty feed instead of `503`. The silence of the two alerts
-   about these answers ends on 2026-12-29 at 09:07 UTC. What still answers `503` then is the landing: extend the silence for it.
+4. The listing features to `native` too, once WP-105 runs there (the default since WP-111, the landing included): an empty feed instead of `503`. The silence of the two alerts
+   about these answers ends on 2026-12-29 at 09:07 UTC. Before WP-111 the landing still answers `503`: extend the silence for it.
 
 **Done when** `GET /api/v1/reference` answers `native` on both, `security:check` names no key of the intake, and
 `launch:check` finds a boundary for the country and every city.

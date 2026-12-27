@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-27, ninth session (WP-102 to WP-105: listings of Telegram channels)
+updated: 2026-12-27, ninth session (WP-102 to WP-111: listings of Telegram channels and the launch plan)
 source-of-truth: this session; overwritten every session — owned by the development track (KI-20)
 ---
 
@@ -16,23 +16,25 @@ Written for whoever continues the **development track**. The servers' state is i
 - Decisions of 2026-12-24 and 2026-12-25: DEC-136 to DEC-157, `docs/migration/decisions/`.
 
 ## State at handoff
-- `main` at `558c26d8`: #321 (WP-102), #322 (leftovers of WP-97), #323 (WP-103), #324 (WP-104) merged on 2026-12-27, each after a green CI.
-- #325 (WP-105, `feat/wp-105-channel-safety`) carries this file; merged when its CI is green (`gh pr view 325`).
-- **No server may set `source.listings.*` to `native` without WP-105**: findings 1 to 4 of the security review are closed only there.
+- `main` at `b913ad81`: #321 to #325 (WP-102 to WP-105, the leftovers of WP-97) merged on 2026-12-27, each after a green CI.
+- A stack of open pull requests, each on the one before: #326 (WP-106, the launch plan, DEC-158), #327 (WP-109), #328 (WP-108), #329 (WP-110), #330 (WP-111, carries this file). Merge from the bottom; retarget the next one to `main` first. **No merge word was given for them when this was written.**
+- WP-107 (privacy texts) is the last package of `docs/launch/plan.md` §4; its texts need the developer's approval.
+- **A deploy that includes WP-111 puts all twelve methods of a server on `native`.** WP-105 is in it, as the security review asked.
 - #5 (Dependabot, TypeScript 7) is open with a red `ci`; not to be merged.
-- The local stack's `homi_db` is a development database on another host. It has the migrations up to `2026_12_27_140000`; `…150000` and `…160000` are applied after #325.
-- Next numbers: AM-140, KI-97, DEC-158, ADR-0024, WP-106.
+- The local stack's `homi_db` is a development database on another host. All migrations up to `2026_12_27_160000` are applied. Its server is PostgreSQL 19: `pg_dump` 18 of the `PATH` refuses it, take the one of `postgresql@19`.
+- Next numbers: AM-140, KI-97, DEC-159, ADR-0024, WP-112.
 - Verify: `gh pr list`; `cd backend && php artisan test --compact --parallel --processes=4`; `scripts/security/scan-secrets.sh tree`.
 
 ## Done this session
 - WP-102 to WP-105, specifications in `docs/migration/wave-1/`. Local checks: the affected suites on SQLite and PostgreSQL and PHPStan on the whole backend, 0 errors.
+- WP-106 and WP-108 to WP-111, specifications in `docs/migration/wave-1/`; the affected suites and PHPStan locally, the Mini App's listing and reference tests for WP-111. Not run: `promtool` over the new alert rules, query plans with real volumes, a card edited in a real Telegram chat.
 - A push over HTTP reached the feed, the count and the card on the local stack; the contact was checked at service level only, because the local stub switch answers it with 503.
 - The security review (agent `security-reviewer`) of #321, #323, #324 and a Gemini review of #325; all findings of the second and findings 1 to 11 of the first are fixed or listed as open in `WP-105-channel-safety.md`.
 - `tests/Pgsql/IntakeRemovalRaceTest.php`: seven deadlocks in two runs on the previous lock order, none in four on the present one.
 
 ## Waiting for the developer (do NOT start on your own)
 1. When `source.reference` goes to `native` (`WP-97-all-regions-data.md`, last section), and the status of Yangi Toshkent.
-2. Whether HOMI launches with the owners' listings alone or waits for the channels (the lead recommends to wait). The new launch plan depends on it.
+2. The merge word for #326 to #330, and the approval of the texts of WP-107.
 3. The bot tokens in the servers' `backend/.env`; then B7 to B10 of `docs/infrastructure/deployment.md`. A copy of both files in the password manager.
 4. The logo file, the two public PostHog keys, the numeric Telegram id of the person on duty; the Uzbek texts.
 5. Whether to correct `CLAUDE.md` (it calls the webhook a stub, says `initData` is not verified, and knows nothing of WP-96 to WP-105); `docs/security/incident.md` §6.
