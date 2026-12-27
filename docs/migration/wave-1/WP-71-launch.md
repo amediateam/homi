@@ -9,6 +9,9 @@
 | Behaviour reference | `25` §4.3 (flags), §8 (release intake), §9 (definition of done of a package), §14 (definition of done of the wave); `24` §3 (rollback by flag), §8.2 (Q-SYS-009), §8.3 (RK-25 … RK-28), §9; `18` §5.4, §9, §10 (only the watch signals and the communication table; its stages are replaced); task file KV-QA-022; the specifications of WP-10, WP-48, WP-52, WP-57, WP-58, WP-70 |
 | Needs from the production track | (1) The production deploy of the final state of `main`. (2) On production: `php artisan launch:check`, `php artisan sources:list`, `php artisan telegram:profile diff`, `php artisan security:check`, `php artisan radar:status` — and their outputs sent to the developer. (3) Confirmation that every alert of WP-70 is armed on production and who receives it. (4) Through the product owner: the operator's contact, and the operator posting the announcement in the old bot on the agreed day (Q-SYS-009). (5) During the watch period: the daily numbers of the table "Watch", and the switch actions of "Rollback" when asked, each logged with who and why. No migration, no env change |
 
+> **Since 2026-12-27** the path to the launch is [`docs/launch/plan.md`](../../launch/plan.md) (DEC-154, DEC-158). What this
+> specification says about the old product (the service key, `legacy` as the expected driver, its operator, WP-87) no longer applies.
+
 ## Goal
 
 The product is declared launched when one checklist is green on production: no method answers from a stub, the bot
