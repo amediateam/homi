@@ -24,7 +24,7 @@ numbers. This package adds `native` over the owner listings and tells the owner 
 - **N5. What never leaves** (DEC-157): the phone, the description, the true point, the owner's name. The landmark goes
   through `PhoneMasker`, and becomes `null` when a number was masked in it or `PiiMasker::forReader()` still finds a
   contact there.
-- **N6.** While `owner.public` is off both methods answer empty lists and zeros. The site then shows no number: the
+- **N6.** While `owner.public` is off both methods answer empty lists and zeros (since WP-110: the channels' flats alone). The site then shows no number: the
   phone's filter sheet writes neither a zero on its button nor a zero in its radar line.
 - **N7. Cache.** The answers are built at most once a minute per language and deal, as arrays. A listing that left the feed
   is gone from a new answer of the server within a minute, and from the site within an hour (`Cache-Control` lets a

@@ -5,18 +5,17 @@ namespace App\Services\Sources\Native;
 use App\Enums\Deal;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Models\HarvestedMedian;
+use App\Services\Listings\Channel\ChannelLanding;
 use App\Services\Listings\Native\NativeListingSource;
-use App\Services\Listings\Native\NativeRow;
-use App\Services\Listings\PhoneMasker;
 use App\Services\Owner\MedianBook;
 use App\Services\Parsing\PiiMasker;
 use App\Services\Search\FilterRejected;
+use App\Services\Search\SearchFilters;
 use App\Services\Search\SearchFiltersNormaliser;
 use App\Services\Sources\Contracts\LandingSource;
 use App\Services\Sources\Data\GeoPoint;
 use App\Services\Sources\Data\LandingLive;
 use App\Services\Sources\Data\LandingPins;
-use App\Services\Sources\Data\ListingSummary;
 use App\Services\Sources\Legacy\LegacyLandingSource;
 use App\Services\Sources\Legacy\Translators\LandingTranslation;
 use App\Services\Sources\SourceContext;
@@ -26,10 +25,13 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * The public landing over the default Tashkent rental search (WP-101, DEC-157). Only the fields of the
- * landing contract reach the cache. The rows, previews and exact coordinates never enter it.
+ * The public landing over the default Tashkent searches (WP-101, DEC-157): the owners' flats for rent and the channels'
+ * flats for rent and for sale (WP-110). Only the fields of the landing contract reach the cache. The rows, previews and
+ * exact coordinates never enter it.
  *
  * @phpstan-import-type LandingItems from NativeListingSource
+ * @phpstan-import-type LandingFlat from ChannelLanding
+ * @phpstan-import-type LandingGroup from ChannelLanding
  */
 final readonly class NativeLandingSource implements LandingSource
 {
@@ -42,12 +44,20 @@ final readonly class NativeLandingSource implements LandingSource
 
     public const float NORTH = 41.38;
 
-    private const string KEY = 'landing:native:v1';
+    private const string KEY = 'landing:native:v2';
 
     private const int CACHE_SECONDS = 60;
 
+    private const int LATEST = 6;
+
+    private const int PINS = 300;
+
+    /** The landing calls a flat a bargain from 20 % below its median. */
+    private const float BARGAIN = 0.2;
+
     public function __construct(
         private NativeListingSource $listings,
+        private ChannelLanding $channels,
         private SearchFiltersNormaliser $normaliser,
     ) {}
 
@@ -62,15 +72,16 @@ final readonly class NativeLandingSource implements LandingSource
     }
 
     /**
-     * A switch-off must bypass a warm public answer. A renamed or missing bot also invalidates its links.
+     * A switch-off of the owners' listings must bypass a warm answer. A renamed or missing bot also invalidates its links.
      * On concurrent misses the next caller checks the cache again under the lock.
      *
      * @return array<string, mixed>
      */
     private function answer(string $method, string $deal, string $locale): array
     {
-        $public = NativeListingSource::public() && $deal === 'rent';
-        $key = self::KEY.":{$method}:{$deal}:{$locale}:".($public ? 'public:'.Brand::botUsername() : 'empty');
+        $deal = $deal === 'sale' ? Deal::Sale : Deal::RentLong;
+        $owners = $deal === Deal::RentLong && NativeListingSource::public();
+        $key = self::KEY.":{$method}:{$deal->value}:{$locale}:".($owners ? 'owners:' : 'channels:').Brand::botUsername();
         $cached = Cache::get($key);
 
         if (is_array($cached)) {
@@ -79,7 +90,7 @@ final readonly class NativeLandingSource implements LandingSource
 
         try {
             return Cache::lock("{$key}:build", self::CACHE_SECONDS)->block(2, fn (): array => Cache::remember(
-                $key, now()->addSeconds(self::CACHE_SECONDS), fn (): array => $this->build($method, $locale, $public),
+                $key, now()->addSeconds(self::CACHE_SECONDS), fn (): array => $this->build($method, $deal, $locale, $owners),
             ));
         } catch (LockTimeoutException $error) {
             throw new SourceUnavailable(previous: $error);
@@ -87,62 +98,87 @@ final readonly class NativeLandingSource implements LandingSource
     }
 
     /** @return array<string, mixed> */
-    private function build(string $method, string $locale, bool $public): array
+    private function build(string $method, Deal $deal, string $locale, bool $owners): array
     {
         $now = CarbonImmutable::now();
-        $items = [];
-        $medians = [];
+        $context = SourceContext::system($locale);
+        $filters = $this->filters($deal);
+        $flats = [];
+        $book = [];
 
-        if ($public) {
-            try {
-                $filters = $this->normaliser->normalise(['city' => 'tashkent', 'deal' => Deal::RentLong->value]);
-            } catch (FilterRejected $error) {
-                throw new SourceUnavailable('The landing search is unavailable.', $error);
-            }
-
-            $search = $this->listings->landingRows($filters, SourceContext::system($locale), $now, photos: $method === 'pins');
-            $items = array_diff_key($search['items'], LegacyLandingSource::withdrawnNumbers(array_keys($search['items'])));
-            $medians = $search['medians'];
+        if ($owners) {
+            $search = $this->listings->landingRows($filters, $context, $now, photos: $method === 'pins');
+            $flats = self::ownerFlats($search['items']);
+            $book = $search['medians'];
+        } elseif ($deal === Deal::RentLong && $this->channels->any($filters)) {
+            $book = MedianBook::forCity($filters->city);
         }
 
-        return $method === 'live' ? self::buildLive($items, $now) : self::buildPins($items, $medians, $now);
+        return $method === 'live' ? $this->buildLive($flats, $book, $filters, $context, $now)
+            : $this->buildPins($flats, $book, $filters, $context, $now);
+    }
+
+    private function filters(Deal $deal): SearchFilters
+    {
+        try {
+            return $this->normaliser->normalise(['city' => 'tashkent', 'deal' => $deal->value]);
+        } catch (FilterRejected $error) {
+            throw new SourceUnavailable('The landing search is unavailable.', $error);
+        }
     }
 
     /**
      * @param  LandingItems  $items
+     * @return list<LandingFlat>
+     */
+    private static function ownerFlats(array $items): array
+    {
+        $flats = [];
+        foreach (array_diff_key($items, LegacyLandingSource::withdrawnNumbers(array_keys($items))) as ['row' => $row, 'summary' => $summary]) {
+            if ($row->rooms !== null && $row->priceUsd !== null && $row->publishedAt !== null) {
+                $flats[] = [
+                    'summary' => $summary, 'rooms' => $row->rooms, 'usd' => $row->priceUsd, 'delta' => $row->delta, 'tone' => $row->tone,
+                    'at' => $row->publishedAt, 'shown' => $row->shown, 'owner' => true,
+                ];
+            }
+        }
+
+        return $flats;
+    }
+
+    /**
+     * @param  list<LandingFlat>  $flats  of the owners
+     * @param  array<int, HarvestedMedian>  $book
      * @return array<string, mixed>
      */
-    private static function buildLive(array $items, CarbonImmutable $now): array
+    private function buildLive(array $flats, array $book, SearchFilters $filters, SourceContext $context, CarbonImmutable $now): array
     {
         $translation = new LandingTranslation('native:live');
         $dayStart = $now->subDay();
         $weekStart = $now->subDays(NativeListingSource::FLOW_DAYS);
-        $day = $week = $demo = $demoWeek = 0;
-        $latest = [];
-        $districts = [];
+        $groups = [];
+        foreach ($flats as $flat) {
+            $groups[] = [
+                'district' => $flat['summary']->districtCode, 'rooms' => $flat['rooms'], 'all' => 1,
+                'week' => (int) ($flat['at'] >= $weekStart), 'day' => (int) ($flat['at'] >= $dayStart),
+            ];
+        }
+        array_push($groups, ...$this->channels->groups($filters, $weekStart, $dayStart));
 
-        foreach ($items as ['row' => $row, 'summary' => $summary]) {
-            $recent = $row->publishedAt >= $weekStart;
-            $day += (int) ($row->publishedAt >= $dayStart);
-            $week += (int) $recent;
-            if ($row->rooms === 2 && in_array($row->districtCode, ['chilonzor', 'mirobod'], true)) {
-                $demo++;
-                $demoWeek += (int) $recent;
-            }
-
-            if ($row->districtCode !== null) {
-                $districts[$row->districtCode] = ($districts[$row->districtCode] ?? 0) + 1;
-            }
-
-            if (count($latest) < 6) {
-                $latest[] = self::card($row, $summary, $translation) + ['seen_at' => $summary->postedAt];
+        $total = $day = $week = $demo = $demoWeek = 0;
+        foreach ($groups as $group) {
+            $total += $group['all'];
+            $day += $group['day'];
+            $week += $group['week'];
+            if ($group['rooms'] === 2 && in_array($group['district'], ['chilonzor', 'mirobod'], true)) {
+                $demo += $group['all'];
+                $demoWeek += $group['week'];
             }
         }
 
-        arsort($districts, SORT_NUMERIC);
-        $showcase = [];
-        foreach ($districts as $code => $count) {
-            $showcase[] = ['district_code' => $code, 'count' => $count];
+        $latest = [];
+        foreach (self::merged($flats, $this->channels->newest($filters, $context, $now, $book, self::LATEST), self::LATEST) as $flat) {
+            $latest[] = self::card($flat, $translation) + ['seen_at' => $flat['at']->toIso8601String()];
         }
 
         return [
@@ -152,22 +188,57 @@ final readonly class NativeLandingSource implements LandingSource
             'week' => $week,
             'latest' => $latest,
             'sheet' => [
-                'all' => ['count' => count($items), 'per_day' => $week / NativeListingSource::FLOW_DAYS],
+                'all' => ['count' => $total, 'per_day' => $week / NativeListingSource::FLOW_DAYS],
                 'demo' => ['count' => $demo, 'per_day' => $demoWeek / NativeListingSource::FLOW_DAYS],
             ],
-            'showcase' => ['rent' => $showcase, 'sale' => []],
+            'showcase' => [
+                'rent' => self::showcase($groups),
+                'sale' => self::showcase($this->channels->groups($this->filters(Deal::Sale), $weekStart, $dayStart)),
+            ],
         ];
+    }
+
+    /**
+     * @param  list<LandingGroup>  $groups
+     * @return list<array{district_code: string, count: int}>
+     */
+    private static function showcase(array $groups): array
+    {
+        $districts = [];
+        foreach ($groups as ['district' => $district, 'all' => $count]) {
+            if ($district !== null) {
+                $districts[$district] = ($districts[$district] ?? 0) + $count;
+            }
+        }
+        arsort($districts, SORT_NUMERIC);
+
+        return array_map(fn (string $code, int $count): array => ['district_code' => $code, 'count' => $count], array_keys($districts), array_values($districts));
+    }
+
+    /**
+     * The newest of both origins.
+     *
+     * @param  list<LandingFlat>  $owners
+     * @param  list<LandingFlat>  $channels
+     * @return list<LandingFlat>
+     */
+    private static function merged(array $owners, array $channels, int $limit): array
+    {
+        $flats = [...$owners, ...$channels];
+        usort($flats, fn (array $a, array $b): int => [$b['at'], $b['summary']->number] <=> [$a['at'], $a['summary']->number]);
+
+        return array_slice($flats, 0, $limit);
     }
 
     /**
      * All fresh comparisons can contribute to the weekly count, including a city fallback.
      * Only district medians for one to three rooms appear in the savings calculator.
      *
-     * @param  LandingItems  $items
+     * @param  list<LandingFlat>  $flats  of the owners
      * @param  array<int, HarvestedMedian>  $book
      * @return array<string, mixed>
      */
-    private static function buildPins(array $items, array $book, CarbonImmutable $now): array
+    private function buildPins(array $flats, array $book, SearchFilters $filters, SourceContext $context, CarbonImmutable $now): array
     {
         $translation = new LandingTranslation('native:pins');
         $oldest = MedianBook::oldestKept();
@@ -183,25 +254,35 @@ final readonly class NativeLandingSource implements LandingSource
         }
 
         $weekStart = $now->subDays(NativeListingSource::FLOW_DAYS);
-        $bargains = 0;
-        $pins = [];
-        foreach ($items as ['row' => $row, 'summary' => $summary]) {
-            if ($row->delta !== null && $row->delta <= -0.2 && $row->publishedAt >= $weekStart) {
-                $bargains++;
+        $bargains = $this->channels->bargains($filters, $weekStart, $fresh, self::BARGAIN);
+        $placed = [];
+        foreach ($flats as $flat) {
+            $bargains += (int) ($flat['delta'] !== null && $flat['delta'] <= -self::BARGAIN && $flat['at'] >= $weekStart);
+            if ($flat['shown'] !== null && self::project($flat['shown']) !== null) {
+                $placed[] = $flat;
             }
+        }
 
-            if (count($pins) >= 300 || $row->shown === null || ($position = self::project($row->shown)) === null) {
+        $image = [
+            new GeoPoint(self::SOUTH, self::WEST), new GeoPoint(self::SOUTH, self::EAST),
+            new GeoPoint(self::NORTH, self::EAST), new GeoPoint(self::NORTH, self::WEST),
+        ];
+        $pins = [];
+        foreach (self::merged($placed, $this->channels->newest($filters, $context, $now, $book, self::PINS, $image), self::PINS) as $flat) {
+            $position = $flat['shown'] === null ? null : self::project($flat['shown']);
+            if ($position === null) {
                 continue;
             }
 
+            $summary = $flat['summary'];
             $point = $translation->text($summary->landmark, null)['point'] ?? null;
-            $pins[] = self::card($row, $summary, $translation) + $position + [
+            $pins[] = self::card($flat, $translation) + $position + [
                 'floor' => $summary->floor,
                 'floors_total' => $summary->floorsTotal,
                 'point' => $point !== null && self::readsClean($point) ? $point : null,
                 'photo_url' => $summary->photosPreview[0] ?? null,
-                'age_min' => max(0, (int) $row->publishedAt?->diffInMinutes($now, false)),
-                'is_owner' => true, 'in_all' => true, 'in_rooms' => true,
+                'age_min' => max(0, (int) $flat['at']->diffInMinutes($now, false)),
+                'is_owner' => $flat['owner'], 'in_all' => true, 'in_rooms' => true,
             ];
         }
 
@@ -213,28 +294,34 @@ final readonly class NativeLandingSource implements LandingSource
         ];
     }
 
-    /** @return array<string, mixed> */
-    private static function card(NativeRow $row, ListingSummary $summary, LandingTranslation $translation): array
+    /**
+     * @param  LandingFlat  $flat
+     * @return array<string, mixed>
+     */
+    private static function card(array $flat, LandingTranslation $translation): array
     {
+        $summary = $flat['summary'];
+
         return [
-            'number' => $row->number,
-            'rooms' => $row->rooms,
-            'price_usd' => $row->priceUsd,
-            'delta_pct' => $row->delta === null ? null : (int) round($row->delta * 100),
-            'tone' => $row->tone,
+            'number' => $summary->number,
+            'rooms' => $flat['rooms'],
+            'price_usd' => $flat['usd'],
+            'delta_pct' => $flat['delta'] === null ? null : (int) round($flat['delta'] * 100),
+            'tone' => $flat['tone'],
             'area' => $summary->areaTotal,
             'district' => $summary->districtName === null ? null : ['code' => $summary->districtCode, 'name' => $summary->districtName],
-            'link' => $translation->link($row->number),
+            'link' => $translation->link($summary->number),
         ];
     }
 
     /**
-     * The public site shows a landmark only as the owner wrote it: one with a masked number, or in which the reader's
+     * The public site shows a landmark only as its author wrote it: one with a masked number, or in which the reader's
      * masker still finds a contact (other digits, unusual separators, a spaced handle), is left out whole.
      */
     private static function readsClean(#[\SensitiveParameter] string $landmark): bool
     {
-        return preg_match(PhoneMasker::MASKED_PATTERN, $landmark) === 0 && PiiMasker::forReader($landmark) === $landmark;
+        // `**` is in every masked number: an owner's keeps its last two digits, a channel's keeps none.
+        return ! str_contains($landmark, '**') && PiiMasker::forReader($landmark) === $landmark;
     }
 
     /**
