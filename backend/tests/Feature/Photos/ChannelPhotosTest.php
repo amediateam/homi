@@ -67,7 +67,7 @@ function channelPng(int $width = 90, int $height = 80): string
 {
     $image = imagecreatetruecolor($width, $height);
     for ($x = 0; $x < $width; $x++) {
-        $shade = (int) (255 * $x / $width);
+        $shade = (int) (255 * (1 - abs(2 * $x / $width - 1)));
         imageline($image, $x, 0, $x, $height - 1, $shade * 0x010101);
     }
 
@@ -155,8 +155,17 @@ it('pins IPv6 and converts a small image without upscaling or keeping metadata',
 
 it('computes a 64-bit horizontal dHash without changing the source', function (): void {
     $image = app(ImageManager::class)->decodeBinary(channelPng());
-    expect(app(PhotoFingerprint::class)->hash($image))->toBe('ffffffffffffffff')
+    expect(app(PhotoFingerprint::class)->hash($image))->toBe('f0f0f0f0f0f0f0f0')
         ->and($image->width())->toBe(90);
+});
+
+it('gives a picture without detail no fingerprint', function (): void {
+    $plain = imagecreatetruecolor(90, 80);
+    imagefill($plain, 0, 0, 0xEEEEEE);
+    ob_start();
+    imagepng($plain);
+
+    expect(app(PhotoFingerprint::class)->hash(app(ImageManager::class)->decodeBinary((string) ob_get_clean())))->toBeNull();
 });
 
 it('rejects an unsafe origin before sending a request', function (string $url, string $address): void {
