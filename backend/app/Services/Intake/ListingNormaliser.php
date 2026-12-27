@@ -49,6 +49,7 @@ final class ListingNormaliser
             return 'no_city';
         }
 
+        $phones = array_values(array_filter(array_column($item['contacts'] ?? [], 'phone')));
         $floor = $item['floor'] ?? null;
         $total = $item['floors_total'] ?? null;
         $media = $item['media'] ?? [];
@@ -61,6 +62,8 @@ final class ListingNormaliser
         }
         uasort($photos, fn (array $a, array $b): int => $a['order'] <=> $b['order']);
 
+        $landmark = ContactScrubber::scrub($item['location']['landmark'] ?? null, $phones);
+
         return new NormalisedListing($place + [
             'post_id' => $item['post']['message_id'],
             'post_url' => $item['post']['url'] ?? null,
@@ -68,7 +71,8 @@ final class ListingNormaliser
             'duplicate_group' => $item['duplicate']['group'] ?? null,
             'deal' => $deal,
             'type' => $type,
-            'landmark' => $item['location']['landmark'] ?? null,
+            // A mask can be longer than the number it replaces.
+            'landmark' => $landmark === null ? null : mb_substr($landmark, 0, 255),
             // Some collectors write 0 for "not found".
             'rooms' => ($item['rooms'] ?? 0) ?: null,
             'floor' => $total !== null && $floor > $total ? null : $floor,
@@ -78,7 +82,7 @@ final class ListingNormaliser
             'renovation' => $renovations[mb_strtolower(trim($item['condition'] ?? ''))] ?? null,
             'furniture' => $item['has_furniture'] ?? null,
             'pets' => $item['pets'] ?? null,
-            'text' => self::text($item['text']),
+            'text' => ContactScrubber::scrub(self::text($item['text']), $phones),
             'language' => $item['language'] ?? null,
             'has_video' => in_array('video', array_column($media, 'type'), true),
         ] + self::price($item['price'] ?? [], $rate) + self::contacts($item['contacts'] ?? []),

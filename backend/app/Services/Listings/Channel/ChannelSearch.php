@@ -24,6 +24,9 @@ final readonly class ChannelSearch
 {
     private const int MARKET_CAP = 5000;
 
+    /** `price_usd` is a four-byte integer, and PostgreSQL refuses to compare it with more. */
+    private const int MAX_PRICE = 2_147_483_647;
+
     public function __construct(private ChannelMarket $market, private CarbonImmutable $now) {}
 
     /** @return Builder<ChannelListing> */
@@ -121,6 +124,10 @@ final readonly class ChannelSearch
         $query->whereNotNull('price_usd');
         if ($after !== []) {
             [$key, $number] = $after;
+            if (abs($key) > self::MAX_PRICE || $key != (int) $key) {
+                return new Collection;
+            }
+            $key = (int) $key;
             $query->where('price_usd', $cheap ? '>=' : '<=', $key)
                 ->where(fn (Builder $tie) => $tie->where('price_usd', '<>', $key)->orWhere('number', '<', $number));
         }
@@ -140,7 +147,8 @@ final readonly class ChannelSearch
         $query = self::listed()->whereIn('city', SearchCities::of($filters))->where('deal', $filters->deal->value)
             ->whereIn('type', array_map(fn (PropertyType $type): string => $type->value, $filters->types));
 
-        if ($filters->zones !== [] || $filters->nearMetro || $filters->appliances !== [] || $filters->tenant !== null || $filters->market !== null) {
+        if ($filters->zones !== [] || $filters->nearMetro || $filters->appliances !== [] || $filters->tenant !== null || $filters->market !== null
+            || $filters->priceMin > self::MAX_PRICE) {
             return $query->whereRaw('1 = 0');
         }
 
@@ -158,7 +166,7 @@ final readonly class ChannelSearch
         if ($filters->roomsMax !== null && $filters->roomsMax < 4) {
             $query->whereRaw("CASE WHEN type = 'room' THEN 1 ELSE rooms END <= ?", [$filters->roomsMax]);
         }
-        foreach (['price_usd' => [$filters->priceMin, $filters->priceMax], 'area_m2' => [$filters->areaMin, $filters->areaMax]] as $column => [$min, $max]) {
+        foreach (['price_usd' => [$filters->priceMin, $filters->priceMax === null ? null : min($filters->priceMax, self::MAX_PRICE)], 'area_m2' => [$filters->areaMin, $filters->areaMax]] as $column => [$min, $max]) {
             if ($min !== null) {
                 $query->where($column, '>=', $min);
             }

@@ -26,7 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $number
  * @property string $source_listing_id
  * @property int $source_channel_id
- * @property int $post_id
+ * @property int|null $post_id `null` once purged
  * @property int $segment_index
  * @property string|null $post_url
  * @property int $source_version

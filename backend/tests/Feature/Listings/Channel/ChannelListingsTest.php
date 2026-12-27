@@ -8,6 +8,7 @@ use App\Models\Source;
 use App\Models\SourceChannel;
 use App\Models\UserSetting;
 use App\Services\Listings\CallLinkService;
+use App\Services\Listings\Channel\ChannelGeometry;
 use App\Services\Sources\Data\GeoPoint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -234,4 +235,31 @@ it('cuts the merged map at 5000 without cutting either count', function (): void
     getJson('/api/v1/listings/map?city=tashkent&deal=rent_long')->assertOk()
         ->assertJsonPath('data.total', 5002)->assertJsonPath('data.with_point', 5002)->assertJsonCount(5000, 'data.points')
         ->assertJsonPath('data.points.0.number', 10001001)->assertJsonPath('data.points.4999.number', 1000003);
+});
+
+it('answers extreme prices, areas across the globe and a forged price position', function (): void {
+    ChannelListing::factory()->create(['number' => 1000001]);
+    $url = '/api/v1/listings?city=tashkent&deal=rent_long';
+
+    getJson($url.'&price_max=3000000000')->assertOk()->assertJsonCount(1, 'data');
+    getJson($url.'&price_min=3000000000')->assertOk()->assertJsonCount(0, 'data');
+    getJson($url.'&polygon=0,-179;0,1;10,10')->assertOk()->assertJsonCount(0, 'data');
+    getJson($url.'&polygon=-80,-170;80,-170;80,170;-80,170')->assertOk()->assertJsonCount(1, 'data');
+    foreach (['1.5', '1e30', '3000000000'] as $price) {
+        $forged = 'm1.'.rtrim(strtr(base64_encode('{"s":"cheap","l":null,"n":['.$price.',1000001]}'), '+/', '-_'), '=');
+        getJson($url.'&sort=cheap&cursor='.$forged)->assertOk()->assertJsonCount(0, 'data');
+    }
+    ChannelListing::query()->update(['price_usd' => 2_147_483_647]);
+    getJson($url.'&price_min=3000000000')->assertOk()->assertJsonCount(0, 'data');
+});
+
+it('cuts an area at the borders of the box and does not bend it', function (): void {
+    $points = fn (array $pairs): array => array_map(fn (array $pair): GeoPoint => new GeoPoint((float) $pair[0], (float) $pair[1]), $pairs);
+    $inside = $points([[41, 69], [42, 69], [42, 70]]);
+
+    expect(ChannelGeometry::clip($inside))->toEqual($inside)
+        // West and north of the country: moving its corners to the box would cover Nukus.
+        ->and(ChannelGeometry::clip($points([[36, 40], [60, 40], [60, 70]])))->toBe([])
+        ->and(ChannelGeometry::clip($points([[40, 60], [40, 80], [42, 80], [42, 60]])))
+        ->toEqualCanonicalizing($points([[40, 60], [40, 75], [42, 75], [42, 60]]));
 });

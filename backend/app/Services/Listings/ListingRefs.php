@@ -99,12 +99,14 @@ final class ListingRefs
     }
 
     /**
-     * Retires the row of a native number whose listing was erased or purged (WP-86): no author key or kind, `gone_at`
-     * now. A number without a row is left without one.
+     * Retires the row of a number whose listing was erased or purged (WP-86, WP-105): no author key or kind, no pointer to
+     * a channel's post, `gone_at` now. A number without a row is left without one.
      */
     public function forgetNative(int $number): void
     {
-        ListingRef::query()->whereKey($number)->update(['author_key' => null, 'author_kind' => null, 'gone_at' => now()]);
+        ListingRef::query()->whereKey($number)->update([
+            'author_key' => null, 'author_kind' => null, 'source_channel' => null, 'source_post_id' => null, 'gone_at' => now(),
+        ]);
     }
 
     /**

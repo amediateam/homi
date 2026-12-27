@@ -12,7 +12,7 @@
 
 return [
     'enabled' => filter_var(env('MATCHING_ENABLED', true), FILTER_VALIDATE_BOOL),
-    'version' => 1,
+    'version' => 2,
     'candidate_limit' => 50,
     'area_percent' => 3,
     'rent_percent' => 15,

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands\Photos;
 
+use App\Enums\MediaVisibility;
 use App\Models\ChannelListingPhoto;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -17,7 +18,7 @@ class SweepPhotos extends Command
     public function handle(): int
     {
         /** @var FilesystemAdapter $disk */
-        $disk = Storage::disk('public');
+        $disk = Storage::disk(MediaVisibility::Public->disk());
         $cutoff = now()->subDay()->timestamp;
         $batch = [];
         $directory = '';

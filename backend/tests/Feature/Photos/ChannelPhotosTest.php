@@ -95,8 +95,8 @@ function runChannelPhoto(ChannelListingPhoto $photo, int $attempt = 1): FakeJob
 }
 
 beforeEach(function (): void {
-    config(['photos.hosts' => ['media.example.test']]);
-    Storage::fake('public');
+    config(['photos.hosts' => ['media.example.test'], 'media.disks.public' => 'channel-media']);
+    Storage::fake('channel-media');
     app()->singleton(FakePhotoDownloader::class);
     app()->alias(FakePhotoDownloader::class, PhotoDownloader::class);
 });
@@ -111,7 +111,7 @@ it('pins the request and shares two re-encoded JPEGs with either kind of source 
     runChannelPhoto($second);
     runChannelPhoto($first);
 
-    $disk = Storage::disk('public');
+    $disk = Storage::disk('channel-media');
     $path = (string) $first->refresh()->path;
     $large = (string) $disk->get($path);
     $small = (string) $disk->get(substr($path, 0, -4).'.s.jpg');
@@ -147,8 +147,8 @@ it('pins IPv6 and converts a small image without upscaling or keeping metadata',
 
     expect($photo->refresh()->status)->toBe(ChannelPhotoStatus::Ready)
         ->and($http->options[CURLOPT_RESOLVE])->toBe(['media.example.test:443:[2606:4700:4700::1111]']);
-    foreach (Storage::disk('public')->allFiles() as $path) {
-        $stored = (string) Storage::disk('public')->get($path);
+    foreach (Storage::disk('channel-media')->allFiles() as $path) {
+        $stored = (string) Storage::disk('channel-media')->get($path);
         expect(getimagesizefromstring($stored))->toMatchArray([90, 80, IMAGETYPE_JPEG])
             ->and($stored)->not->toContain('comment');
     }
@@ -195,7 +195,7 @@ it('rejects bad responses without retrying or publishing', function (string $rea
     match ($reason) {
         'type' => $http->chunks = ['not a photo'],
         'canvas' => $http->chunks = [substr_replace($bytes, pack('NN', 50000, 50000), 16, 8)],
-        'pixels' => config(['media.max_pixels' => 100]),
+        'pixels' => config(['photos.max_pixels' => 100]),
         'redirect' => $http->status = 302,
         'missing' => $http->status = 404,
         default => null,
@@ -204,13 +204,13 @@ it('rejects bad responses without retrying or publishing', function (string $rea
     expect(runChannelPhoto($photo)->isReleased())->toBeFalse()
         ->and($photo->refresh()->status)->toBe(ChannelPhotoStatus::Failed)
         ->and($http->requests)->toBe(1)
-        ->and(Storage::disk('public')->allFiles())->toBeEmpty();
+        ->and(Storage::disk('channel-media')->allFiles())->toBeEmpty();
 })->with(['hash', 'type', 'canvas', 'pixels', 'redirect', 'missing']);
 
 it('stops reading on the first chunk over the byte limit', function (): void {
     $http = app(FakePhotoDownloader::class);
     $http->chunks = [channelPng(), 'x', 'never read'];
-    config(['media.max_bytes' => strlen($http->chunks[0])]);
+    config(['photos.max_bytes' => strlen($http->chunks[0])]);
     $photo = pendingChannelPhoto();
     runChannelPhoto($photo);
 
@@ -275,7 +275,7 @@ it('dispatches newest first and includes failures only on request', function ():
 });
 
 it('sweeps old unreferenced copies only', function (): void {
-    $disk = Storage::disk('public');
+    $disk = Storage::disk('channel-media');
     ChannelListingPhoto::factory()->ready()->create(['path' => 'channel/ab/keep.jpg']);
     foreach (['channel/ab/keep.jpg', 'channel/ab/keep.s.jpg', 'channel/cd/old.jpg', 'channel/cd/old.s.jpg', 'owner/old.jpg'] as $path) {
         $disk->put($path, 'old');
@@ -290,7 +290,7 @@ it('sweeps old unreferenced copies only', function (): void {
 it('tries again while the storage is out', function (): void {
     app(FakePhotoDownloader::class)->chunks = [channelPng()];
     $photo = pendingChannelPhoto();
-    Storage::shouldReceive('disk')->with('public')->andThrow(new RuntimeException('storage at an address'));
+    Storage::shouldReceive('disk')->with('channel-media')->andThrow(new RuntimeException('storage at an address'));
 
     expect(runChannelPhoto($photo)->isReleased())->toBeTrue()
         ->and($photo->refresh()->status)->toBe(ChannelPhotoStatus::Pending);
@@ -300,7 +300,7 @@ it('leaves no file of a purged listing after the next sweep', function (): void 
     app(FakePhotoDownloader::class)->chunks = [channelPng()];
     $photo = pendingChannelPhoto();
     runChannelPhoto($photo);
-    $disk = Storage::disk('public');
+    $disk = Storage::disk('channel-media');
     expect($disk->allFiles('channel'))->toHaveCount(2);
     foreach ($disk->allFiles('channel') as $file) {
         touch($disk->path($file), now()->subDays(2)->getTimestamp());

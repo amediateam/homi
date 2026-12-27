@@ -107,7 +107,7 @@ event. Use the fields below for behavior the contract defines.
 | `post.channel.title` | string | No | Channel title, up to 255 characters | `"Example listings"` |
 | `post.message_id` | integer | Listing | Telegram message ID, at least 1 | `42` |
 | `post.segment_index` | integer | No | Index when one post contains several listings, 0 to 1000 | `0` |
-| `post.url` | string | No | HTTPS link to the post, up to 255 characters | `"https://t.me/example_channel/42"` |
+| `post.url` | string | No | HTTPS link to the post, up to 255 characters. Use `https://t.me/<username>/<message_id>` or `https://t.me/c/<digits>/<message_id>` with an optional numeric topic segment before the final ID, which must match `post.message_id`, and no query or fragment | `"https://t.me/example_channel/42"` |
 | `post.posted_at` | date string | Listing | Original post time | `"2026-12-27T10:00:00+05:00"` |
 | `post.edited_at` | date string | No | Last Telegram edit time | `"2026-12-27T11:00:00+05:00"` |
 | `text` | string or null | Listing | Original post text, up to 12,000 characters. Send `null` when there is no text | `"Apartment for rent."` |
@@ -278,7 +278,9 @@ event says otherwise:
   suits it: `land` is only for sale, `room` only for rent, and `commercial` is not for daily rent;
 - the city is known: from `location.city`, else from a district only one city has, else from the point, else from the
   city HOMI set for the channel;
-- the channel's admin has not asked HOMI to leave the channel out.
+- the channel's admin has not asked HOMI to leave the channel out, and no contact of the listing has asked HOMI to remove
+  the phone. Such a push is still answered `accepted`, but HOMI keeps nothing of its content;
+- HOMI got an event of the listing within the last 60 days: send an `updated` event for a listing that is still open.
 
 A price in `EUR`, `on_request` or `negotiable_no_price` is shown as no price. A district HOMI does not know is left out;
 the listing is still shown. Photos appear once HOMI has made its own copy, so the media host has to be agreed with HOMI

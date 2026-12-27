@@ -76,6 +76,8 @@ it('reads the owner number only on its paths, and calls reveal() nowhere else', 
             // Legacy and stub cards, not the owner column:
             'app/Services/Listings/AuthorKey.php' => 1,
             // The number a collector pushed (WP-103), and the one query that reads it:
+            // Only turned into author keys, for the list of removed phones (WP-105):
+            'app/Services/Intake/ChannelPrivacy.php' => 1,
             'app/Services/Intake/ListingNormaliser.php' => 2,
             'app/Services/Listings/Channel/ChannelListingSource.php' => 1,
             'app/Services/Sources/Legacy/LegacyContact.php' => 1,

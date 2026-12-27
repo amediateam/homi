@@ -6,6 +6,7 @@ use App\Enums\ChannelListingStatus;
 use App\Enums\ChannelPhotoStatus;
 use App\Enums\Deal;
 use App\Enums\ListingOrigin;
+use App\Enums\MediaVisibility;
 use App\Enums\PropertyType;
 use App\Models\ChannelListing;
 use App\Services\Listings\LinkGuard;
@@ -87,7 +88,7 @@ final readonly class ChannelListingPresenter
             foreach ($listing->photos as $photo) {
                 if ($photo->path !== null) {
                     // The query makes it a media address, whose small copy the Mini App derives (`images.ts`).
-                    $photos[] = Storage::disk('public')->url($photo->path).'?v=1';
+                    $photos[] = Storage::disk(MediaVisibility::Public->disk())->url($photo->path).'?v=1';
                 }
             }
         }

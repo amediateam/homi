@@ -18,7 +18,7 @@ final readonly class ChannelMatcher
 {
     private const array COLUMNS = [
         'id', 'number', 'posted_at', 'status', 'merged_into_id', 'source_listing_id', 'duplicate_group',
-        'city', 'district_code', 'type', 'deal', 'rooms', 'floor', 'area_m2', 'land_sotka', 'author_key',
+        'city', 'district_code', 'type', 'deal', 'rooms', 'floor', 'area_m2', 'land_sotka', 'author_key', 'contact_username',
         'price', 'currency', 'price_usd',
     ];
 
