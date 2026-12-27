@@ -21,7 +21,7 @@ use InvalidArgumentException;
 final class MetricLabels
 {
     /** The label names any bot metric may use. */
-    public const array NAMES = ['method', 'result', 'status', 'type', 'cause', 'reason', 'kind', 'feature'];
+    public const array NAMES = ['method', 'result', 'status', 'type', 'cause', 'reason', 'kind', 'feature', 'source'];
 
     private const array CAUSES = ['breaker', 'broadcast', 'busy', 'chat', 'deferred', 'global', 'not_configured', 'paused', 'quiet_hours', 'retry_after', 'source_busy', 'telegram_refused'];
 

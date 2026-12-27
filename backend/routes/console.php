@@ -8,6 +8,7 @@ use App\Models\OwnerListing;
 use App\Models\RadarOutboxItem;
 use App\Models\TelegramUpdate;
 use App\Services\Delivery\DatabaseClock;
+use App\Services\Intake\IntakeSignals;
 use App\Services\Telegram\Metrics\BotMetrics;
 use App\Telegram\Client\TelegramBotIdentity;
 use Carbon\CarbonImmutable;
@@ -39,6 +40,9 @@ Schedule::call(static function (BotMetrics $metrics): void {
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
 
 Schedule::command('landing:refresh')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();
+
+// The gauges of the listing intake (WP-108), read by the alerts HomiIntake* and HomiChannelPhotosStuck.
+Schedule::call(static fn (IntakeSignals $signals) => $signals->write())->name('metrics:intake')->everyMinute()->withoutOverlapping(10)->onOneServer();
 
 Schedule::command('intake:process')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();
 Schedule::call([MatchChannelListing::class, 'queueWithdrawnMains'])->name('matching:withdrawn-mains')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer();

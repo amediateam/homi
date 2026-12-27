@@ -199,7 +199,7 @@ its row is its place in the queue.
 | [WP-105](WP-105-channel-safety.md) | Channel listings: removal, expiry and the fixes of the security review | WP-104 | REVIEW (#325) |
 | WP-106 | The launch plan on HOMI's own listings ([plan](../../launch/plan.md), DEC-158) | WP-105 | REVIEW |
 | WP-107 | Privacy texts for the stored listings of channels, and the way out for an author or a channel | WP-105 | TODO (its specification is written with it; scope: [the plan](../../launch/plan.md#4-what-is-still-to-be-written)) |
-| WP-108 | Signals of the intake: metrics, alerts, the day's numbers | WP-105 | TODO (its specification is written with it; scope: [the plan](../../launch/plan.md#4-what-is-still-to-be-written)) |
+| [WP-108](WP-108-intake-signals.md) | Signals of the intake: metrics, alerts, the day's numbers | WP-105 | REVIEW |
 | WP-109 | Cards already sent follow a channel listing that left | WP-105 | TODO (its specification is written with it; scope: [the plan](../../launch/plan.md#4-what-is-still-to-be-written)) |
 | WP-110 | The landing over channel listings | WP-101, WP-105 | TODO (its specification is written with it; scope: [the plan](../../launch/plan.md#4-what-is-still-to-be-written)) |
 | WP-111 | `native` as the server default, `launch:check` and the launch documents without the old product | WP-107 … WP-110 | TODO (its specification is written with it; scope: [the plan](../../launch/plan.md#4-what-is-still-to-be-written)) |

@@ -5,7 +5,9 @@ namespace App\Jobs\Intake;
 use App\Enums\IntakeEventStatus;
 use App\Models\IntakeEvent;
 use App\Services\Intake\ChannelListingWriter;
+use App\Services\Intake\IntakeSignals;
 use App\Services\Owner\PersonalWrites;
+use App\Services\Telegram\Metrics\BotMetrics;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Config;
@@ -27,16 +29,30 @@ final class ProcessIntakeEvent implements ShouldQueue
 
     public function handle(ChannelListingWriter $writer): void
     {
-        PersonalWrites::run(fn () => $writer->process($this->eventId));
+        $result = PersonalWrites::run(fn (): ?string => $writer->process($this->eventId));
+
+        if ($result !== null) {
+            $this->count(IntakeSignals::resultOf($result));
+        }
     }
 
     public function failed(#[\SensitiveParameter] ?Throwable $exception): void
     {
-        IntakeEvent::query()->whereKey($this->eventId)->where('status', IntakeEventStatus::Received)
+        $failed = IntakeEvent::query()->whereKey($this->eventId)->where('status', IntakeEventStatus::Received)
             ->update([
                 'status' => IntakeEventStatus::Failed,
                 'error' => $exception === null ? null : $exception::class,
                 'processed_at' => now(),
             ]);
+
+        if ($failed > 0) {
+            $this->count(IntakeEventStatus::Failed->value);
+        }
+    }
+
+    /** Only after the commit: a transaction that is tried again would count twice. */
+    private function count(string $result): void
+    {
+        app(BotMetrics::class)->increment('intake_events_total', ['result' => $result]);
     }
 }

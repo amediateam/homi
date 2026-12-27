@@ -28,19 +28,20 @@ final readonly class ChannelListingWriter
         private ListingRefs $refs,
     ) {}
 
-    public function process(string $eventId): void
+    /** What became of the event, for `IntakeSignals::resultOf()`; `null` when it no longer waited. */
+    public function process(string $eventId): ?string
     {
-        DB::transaction(function () use ($eventId): void {
+        return DB::transaction(function () use ($eventId): ?string {
             $event = IntakeEvent::query()->whereKey($eventId)->where('status', IntakeEventStatus::Received)->lockForUpdate()->first();
             if ($event === null) {
-                return;
+                return null;
             }
 
             $source = $event->sourceListing()->lockForUpdate()->firstOrFail();
             if ($event->source_version < $source->source_version) {
                 $event->update(['status' => IntakeEventStatus::Stale, 'processed_at' => now()]);
 
-                return;
+                return IntakeEventStatus::Stale->value;
             }
 
             $reason = $this->apply($event, $source);
@@ -48,6 +49,8 @@ final readonly class ChannelListingWriter
             if ($source->listing_id !== null) {
                 MatchChannelListing::dispatch($source->listing_id);
             }
+
+            return $reason ?? IntakeSignals::PUBLISHED;
         }, 3);
     }
 

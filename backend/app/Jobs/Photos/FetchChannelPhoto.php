@@ -8,6 +8,7 @@ use App\Models\ChannelListingPhoto;
 use App\Services\Photos\ChannelPhotoWriter;
 use App\Services\Photos\PhotoDownloader;
 use App\Services\Photos\PhotoFailure;
+use App\Services\Telegram\Metrics\BotMetrics;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -61,10 +62,11 @@ class FetchChannelPhoto implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        $copied = false;
         try {
             $bytes = $downloader->download($photo->source_url);
             if ($bytes !== null) {
-                $writer->write($photo, $bytes);
+                $copied = $writer->write($photo, $bytes);
             }
         } catch (Throwable $e) {
             // Anything unforeseen, such as an outage of the storage, is tried again; its message is never kept.
@@ -73,6 +75,7 @@ class FetchChannelPhoto implements ShouldBeUnique, ShouldQueue
             if ($failure->retryable && $this->attempts() < $this->tries) {
                 Log::warning('photos.retry', ['photo' => $this->photoId, 'reason' => $failure->reason]);
                 $this->release($this->backoff[$this->attempts() - 1]);
+                $this->count('retried');
 
                 return;
             }
@@ -80,6 +83,10 @@ class FetchChannelPhoto implements ShouldBeUnique, ShouldQueue
             $this->markFailed($failure->reason, $photo->source_key);
 
             return;
+        }
+
+        if ($copied) {
+            $this->count('copied');
         }
 
         // Outside the try: a queue that is out must not count against a photo already written.
@@ -100,8 +107,14 @@ class FetchChannelPhoto implements ShouldBeUnique, ShouldQueue
 
         if ($pending->update(['status' => ChannelPhotoStatus::Failed]) > 0) {
             Log::warning('photos.failed', ['photo' => $this->photoId, 'reason' => $reason]);
+            $this->count('failed');
             $this->matchAgain();
         }
+    }
+
+    private function count(string $result): void
+    {
+        app(BotMetrics::class)->increment('channel_photos_total', ['result' => $result]);
     }
 
     /** The fingerprints say more than the addresses did: look for repeats again after the listing's last photo. */
