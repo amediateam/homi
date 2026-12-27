@@ -94,7 +94,7 @@ return [
         'owner_waitlist' => ['kept' => $whileUser],
         'owner_check_results' => ['kept' => 'The evidence of an automatic hold, counts only: deleted with its listing (foreign key, cascade).'],
         'owner_moderation_actions' => ['kept' => 'The append-only audit of the cabinet\'s moderation (SEC-REQ-046): no user link, a PostgreSQL trigger refuses changes.'],
-        'harvested_medians' => ['kept' => 'Aggregates of legacy cards, no user data: a row is overwritten by a newer one and ignored once older than owner.medians.max_age_days.'],
+        'harvested_medians' => ['kept' => 'Aggregates of channel listings and legacy cards, no user data. New values replace old ones. Rows older than owner.medians.max_age_days are ignored.'],
         'owner_phone_denials' => ['rule' => ['action' => 'delete', 'column' => ['last_hit_at', 'created_at'], 'days' => 1095, 'executor' => 'owner:purge', 'condition' => 'Three years after the last hit, else the creation (owner.denials.max_age_days); author keys only, no number.']],
         'owner_listing_photos' => ['kept' => 'Kept with its owner listing: deleted with it (foreign key, cascade), by the delete of a photo and by owner:purge; the original goes with its last reference.'],
         'owner_listing_opens' => ['kept' => 'Opens per day of an owner listing, no user: kept for the statistics of a purged listing and deleted with the listing (foreign key, cascade).'],
@@ -118,6 +118,7 @@ return [
         'source_channels' => ['kept' => 'Public channels and whether their admins opted out: no user data.'],
         'channel_listings' => ['rule' => ['action' => 'null_columns', 'columns' => ['text', 'phone', 'contact_username', 'landmark', 'location', 'author_key'], 'column' => 'left_feed_at', 'days' => 90, 'executor' => 'intake:purge', 'condition' => 'Left the feed (intake.purge_after_days); the photo rows go too, their files with the next photos:sweep, and purged_at is set; the number, price, city, district, rooms and area stay.']],
         'channel_listing_photos' => ['kept' => 'Kept with its listing: deleted with it (foreign key, cascade) and by intake:purge.'],
+        'channel_listing_merges' => ['kept' => 'Rule and fact codes only. Kept with both listings to honour manual reversals, deleted with either listing by cascade.'],
         'intake_events' => ['rule' => ['action' => 'delete', 'column' => 'received_at', 'days' => 90, 'key' => 'id', 'executor' => $own, 'condition' => 'The payload as sent, with the authors\' phone numbers, encrypted: kept so that HOMI can process it again without the collector.']],
         'intake_requests' => ['rule' => ['action' => 'delete', 'column' => 'created_at', 'days' => 7, 'key' => 'id', 'executor' => $own, 'condition' => 'The stored answers for a repeated Idempotency-Key: ids and statuses only.']],
 
