@@ -19,7 +19,7 @@ final class ChannelMedians
     public function compute(): int
     {
         $now = CarbonImmutable::now();
-        $min = Config::integer('medians.min_count', Config::integer('matching.medians.min_count'));
+        $min = Config::integer('matching.medians.min_count');
         $sample = $this->sample($now);
         $groups = DB::getDriverName() === 'pgsql'
             ? $sample->select(self::KEY)->selectRaw('count(*) as n, percentile_cont(0.5) within group (order by price_usd) as value_usd')

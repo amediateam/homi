@@ -20,6 +20,8 @@ final class MatchCandidates
         // Each branch has its own index. Keep author keys out of bindings and diagnostics.
         $keys = DB::table('channel_listing_photos')->select('source_key')->where('channel_listing_id', $post->id);
         $hits = DB::table('channel_listing_photos')->select('channel_listing_id')->whereIn('source_key', $keys);
+        $prints = DB::table('channel_listing_photos')->select('fingerprint')->where('channel_listing_id', $post->id)->whereNotNull('fingerprint');
+        $hits->unionAll(DB::table('channel_listing_photos')->select('channel_listing_id')->whereIn('fingerprint', $prints));
         if (str_starts_with((string) $post->author_key, AuthorKey::PHONE)) {
             $author = DB::table('channel_listings')->select('author_key')->where('id', $post->id);
             $hits->unionAll(DB::table('channel_listings')->select('id')->where('author_key', $author));

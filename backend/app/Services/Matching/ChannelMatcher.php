@@ -52,7 +52,7 @@ final readonly class ChannelMatcher
             if (! $dryRun) {
                 $query->lockForUpdate();
             }
-            $posts = $query->with(['sourceListing:id,source_id', 'photos:channel_listing_id,source_key'])
+            $posts = $query->with(['sourceListing:id,source_id', 'photos:channel_listing_id,source_key,fingerprint'])
                 ->get(self::COLUMNS)->sortBy([['posted_at', 'asc'], ['number', 'asc']])->keyBy('id')->all();
             $post = $posts[$id] ?? null;
             if ($post === null || $this->stillMerged($post, $posts, $dryRun)) {

@@ -3,6 +3,8 @@
 namespace App\Jobs\Photos;
 
 use App\Enums\ChannelPhotoStatus;
+use App\Jobs\Matching\MatchChannelListing;
+use App\Models\ChannelListingPhoto;
 use App\Services\Photos\ChannelPhotoWriter;
 use App\Services\Photos\PhotoDownloader;
 use App\Services\Photos\PhotoFailure;
@@ -60,6 +62,7 @@ class FetchChannelPhoto implements ShouldBeUnique, ShouldQueue
             $bytes = $downloader->download($photo->source_url);
             if ($bytes !== null) {
                 $writer->write($photo, $bytes);
+                $this->matchAgain();
             }
         } catch (Throwable $e) {
             // Anything unforeseen, such as an outage of the storage, is tried again; its message is never kept.
@@ -90,6 +93,17 @@ class FetchChannelPhoto implements ShouldBeUnique, ShouldQueue
 
         if ($pending->update(['status' => ChannelPhotoStatus::Failed]) > 0) {
             Log::warning('photos.failed', ['photo' => $this->photoId, 'reason' => $reason]);
+            $this->matchAgain();
+        }
+    }
+
+    /** The fingerprints say more than the addresses did: look for repeats again after the listing's last photo. */
+    private function matchAgain(): void
+    {
+        $photos = ChannelListingPhoto::query()->whereIn('channel_listing_id', ChannelListingPhoto::query()->whereKey($this->photoId)->select('channel_listing_id'))
+            ->get(['channel_listing_id', 'status', 'fingerprint']);
+        if (! $photos->contains('status', ChannelPhotoStatus::Pending) && $photos->contains(fn (ChannelListingPhoto $photo): bool => $photo->fingerprint !== null)) {
+            MatchChannelListing::dispatch($photos->firstOrFail()->channel_listing_id);
         }
     }
 }

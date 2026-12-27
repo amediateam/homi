@@ -46,7 +46,7 @@ it('counts a flat once and keeps only recent departures, sane prices and eligibl
 });
 
 it('caps each Tashkent scope separately and takes the newest posts only', function (): void {
-    config(['medians.min_count' => 3]);
+    config(['matching.medians.min_count' => 3]);
     foreach (['tashkent', 'andijan'] as $city) {
         $channel = SourceChannel::factory()->create();
         foreach ([100, 200, 300, 400, 500] as $price) {

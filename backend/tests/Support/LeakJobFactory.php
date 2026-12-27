@@ -19,6 +19,7 @@ use App\Jobs\Delivery\SendBroadcastBatch;
 use App\Jobs\Delivery\SendBroadcastMessage;
 use App\Jobs\Intake\ProcessIntakeEvent;
 use App\Jobs\Listings\ResolveListingRef;
+use App\Jobs\Matching\MatchChannelListing;
 use App\Jobs\Media\GenerateImageVariantsJob;
 use App\Jobs\Notices\EditBotNotice;
 use App\Jobs\Notices\EraseBotNotice;
@@ -45,6 +46,7 @@ use App\Models\BotListingMessage;
 use App\Models\BotNotice;
 use App\Models\Broadcast;
 use App\Models\BroadcastRecipient;
+use App\Models\ChannelListing;
 use App\Models\ChannelListingPhoto;
 use App\Models\ContactRequest;
 use App\Models\ErasureRequest;
@@ -143,6 +145,7 @@ final class LeakJobFactory
             PurgeLateActionRows::class => self::lateRows(...),
             RequestPostHogPersonDeletion::class => self::personDeletion(...),
             FetchChannelPhoto::class => self::channelPhoto(...),
+            MatchChannelListing::class => self::channelMatch(...),
             DeliverRadarItems::class => self::delivery(...),
             PollFilterSet::class => self::poll(...),
             FinalizeDecline::class => self::decline(...),
@@ -238,6 +241,13 @@ final class LeakJobFactory
         config(['photos.hosts' => ['media.example.test']]);
 
         return new FetchChannelPhoto(ChannelListingPhoto::factory()->create(['source_url' => 'https://media.example.test/'.rawurlencode(LeakValues::PHRASE).'.jpg'])->id);
+    }
+
+    private static function channelMatch(User $user): MatchChannelListing
+    {
+        $main = ChannelListing::factory()->create(['text' => LeakValues::PHRASE, 'posted_at' => now()->subDay()]);
+
+        return new MatchChannelListing(ChannelListing::factory()->create(['text' => LeakValues::PHRASE, 'author_key' => $main->author_key])->id);
     }
 
     private static function listingRef(User $user): ResolveListingRef

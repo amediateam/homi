@@ -291,3 +291,21 @@ it('fetches a failed photo again once the collector sends another address for it
     channelEvent(3, ['media' => [['url' => 'https://media.example.test/a2'] + $photo]]);
     expect($row->refresh()->status)->toBe(ChannelPhotoStatus::Pending);
 });
+
+it('takes skipped posts again once their city is known, and nothing a newer event replaced', function (): void {
+    $skipped = channelEvent(changes: ['location' => null]);
+    expect($skipped->error)->toBe('no_city')->and(ChannelListing::query()->exists())->toBeFalse();
+    Artisan::call('intake:channel', ['channel' => '-123', '--city' => 'tashkent']);
+    travel(3)->minutes();
+
+    expect(Artisan::call('intake:process', ['--again' => 'demand']))->toBe(0)->and(Artisan::output())->toContain('Queued 0 ')
+        ->and(Artisan::call('intake:process', ['--again' => 'no_city']))->toBe(0)->and(Artisan::output())->toContain('Queued 1 ');
+    app()->call([new ProcessIntakeEvent($skipped->id), 'handle']);
+    expect(ChannelListing::query()->sole()->city)->toBe('tashkent');
+
+    channelEvent(2, ['location' => null]);
+    $skipped->refresh()->update(['error' => 'no_city']);
+    Artisan::call('intake:process', ['--again' => 'no_city']);
+    app()->call([new ProcessIntakeEvent($skipped->id), 'handle']);
+    expect($skipped->refresh()->status->value)->toBe('stale');
+});

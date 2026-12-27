@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ChannelPhotoStatus;
+use App\Jobs\Matching\MatchChannelListing;
 use App\Jobs\Photos\FetchChannelPhoto;
 use App\Models\ChannelListing;
 use App\Models\ChannelListingPhoto;
@@ -310,4 +311,17 @@ it('leaves no file of a purged listing after the next sweep', function (): void 
     Artisan::call('photos:sweep');
 
     expect($disk->allFiles('channel'))->toBe([]);
+});
+
+it('looks for repeats again after the last photo of a listing', function (): void {
+    Queue::fake();
+    app(FakePhotoDownloader::class)->chunks = [channelPng()];
+    $first = pendingChannelPhoto();
+    $second = ChannelListingPhoto::factory()->for($first->listing, 'listing')->create(['source_url' => 'http://media.example.test/refused']);
+
+    runChannelPhoto($first);
+    Queue::assertNothingPushed();
+
+    runChannelPhoto($second);
+    Queue::assertPushedOn('ingest', MatchChannelListing::class, fn (MatchChannelListing $job): bool => $job->listingId === $first->channel_listing_id);
 });

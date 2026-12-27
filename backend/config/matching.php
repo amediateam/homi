@@ -1,7 +1,17 @@
 <?php
 
+/*
+|--------------------------------------------------------------------------
+| Repeats of one flat among channel listings, and HOMI's medians (WP-104)
+|--------------------------------------------------------------------------
+|
+| `enabled` (MATCHING_ENABLED): new merges; off, the listings already merged stay merged. `version` goes into the log of
+| merges: raise it with every change of a rule. Percentages: how far apart two listings may be and still be one flat.
+|
+*/
+
 return [
-    'enabled' => env('MATCHING_ENABLED', true),
+    'enabled' => filter_var(env('MATCHING_ENABLED', true), FILTER_VALIDATE_BOOL),
     'version' => 1,
     'candidate_limit' => 50,
     'area_percent' => 3,

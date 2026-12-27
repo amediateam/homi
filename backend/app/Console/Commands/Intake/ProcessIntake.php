@@ -9,7 +9,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('intake:process {--limit=1000} {--failed : Take the failed events again, after their cause is fixed}')]
+#[Signature('intake:process {--limit=1000} {--failed : Take the failed events again, after their cause is fixed} {--again= : Take the events skipped for this reason again, for example no_city}')]
 #[Description('Queue the oldest intake events still waiting two minutes after receipt')]
 final class ProcessIntake extends Command
 {
@@ -24,6 +24,13 @@ final class ProcessIntake extends Command
 
         if ($this->option('failed') === true) {
             IntakeEvent::query()->where('status', IntakeEventStatus::Failed)
+                ->update(['status' => IntakeEventStatus::Received, 'error' => null, 'processed_at' => null]);
+        }
+
+        // An event a newer one has replaced ends as stale, so nothing old comes back.
+        $reason = $this->option('again');
+        if (is_string($reason) && $reason !== '') {
+            IntakeEvent::query()->where('status', IntakeEventStatus::Processed)->where('error', $reason)
                 ->update(['status' => IntakeEventStatus::Received, 'error' => null, 'processed_at' => null]);
         }
 

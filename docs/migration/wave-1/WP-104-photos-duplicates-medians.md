@@ -25,6 +25,8 @@ flat once, and counts the market from HOMI's own feed.
     these two with the same price. A realtor has many flats alike, so one agreeing fact is not enough;
   - `group`: one `duplicate_group` of one collector, with the same author or a shared photo;
   - `photos`: two shared photos and the same rooms.
+  A shared photo is the same file or the same fingerprint, and it counts only when at least half of the smaller set is
+  shared: channels put one banner into every post.
 - **M4. The oldest post is the main one**, so a number people saved stays. A repeat always points at the main listing
   itself. When that one leaves the feed, its repeats are matched again and one of them takes its place.
 - **M5. Every merge is logged** (`channel_listing_merges`: rule, version, fact codes; no text, no phone) and can be undone:
@@ -35,6 +37,9 @@ flat once, and counts the market from HOMI's own feed.
   from listings in the feed or gone for less than 60 days, repeats counted once. At least 8 listings to a group; in the
   city of Tashkent at most 3 of one channel. They go to `harvested_medians`, which the verdict, the owners' price hint and
   the landing already read.
+
+- **I1. Skipped posts can come back**: `intake:process --again=no_city` takes the events skipped for that reason again,
+  after a channel got its city (`intake:channel`) or a server its reference data. An event a newer one replaced stays old.
 
 ## Not here
 

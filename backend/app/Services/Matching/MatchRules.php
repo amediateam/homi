@@ -5,6 +5,7 @@ namespace App\Services\Matching;
 use App\Enums\ChannelListingStatus;
 use App\Enums\Deal;
 use App\Models\ChannelListing;
+use App\Models\ChannelListingPhoto;
 use App\Services\Listings\AuthorKey;
 use Illuminate\Support\Facades\Config;
 
@@ -35,9 +36,14 @@ final class MatchRules
         $district = filled($a->district_code) && $a->district_code === $b->district_code;
         $floor = $a->floor !== null && $a->floor === $b->floor;
         $areaKnown = ($a->area_m2 !== null && $b->area_m2 !== null) || ($a->land_sotka !== null && $b->land_sotka !== null);
-        $shared = count(array_intersect($a->photos->pluck('source_key')->all(), $b->photos->pluck('source_key')->all()));
+        $samePrice = $a->price !== null && $a->price === $b->price && $a->currency === $b->currency;
+        $shared = self::sharedPhotos($a, $b);
+        // Channels put one banner into every post, so a few common pictures among many prove nothing.
+        $photos = $shared > 0 && $shared * 2 >= min($a->photos->count(), $b->photos->count());
 
-        if ($author && str_starts_with((string) $a->author_key, AuthorKey::PHONE) && $rooms && $district && ($floor || $areaKnown || $shared > 0)) {
+        // A realtor has many flats alike under one phone, so a floor or an area alone is not enough.
+        if ($author && str_starts_with((string) $a->author_key, AuthorKey::PHONE) && $rooms && $district
+            && ($photos || ($floor && $areaKnown) || (($floor || $areaKnown) && $samePrice))) {
             $facts = ['phone', 'rooms', 'district'];
             if ($floor) {
                 $facts[] = 'floor';
@@ -45,7 +51,10 @@ final class MatchRules
             if ($areaKnown) {
                 $facts[] = 'area';
             }
-            if ($shared > 0) {
+            if ($samePrice) {
+                $facts[] = 'price';
+            }
+            if ($photos) {
                 $facts[] = 'photo';
             }
 
@@ -55,11 +64,21 @@ final class MatchRules
             && $a->sourceListing->source_id === $b->sourceListing->source_id && ($author || $shared > 0)) {
             return ['rule' => 'group', 'facts' => ['source_group', $author ? 'author' : 'photo']];
         }
-        if ($rooms && $shared >= Config::integer('matching.shared_photos')) {
+        if ($rooms && $photos && $shared >= Config::integer('matching.shared_photos')) {
             return ['rule' => 'photos', 'facts' => ['photos', 'rooms']];
         }
 
         return null;
+    }
+
+    /** Pictures of `$a` that `$b` has too: the same file, or the same picture saved again (`PhotoFingerprint`). */
+    private static function sharedPhotos(#[\SensitiveParameter] ChannelListing $a, #[\SensitiveParameter] ChannelListing $b): int
+    {
+        $keys = $b->photos->pluck('source_key')->flip();
+        $prints = $b->photos->pluck('fingerprint')->filter()->flip();
+
+        return $a->photos->filter(fn (ChannelListingPhoto $photo): bool => $keys->has($photo->source_key)
+            || ($photo->fingerprint !== null && $prints->has($photo->fingerprint)))->count();
     }
 
     /** Use the smaller value as the base in both directions. Areas have at most two decimal places. */

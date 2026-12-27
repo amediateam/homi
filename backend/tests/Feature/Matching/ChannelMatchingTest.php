@@ -107,7 +107,7 @@ it('never transfers a repeat on transitive evidence alone', function (): void {
 
 it('audits a merge once and remembers a manual revert', function (): void {
     $main = ChannelListing::factory()->create(['posted_at' => now()->subDay()]);
-    $repeat = ChannelListing::factory()->create(['author_key' => $main->author_key, 'price_usd' => 575]);
+    $repeat = ChannelListing::factory()->create(['author_key' => $main->author_key, 'price' => 575, 'price_usd' => 575]);
     matchPost($repeat->id);
     matchPost($repeat->id);
     $merge = ChannelListingMerge::query()->sole();
@@ -171,7 +171,7 @@ it('restores an edited reference and releases the repeat when a blocker appears'
 
 it('recovers repeats after a channel opt-out and counts the flat once after promotion', function (): void {
     Queue::fake();
-    config(['medians.min_count' => 1]);
+    config(['matching.medians.min_count' => 1]);
     $main = ChannelListing::factory()->create(['posted_at' => now()->subDay()]);
     $repeat = ChannelListing::factory()->create(['author_key' => $main->author_key]);
     matchPost($repeat->id);
@@ -191,4 +191,44 @@ it('bounds indexed candidates and the number of posts checked', function (): voi
     expect(Artisan::call('matching:run', ['--limit' => 1]))->toBe(0)
         ->and(Artisan::output())->toContain('checked=1', 'phone=2');
     expect(ChannelListing::query()->whereListed()->count())->toBe(2);
+});
+
+it('keeps the flats of one realtor apart unless a second fact agrees', function (array $changes, bool $merged): void {
+    $a = ChannelListing::factory()->create(['posted_at' => now()->subDay(), 'area_m2' => null]);
+    $b = ChannelListing::factory()->create($changes + ['author_key' => $a->author_key, 'area_m2' => null]);
+
+    matchPost($b->id);
+    expect($b->refresh()->merged_into_id !== null)->toBe($merged);
+})->with([
+    'the floor alone' => [['price' => 520, 'price_usd' => 520], false],
+    'the floor and the price' => [[], true],
+    'the price alone' => [['floor' => null], false],
+]);
+
+it('takes no banner of a channel for a shared photo', function (int $own, bool $merged): void {
+    $a = ChannelListing::factory()->create(['posted_at' => now()->subDay()]);
+    $b = ChannelListing::factory()->create();
+    foreach ([$a, $b] as $listing) {
+        foreach (['banner', 'contacts'] as $key) {
+            ChannelListingPhoto::factory()->create(['channel_listing_id' => $listing->id, 'source_key' => hash('sha256', $key)]);
+        }
+        ChannelListingPhoto::factory()->count($own)->create(['channel_listing_id' => $listing->id]);
+    }
+
+    matchPost($b->id);
+    expect($b->refresh()->merged_into_id !== null)->toBe($merged);
+})->with(['among many own ones' => [3, false], 'half of the photos' => [2, true]]);
+
+it('finds the same pictures under other addresses by their fingerprints', function (): void {
+    $a = ChannelListing::factory()->create(['posted_at' => now()->subDay()]);
+    $b = ChannelListing::factory()->create();
+    foreach (['0f1e2d3c4b5a6978', '8796a5b4c3d2e1f0'] as $fingerprint) {
+        foreach ([$a, $b] as $listing) {
+            ChannelListingPhoto::factory()->ready()->create(['channel_listing_id' => $listing->id, 'fingerprint' => $fingerprint]);
+        }
+    }
+
+    matchPost($b->id);
+    expect(ChannelListingMerge::query()->value('rule'))->toBe('photos')
+        ->and($b->refresh()->merged_into_id)->toBe($a->id);
 });
