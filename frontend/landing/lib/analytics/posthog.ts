@@ -8,7 +8,7 @@ const AFTER_LOAD_MS = 1_500;
 const publicPaths = new Set<string>(Object.values(sitePaths).flatMap((paths) => Object.values(paths)));
 let started = false;
 
-// PostHog 1.457.5 derives these from the referrer and entry URL even with save_campaign_params off.
+// PostHog 1.467.13 derives these from the referrer and entry URL even with save_campaign_params off.
 const privateProperties = new Set([
   "ph_keyword", "search_keyword", "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term",
   "gad_source", "mc_cid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "fbclid", "msclkid", "twclid",
@@ -79,7 +79,7 @@ function canLoadPostHog(): boolean {
 }
 
 /**
- * PostHog 1.457.5 checks localStorage by writing a key, even in cookieless mode: when its module runs on a page that has
+ * PostHog 1.467.13 checks localStorage by writing a key, even in cookieless mode: when its module runs on a page that has
  * loaded, and for its debug preference in `init`. The guard therefore spans the load of the code too.
  */
 async function withoutStorageProbe(start: () => Promise<void>): Promise<void> {
