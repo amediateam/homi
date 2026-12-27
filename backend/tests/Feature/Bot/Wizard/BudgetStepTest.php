@@ -125,10 +125,15 @@ it('answers a forged amount, a toggle that is not offered or an unknown operatio
     'a pets press on sale' => ['sale', 's8:al'],
 ]);
 
-it('offers only «✍️ Своя сумма» and «✅ Не важно» without presets', function (): void {
+it('offers the common daily presets when a region only has long-term presets', function (): void {
     $chat = budgetStep('rent_daily', 'Ташкентская область');
 
-    expect(WizardHarness::lastKeyboard($chat))->toBe([['✍️ Своя сумма', '✅ Не важно'], ['◀️ Назад', '✖️ Отмена']]);
+    expect(WizardHarness::lastKeyboard($chat))->toBe([
+        presetLabels([30, 50, 80]),
+        presetLabels([120]),
+        ['✍️ Своя сумма', '✅ Не важно'],
+        ['◀️ Назад', '✖️ Отмена'],
+    ]);
 });
 
 it('formats the presets for the locale', function (): void {

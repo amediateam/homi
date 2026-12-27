@@ -23,7 +23,7 @@ use App\Telegram\Rendering\CityNames;
  * - `✍️ Своя сумма` (`am`) replaces the message with the prompt TXT-BOT-021 and Back · Cancel and sets the awaited
  *   input `amount` (BR-BOT-051), read by `TypedAmountInput`; Back on the prompt returns here.
  *
- * A city without presets shows only `✍️ Своя сумма` and `Не важно`. Presets are per city and deal (Q-BOT-044).
+ * The city's presets take priority. When it has none for the deal, the step uses the common presets.
  */
 final class BudgetStep implements Step
 {

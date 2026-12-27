@@ -2,12 +2,14 @@
 
 namespace App\Console\Commands\Llm;
 
+use App\Enums\SourceDriver;
 use App\Exceptions\Parsing\LlmInvalidOutput;
 use App\Exceptions\Parsing\LlmUnavailable;
 use App\Exceptions\Sources\SourceUnavailable;
 use App\Services\Parsing\LlmGateway;
 use App\Services\Parsing\ParsedQuery;
 use App\Services\Parsing\QueryParser;
+use App\Services\Sources\SourceSelector;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -21,6 +23,10 @@ use Illuminate\Console\Command;
  * apply; the kill switch does not, so a provider can be compared before the feature is switched on. Without a
  * configured provider (its name, a model and its key) it names the env keys and fails. The team runs it on staging for
  * each candidate before it changes `AI_DEFAULT_PROVIDER`.
+ *
+ * @phpstan-type Expected array{filters: array<string, mixed>, deal_defaulted: bool, unknown_places: list<string>, understood: bool}
+ * @phpstan-type Phrase array{id: string, locale: string, text: string, model_output: array<string, mixed>, expected: Expected}
+ * @phpstan-type FixturePhrase array{id: string, locale: string, text: string, model_output: array<string, mixed>, model_output_native?: array<string, mixed>, expected?: Expected, expected_native?: Expected}
  */
 #[Signature('llm:benchmark
     {task : query-parsing}
@@ -31,7 +37,7 @@ class BenchmarkCommand extends Command
 {
     public const string PHRASES = 'resources/fixtures/llm/phrases.json';
 
-    public function handle(LlmGateway $gateway, QueryParser $parser): int
+    public function handle(LlmGateway $gateway, QueryParser $parser, SourceSelector $sources): int
     {
         if ($this->argument('task') !== 'query-parsing') {
             $this->components->error('The task is query-parsing.');
@@ -48,7 +54,14 @@ class BenchmarkCommand extends Command
             return self::FAILURE;
         }
 
-        $phrases = self::phrases();
+        try {
+            $native = $sources->driverFor('source.reference', null) === SourceDriver::Native;
+        } catch (SourceUnavailable) {
+            // Keep the per-phrase source_unavailable report when the driver cannot be selected.
+            $native = false;
+        }
+
+        $phrases = self::phrases($native);
         $passed = $understood = $inputTokens = $outputTokens = $cost = 0;
         $latencies = [];
 
@@ -93,22 +106,39 @@ class BenchmarkCommand extends Command
     }
 
     /**
-     * The phrases of the golden set.
+     * The golden set for the active reference data, with the matching expectations and canned model outputs.
      *
-     * @return list<array{id: string, locale: string, text: string, model_output: array<string, mixed>, expected: array{filters: array<string, mixed>, deal_defaulted: bool, unknown_places: list<string>, understood: bool}}>
+     * @return list<Phrase>
      */
-    public static function phrases(): array
+    public static function phrases(bool $native = false): array
     {
-        /** @var array{phrases: list<array{id: string, locale: string, text: string, model_output: array<string, mixed>, expected: array{filters: array<string, mixed>, deal_defaulted: bool, unknown_places: list<string>, understood: bool}}>} $set */
+        /** @var array{phrases: list<FixturePhrase>} $set */
         $set = json_decode((string) file_get_contents(base_path(self::PHRASES)), true, flags: JSON_THROW_ON_ERROR);
+        $phrases = [];
 
-        return $set['phrases'];
+        foreach ($set['phrases'] as $phrase) {
+            $expected = $native ? ($phrase['expected_native'] ?? $phrase['expected'] ?? null) : ($phrase['expected'] ?? null);
+
+            if ($expected === null) {
+                continue;
+            }
+
+            $phrases[] = [
+                'id' => $phrase['id'],
+                'locale' => $phrase['locale'],
+                'text' => $phrase['text'],
+                'model_output' => $native ? ($phrase['model_output_native'] ?? $phrase['model_output']) : $phrase['model_output'],
+                'expected' => $expected,
+            ];
+        }
+
+        return $phrases;
     }
 
     /**
      * The keys of a phrase whose result differs from the expected one (lists compared without order).
      *
-     * @param  array{filters: array<string, mixed>, deal_defaulted: bool, unknown_places: list<string>, understood: bool}  $expected
+     * @param  Expected  $expected
      * @return list<string>
      */
     public static function mismatches(ParsedQuery $query, array $expected): array

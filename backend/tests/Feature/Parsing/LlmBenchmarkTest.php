@@ -11,6 +11,7 @@ use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Responses\StructuredTextResponse;
+use Laravel\Pennant\Feature;
 
 /*
  * WP-55, "Tests" feature row 12: `llm:benchmark query-parsing` against the laravel/ai fake, which answers each golden
@@ -28,8 +29,13 @@ beforeEach(function (): void {
         'ai.pricing' => ['default' => ['input_per_1k' => 1_000, 'output_per_1k' => 5_000, 'audio_per_minute' => 0]],
     ]);
 
-    $phrases = BenchmarkCommand::phrases();
-    LlmAgent::fake(function (string $prompt) use ($phrases): StructuredTextResponse {
+    fakeBenchmarkPhrases();
+});
+
+function fakeBenchmarkPhrases(bool $native = false): void
+{
+    $phrases = BenchmarkCommand::phrases($native);
+    LlmAgent::fake(function (#[SensitiveParameter] string $prompt) use ($phrases): StructuredTextResponse {
         foreach ($phrases as $phrase) {
             if (str_contains($prompt, "\n".PiiMasker::mask($phrase['text'])->text."\n")) {
                 return new StructuredTextResponse($phrase['model_output'], '{}', new TextUsage(100, 20), new Meta);
@@ -38,7 +44,7 @@ beforeEach(function (): void {
 
         throw new RuntimeException('No golden phrase in the prompt.');
     });
-});
+}
 
 it('prints one line per phrase and the totals, and exits 0', function (): void {
     $count = count(BenchmarkCommand::phrases());
@@ -56,7 +62,24 @@ it('prints one line per phrase and the totals, and exits 0', function (): void {
         ->and($output)->toContain(sprintf('Tokens: %d in, %d out', 100 * $count, 20 * $count))
         ->and($output)->toContain(sprintf('Cost: $%.6f', $count * 200 / 1_000_000))
         ->and($output)->toMatch('/Latency: median \d+ ms, slowest \d+ ms/')
+        ->and($output)->not->toContain('native-')
         ->and($output)->not->toContain('Юнусабад');
+});
+
+it('uses native expectations and includes the extra regional phrases when source.reference is native', function (): void {
+    $this->artisan('reference:load')->assertSuccessful();
+    Feature::globally()->activate('source.reference', ['everyone' => 'native']);
+    Feature::flushCache();
+    fakeBenchmarkPhrases(native: true);
+
+    $exit = Artisan::call('llm:benchmark', ['task' => 'query-parsing']);
+    $output = Artisan::output();
+    $count = count(BenchmarkCommand::phrases()) + 4;
+
+    expect($exit)->toBe(0)
+        ->and($output)->toContain('PASS ru-02 (', 'PASS uz-03 (', 'PASS ru-08 (')
+        ->and($output)->toContain('PASS ru-native-01 (', 'PASS ru-native-02 (', 'PASS uz-native-01 (', 'PASS uz-native-02 (')
+        ->and($output)->toContain("Expected: {$count}/{$count} (100.0%)");
 });
 
 it('reports a phrase whose result differs from the expected one', function (): void {
