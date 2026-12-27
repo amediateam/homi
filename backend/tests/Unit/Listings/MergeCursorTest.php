@@ -107,8 +107,8 @@ it('refuses what it did not write', function (string $cursor): void {
     'legacy with a key missing' => [mergeCursorOf('{"s":"new","l":{"c":"abc"},"n":null}')],
     'legacy that is not an object' => [mergeCursorOf('{"s":"new","l":"abc","n":null}')],
     'legacy that is an empty list' => [mergeCursorOf('{"s":"new","l":[],"n":null}')],
-    'a native number below the floor' => [mergeCursorOf('{"s":"new","l":null,"n":[1.0,9999999]}')],
-    'a legacy native number' => [mergeCursorOf('{"s":"new","l":null,"n":[1.0,100001]}')],
+    'a number of zero' => [mergeCursorOf('{"s":"new","l":null,"n":[1.0,0]}')],
+    'a negative number' => [mergeCursorOf('{"s":"new","l":null,"n":[1.0,-1]}')],
     'a native position of three' => [mergeCursorOf('{"s":"new","l":null,"n":[1.0,10000001,5]}')],
     'a native position of one' => [mergeCursorOf('{"s":"new","l":null,"n":[10000001]}')],
     'a native position that is an object' => [mergeCursorOf('{"s":"new","l":null,"n":{"a":1.0,"b":10000001}}')],
@@ -121,3 +121,7 @@ it('refuses what it did not write', function (string $cursor): void {
     'a float number' => [mergeCursorOf('{"s":"new","l":null,"n":[1.0,10000001.5]}')],
     'a null number' => [mergeCursorOf('{"s":"new","l":null,"n":[1.0,null]}')],
 ]);
+
+it('resumes at a channel listing, whose number is below the owners\' (WP-103)', function (): void {
+    expect(MergeCursor::decode(mergeCursorOf('{"s":"new","l":null,"n":[1.0,1000001]}'))?->native)->toBe([1.0, 1_000_001]);
+});
