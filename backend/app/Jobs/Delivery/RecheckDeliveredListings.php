@@ -26,14 +26,15 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Rechecks the recently delivered legacy listings for a confirmed withdrawal at the source (WP-57, B2, G7):
+ * Rechecks the recently delivered listings for a confirmed withdrawal at the source (WP-57, B2, G7; WP-109):
  *
  * - nothing runs while `DeliveryPause` is on;
  * - first, every digest message whose `withdraw_pending` rows were set more than ten minutes ago gets its
  *   `EditDigestWithdrawn` again, its unique lock released first (a job that never ran would hold it for a day);
- * - then, only on the legacy driver with its breaker closed, the numbers of `sent` card and digest rows (not a phone
- *   reply or an album photo) are read in batches of 50;
- * - a batch of ten numbers or more with more than half of them withdrawn is an anomaly: the run stops with the warning
+ * - then, on the native driver or on the legacy one with its breaker closed, the numbers of `sent` card and digest rows
+ *   (not a phone reply or an album photo) are read in batches of 50. Owner listings raise their own events, and so do
+ *   channel listings (`ChannelCards`): for these it only finds a card that was sent while its listing was leaving;
+ * - on the legacy driver a batch of ten numbers or more with more than half of them withdrawn is an anomaly: the run stops with the warning
  *   `delivery.recheck_anomaly` and raises nothing from that batch, unless an operator accepted the anomaly for this run
  *   (`delivery:recheck-delivered --accept-anomaly`, G26): then the batch is judged by its signals and logged as
  *   `delivery.recheck.anomaly_accepted`;
@@ -63,10 +64,6 @@ final class RecheckDeliveredListings
 
         $this->sweepPendingDigests();
 
-        if ($breaker->isOpen()) {
-            return;
-        }
-
         $context = SourceContext::system();
 
         try {
@@ -75,7 +72,8 @@ final class RecheckDeliveredListings
             return;
         }
 
-        if ($resolved->driver !== SourceDriver::Legacy || Config::boolean('legacy.fake')) {
+        $native = $resolved->driver === SourceDriver::Native;
+        if (! $native && ($resolved->driver !== SourceDriver::Legacy || Config::boolean('legacy.fake') || $breaker->isOpen())) {
             return;
         }
 
@@ -92,11 +90,11 @@ final class RecheckDeliveredListings
         $withdrawals = 0;
 
         foreach ($numbers->take(self::BATCH_SIZE * Config::integer('delivery.recheck_max_batches'))->chunk(self::BATCH_SIZE) as $chunk) {
-            if ($breaker->isOpen()) {
+            if (! $native && $breaker->isOpen()) {
                 return;
             }
 
-            $withdrawn = $this->check(array_values($chunk->all()), $resolved->source, $context);
+            $withdrawn = $this->check(array_values($chunk->all()), $resolved->source, $context, $native);
 
             if ($withdrawn === null) {
                 return;
@@ -153,7 +151,7 @@ final class RecheckDeliveredListings
      * @param  list<int>  $numbers
      * @return list<int>|null
      */
-    private function check(array $numbers, ListingSource $source, SourceContext $context): ?array
+    private function check(array $numbers, ListingSource $source, SourceContext $context, bool $native): ?array
     {
         try {
             $previews = $source->previews($numbers, $context);
@@ -180,7 +178,8 @@ final class RecheckDeliveredListings
             }
         }
 
-        if (count($numbers) >= self::ANOMALY_MIN_BATCH && count($withdrawn) * 2 > count($numbers)) {
+        // HOMI's own table cannot fail half-way as a remote source can, and a whole channel may have left.
+        if (! $native && count($numbers) >= self::ANOMALY_MIN_BATCH && count($withdrawn) * 2 > count($numbers)) {
             if (! $this->acceptAnomaly) {
                 Log::warning('delivery.recheck_anomaly', ['batch' => count($numbers), 'withdrawn' => count($withdrawn)]);
 

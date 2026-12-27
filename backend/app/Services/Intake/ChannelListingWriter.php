@@ -12,6 +12,7 @@ use App\Models\ExchangeRate;
 use App\Models\IntakeEvent;
 use App\Models\SourceChannel;
 use App\Models\SourceListing;
+use App\Services\Delivery\ChannelCards;
 use App\Services\Intake\Data\NormalisedListing;
 use App\Services\Listings\AuthorKey;
 use App\Services\Listings\ListingRefs;
@@ -181,6 +182,7 @@ final readonly class ChannelListingWriter
         $listing->status = ChannelListingStatus::Withdrawn;
         $listing->left_feed_at ??= now();
         $this->purge($listing);
+        ChannelCards::withdraw($listing->number, 'takedown');
     }
 
     /** Called under the listing lock, on request or after the retention deadline. */
@@ -199,11 +201,16 @@ final readonly class ChannelListingWriter
             'rented' => ChannelListingStatus::Rented,
             default => ChannelListingStatus::Withdrawn,
         };
-        $listing?->update([
-            'status' => $status,
-            'source_version' => $event->source_version,
-            'left_feed_at' => $listing->left_feed_at ?? now(),
-        ]);
+        if ($listing !== null) {
+            if ($listing->status === ChannelListingStatus::Active) {
+                ChannelCards::withdraw($listing->number, 'source');
+            }
+            $listing->update([
+                'status' => $status,
+                'source_version' => $event->source_version,
+                'left_feed_at' => $listing->left_feed_at ?? now(),
+            ]);
+        }
 
         return $status === ChannelListingStatus::Withdrawn ? $reason : $status->value;
     }
