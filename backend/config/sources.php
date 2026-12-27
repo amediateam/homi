@@ -31,6 +31,9 @@ use App\Services\Sources\Stub\StubReferenceSource;
 | Feature names contain dots: read the map whole (`config('sources.features')[$name]`), never through a dotted key.
 */
 
+// WP-111: a server reads HOMI's own data, so `sources:reset` is a safe way back there. Everywhere else the stubs answer.
+$default = ['*' => 'stub', 'staging' => 'native', 'production' => 'native'];
+
 return [
     // Off from WP-48 on production: a rule or default that names `stub` then falls back or answers 503.
     'allow_stub' => (bool) env('SOURCES_ALLOW_STUB', true),
@@ -42,31 +45,30 @@ return [
 
     'capabilities' => [
         // WP-41: the legacy driver of `GET /reference` and `GET /cities`; WP-96: the `native` one, from HOMI's own data.
-        // The defaults stay `stub` until the server switch.
         'reference' => ['contract' => ReferenceSource::class, 'drivers' => ['stub' => StubReferenceSource::class, 'legacy' => LegacyReferenceSource::class, 'native' => NativeReferenceSource::class]],
-        // WP-100: `native` reads owner listings directly. Only `legacy` merges them into another feed.
+        // WP-100, WP-103: `native` reads the listings of the owners and of the channels. Only `legacy` merges them into another feed.
         'listings' => ['contract' => ListingSource::class, 'drivers' => ['stub' => StubListingSource::class, 'legacy' => LegacyListingSource::class, 'native' => NativeListingDriver::class]],
-        // WP-101: the native landing uses the public owner flats in Tashkent. Both methods still default to stub.
+        // WP-101, WP-110: the native landing shows the flats of the owners and of the channels in Tashkent.
         'landing' => ['contract' => LandingSource::class, 'drivers' => ['stub' => StubLandingSource::class, 'legacy' => LegacyLandingSource::class, 'native' => NativeLandingSource::class]],
     ],
 
     'features' => [
         // WP-11
-        'source.reference' => ['capability' => 'reference', 'default' => ['*' => 'stub']],
-        'source.cities' => ['capability' => 'reference', 'default' => ['*' => 'stub']],
+        'source.reference' => ['capability' => 'reference', 'default' => $default],
+        'source.cities' => ['capability' => 'reference', 'default' => $default],
 
         // WP-12
-        'source.listings.feed' => ['capability' => 'listings', 'default' => ['*' => 'stub']],
-        'source.listings.count' => ['capability' => 'listings', 'default' => ['*' => 'stub']],
-        'source.listings.new' => ['capability' => 'listings', 'default' => ['*' => 'stub']],
-        'source.listings.flow' => ['capability' => 'listings', 'default' => ['*' => 'stub']],
-        'source.listings.map' => ['capability' => 'listings', 'default' => ['*' => 'stub']],
-        'source.listings.card' => ['capability' => 'listings', 'default' => ['*' => 'stub']],
-        'source.listings.contact' => ['capability' => 'listings', 'default' => ['*' => 'stub']],
-        'source.listings.translation' => ['capability' => 'listings', 'default' => ['*' => 'stub']],
+        'source.listings.feed' => ['capability' => 'listings', 'default' => $default],
+        'source.listings.count' => ['capability' => 'listings', 'default' => $default],
+        'source.listings.new' => ['capability' => 'listings', 'default' => $default],
+        'source.listings.flow' => ['capability' => 'listings', 'default' => $default],
+        'source.listings.map' => ['capability' => 'listings', 'default' => $default],
+        'source.listings.card' => ['capability' => 'listings', 'default' => $default],
+        'source.listings.contact' => ['capability' => 'listings', 'default' => $default],
+        'source.listings.translation' => ['capability' => 'listings', 'default' => $default],
 
         // WP-13
-        'source.landing.live' => ['capability' => 'landing', 'default' => ['*' => 'stub']],
-        'source.landing.pins' => ['capability' => 'landing', 'default' => ['*' => 'stub']],
+        'source.landing.live' => ['capability' => 'landing', 'default' => $default],
+        'source.landing.pins' => ['capability' => 'landing', 'default' => $default],
     ],
 ];

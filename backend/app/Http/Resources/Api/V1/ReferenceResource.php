@@ -2,10 +2,13 @@
 
 namespace App\Http\Resources\Api\V1;
 
+use App\Enums\SourceDriver;
+use App\Exceptions\Sources\SourceUnavailable;
 use App\Services\Ads\MetaAds;
 use App\Services\Sources\Data\NamedCode;
 use App\Services\Sources\Data\ReferenceData;
 use App\Services\Sources\SourceContext;
+use App\Services\Sources\SourceSelector;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Config;
@@ -16,7 +19,8 @@ use Illuminate\Support\Facades\Config;
  * locale) come from HOMI's configuration for every driver (DEC-40, DEC-51, DEC-81; WP-80). `meta_ads` is HOMI's own
  * for every driver as well: whether the privacy texts describe the Meta ads (DEC-122, DEC-123; WP-63).
  * `rich_cards_enabled` (WP-66) says whether the bot can send the card style `rich`; while it is false the Mini App
- * does not offer the choice.
+ * does not offer the choice. `translation_enabled` (WP-111) is false while the driver of `source.listings.translation` has
+ * no translation, as `native` has none; the Mini App then offers no «Перевести».
  *
  * @property-read ReferenceData $resource
  */
@@ -49,6 +53,7 @@ class ReferenceResource extends JsonResource
             'radars_enabled' => Config::boolean('radar.creation_enabled'),
             'owner_enabled' => Config::boolean('owner.enabled'),
             'rich_cards_enabled' => Config::boolean('bot.card.rich'),
+            'translation_enabled' => self::translates(),
             'meta_ads' => self::metaAds(),
             'rates' => ['usd_uzs' => $this->data->usdUzs],
             'map' => ['tiles_url' => $this->data->tilesUrl],
@@ -87,6 +92,15 @@ class ReferenceResource extends JsonResource
         }
 
         return $items;
+    }
+
+    private static function translates(): bool
+    {
+        try {
+            return app(SourceSelector::class)->driverFor('source.listings.translation', null) !== SourceDriver::Native;
+        } catch (SourceUnavailable) {
+            return false;
+        }
     }
 
     /** True while the Meta ads are on, and after that for as long as HOMI still holds an ad click (WP-63). */

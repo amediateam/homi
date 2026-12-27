@@ -713,6 +713,7 @@ it('answers 503 source_unavailable while native stubs are on and the contact is 
 it('answers 503, never a 500, when no call link can be signed outside local and testing and the cache of the warning fails', function (): void {
     config(['contacts.call_link_signing_key' => '']);
     FailingCacheStore::install('listings:once');
+    Feature::globally()->activate('source.listings.contact', ['everyone' => 'stub']);
     $this->app->instance('env', 'production');
 
     try {

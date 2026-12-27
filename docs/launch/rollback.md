@@ -38,23 +38,22 @@ When personal data or a secret leaks, use [the incident note](../security/incide
 
 ### 3.1 Listings do not load
 
-**There is no switch that helps while legacy is down.** No listing method has a `native` driver, so `sources:set <feature> native` is refused for them; only `source.reference` and `source.cities` have one (WP-96).
+HOMI answers from its own database (`native`, WP-111). The old product is not asked, so nothing outside HOMI can stop the lists; a silent collector only stops **new** listings.
 
-1. `php artisan legacy:ping`. It prints the outcome and the milliseconds; exit 1 means legacy does not answer well.
-2. `php artisan sources:list` and `php artisan sources:check`. If a feature has no usable driver, go to 3.2.
-3. If legacy slows HOMI down (`429`, log line "Legacy asked HOMI to slow down."): change the env, `LEGACY_RATE_PER_SECOND` below its present value (blank = 5).
-4. Tell the product owner, who tells the operator.
+1. `php artisan sources:list` and `php artisan sources:check`. If a feature has no usable driver or a rule nobody meant, go to 3.2.
+2. `503` on every list: the database or the reference. Look at the Laravel log and at `GET /api/v1/reference`; an empty reference is loaded again with `php artisan reference:load`.
+3. Lists open and nothing new comes: `php artisan intake:status`. It shows the last push of each collector, the events that wait or failed and the photos that wait.
 
-What users see meanwhile:
+   | What it shows | Do |
+   |---|---|
+   | the last push is old | tell the maintainer of the collector; `401` or `403` in the nginx log means that its token ended: `php artisan intake:token` |
+   | events wait | the queue `ingest` in `/horizon`; then `php artisan intake:process` |
+   | events failed | read the cause in the Laravel log, fix it, then `php artisan intake:process --failed` |
+   | photos wait | the queue `media`, `INTAKE_MEDIA_HOSTS`, then `php artisan photos:fetch` |
 
-| Part | Behaviour |
-|---|---|
-| Mini App | "could not load"; favourites, settings and radars themselves stay |
-| Reference data and cities | the last good answer, up to 24 hours |
-| Bot | the text `bot.common.source_unavailable` |
-| New matches | none: the matcher does not poll while the breaker is open |
-| Matches already found | a card that needs legacy is tried 5 times in about 36 minutes, **then given up** (`source_unavailable`). It is not sent later |
-| Landing | see 3.9 |
+4. A collector sends wrong listings: `php artisan intake:token <source> --revoke` stops its pushes at once. What it sent stays; one channel leaves with `php artisan intake:channel <channel> --opt-out`, which **erases** its listings and has no way back.
+
+A listing nobody confirms for 60 days leaves the feed by itself, so a long silence empties it slowly.
 
 **Demo data for real users is an emergency only.** `SOURCES_ALLOW_STUB=true` lets `sources:set <feature> stub` through and shows demo listings with their marker. It needs the product owner's decision and a row in section 8 of [the go record](go-record.md).
 
@@ -83,7 +82,7 @@ Takes effect at the next request and the next job. No deploy, no restart.
 
 Refused by `sources:set`: an unknown feature; a driver other than `stub`, `legacy`, `native`; a driver that is not bound; `stub` while `SOURCES_ALLOW_STUB=false`; a share outside 0 to 100; no `--by` or no `--reason`.
 
-**Do not use `sources:reset <feature> --all`, or `sources:reset <feature>` without an option, to repair a method.** Both bring back the default, and the default of every feature is `stub` today (`backend/config/sources.php`). With stubs refused no driver would be left: the command changes nothing, exits 1 and names the `sources:set` to use; `--force` resets all the same, and the method answers `503`. With stubs allowed the reset passes and users see demo listings. The last line of every reset says which driver answers everyone now. This ends when `feat/wp-48-server-defaults` is merged and deployed, after the soak: the default on staging and production is then `legacy`, and a reset is a safe way back from a wrong `sources:set`. Rewrite this paragraph then.
+`sources:reset <feature>` brings back the default. On staging and production it is `native` for all twelve features (`backend/config/sources.php`, WP-111), so a reset is the safe way back from a wrong `sources:set`. The last line of every reset says which driver answers everyone now.
 
 A wrong default that was deployed: override it at once with `sources:set`, then revert its pull request and deploy.
 
@@ -162,15 +161,15 @@ A release also settles the votes on that listing, so it is in the feed again, an
 
 The third switch leaves published listings in the feed; owners can still pause, remove and mark them let, and answer requests. Use the second one too when the listings themselves are the problem.
 
-The relay of requests to legacy has no switch yet, because it is not built (WP-87). It belongs to the launch (DEC-139): its switch, `LEGACY_RELAY_ENABLED`, gets its row here with the package.
-
 ### 3.9 The landing's numbers
 
-1. `php artisan landing:refresh`. Exit 1 and "No usable copy of …" name the missing file.
-2. `php artisan sources:list`: `source.landing.live` and `source.landing.pins`.
+The landing counts HOMI's own flats in Tashkent (WP-101, WP-110). An answer is built at most once a minute.
+
+1. `php artisan sources:list`: `source.landing.live` and `source.landing.pins` are `native`.
+2. Open `GET /api/v1/landing/live`. `503` is a missing `TELEGRAM_BOT_USERNAME` or an unread reference: see the Laravel log. Zeros mean that the feed has no flat for rent in Tashkent with a dollar price and rooms: go to 3.1, step 3.
 3. Look at the page again after a few minutes: the landing keeps its own copy for one to five minutes.
 
-HOMI keeps serving the last good files for up to 24 hours (log `landing.serving_stale`). After that the counter and the pins disappear, **but the savings block and the sample message show example numbers**, because `dev039NoPlaceholderNumbers` is off in `frontend/landing/lib/flags.ts`. That flag is part of the build: changing it needs a pull request and a deploy.
+Without an answer the counter and the pins disappear, **but the savings block and the sample message show example numbers**, because `dev039NoPlaceholderNumbers` is off in `frontend/landing/lib/flags.ts`. That flag is part of the build: changing it needs a pull request and a deploy.
 
 ### 3.10 The bot is silent, or must be silent
 
@@ -203,7 +202,7 @@ The id of that user: `php artisan user:find <number of an owner listing or ULID 
 ### 3.12 A bad release
 
 1. `homi-deploy production --ref <commit>`. The last good commits are in `/var/lib/homi-deploy/production.history`. Going back to a commit older than WP-96, first run `php artisan sources:list`: if `source.reference` or `source.cities` is on `native`, move it to another driver (3.2). The stored rule outlives the code, and the older code answers `503` for it. After the rollback run `php artisan sources:check`.
-2. Check: `homi-deploy production --dry-run` runs the health checks; then `php artisan launch:check`. Read each `FAIL` against the last run before the deploy: some rows depend on legacy and Telegram, not on the release.
+2. Check: `homi-deploy production --dry-run` runs the health checks; then `php artisan launch:check`. Read each `FAIL` against the last run before the deploy: some rows depend on Telegram and on the collector, not on the release.
 3. Forward again: `homi-deploy production` returns to `main`.
 
 Migrations are not rolled back: a bad migration is repaired with a new one ([deployment](../infrastructure/deployment.md#rollback)).
@@ -249,7 +248,7 @@ Before each drill read the state (`sources:list`, `delivery:pause status`, `llm:
 | 2 | `delivery:pause on --by=<name> --reason=<text>`, then `off` with both | | | | | | |
 | 3 | `llm:feature query-parsing off`, then `on` | | | | | | |
 
-Drill 1 needs a method behind the sign-in, such as `source.listings.count`, and the internal id of a test account. When everyone is on `legacy` already and stubs are refused, no second driver is left to move to: the drill then shows the command, the rule and the audit row, not a change of `meta.source`.
+Drill 1 needs a method behind the sign-in, such as `source.listings.count`, and the internal id of a test account. Everyone is on `native`, stubs are refused and the old product has no key, so no second driver is left to move to: the drill then shows the command, the rule and the audit row, not a change of `meta.source`.
 
 The audit rows of drill 1, read from the database of the server:
 

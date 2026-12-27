@@ -14,6 +14,7 @@ import { SourceReporter } from "@/features/shell/SourceReporter";
 import { useRouter } from "@/i18n/navigation";
 import { devFlags } from "@/lib/flags";
 import { routes } from "@/lib/navigation/routes";
+import { useReference } from "@/lib/reference/useReference";
 import { tg } from "@/lib/telegram";
 
 import { OwnerEntryLine } from "@/features/owner/entry/OwnerEntry";
@@ -240,7 +241,10 @@ function ListingBody({ number, item, details, resolved }: ListingBodyProps) {
   const { share, shareable } = useShareListing(number, item);
   const { prompt, ...strip } = useSharePrompt(number, { share, shareable, mine: details !== null && resolved ? mine : null });
   const contact = useListingContact(number, details, strip.onContacted);
-  const translation = useTranslation(number);
+  const { translationEnabled } = useReference();
+  const translationControl = useTranslation(number);
+  // The server has no translation while its listings are HOMI's own (WP-111).
+  const translation = translationEnabled ? translationControl : null;
   const videoUrl = details && details.has_video && !details.original.deleted ? details.original.url : null;
   // «Связаться с хозяином» (WP-83): one push per tap.
   const requesting = useRef(false);

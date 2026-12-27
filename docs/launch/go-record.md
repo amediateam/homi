@@ -9,7 +9,7 @@ The form of the launch decision of Wave 1, for **production**. No decision has b
 | Date and time (UTC) | |
 | Decision: go or no-go | |
 | Commit on production | |
-| Pinned legacy release (Mini App, landing) | |
+| Collectors that push, listings in the feed (`php artisan intake:status`) | |
 | Who decides | the head of HOMITECH, who is also the developer of the development track (DEC-141). The product owner and the lead of an incident are the same person: the lead's reading, which that person can reverse |
 | Who is on duty | the same person alone: support, moderation of the owners' listings, the walk through the screens, the watch of the first weeks (DEC-143) |
 | Who took part | |
@@ -60,7 +60,7 @@ Write the state, never a secret value.
 | `ACCESS_MODE`, `ACCESS_PAUSED` | | `launch:check` row 13 | |
 | `OWNER_LISTINGS_PUBLIC` | | `launch:check` row 12 | |
 | `META_ADS_ENABLED` (decided: off at the launch) | | the server's env | |
-| `LEGACY_RELAY_ENABLED` (in the launch, DEC-139; WP-87 is not built) | | the server's env | |
+| `MATCHING_ENABLED`, `INTAKE_MEDIA_HOSTS` | | `launch:check` row 15 | |
 
 ### The owner cabinet
 

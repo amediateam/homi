@@ -2,6 +2,7 @@
 
 use App\Enums\SourceDriver;
 use App\Exceptions\Sources\SourceUnavailable;
+use App\Services\Sources\SourceConfig;
 use App\Services\Sources\SourceSelector;
 use Illuminate\Support\Facades\Log;
 use Laravel\Pennant\Feature;
@@ -27,6 +28,16 @@ it('uses the default of the environment while the rule is empty', function (stri
     'production' => ['production', SourceDriver::Native],
     'any other, by the * fallback' => ['testing', SourceDriver::Legacy],
 ]);
+
+it('answers from HOMI on a server and from the stubs elsewhere, for every method', function (string $environment, string $driver): void {
+    app()['env'] = $environment;
+    $features = array_diff(app(SourceConfig::class)->features(), [FakeCapabilityController::FEATURE]);
+
+    expect($features)->toHaveCount(12);
+    foreach ($features as $feature) {
+        expect(app(SourceSelector::class)->defaultFor($feature))->toBe($driver);
+    }
+})->with([['production', 'native'], ['staging', 'native'], ['local', 'stub'], ['testing', 'stub']]);
 
 it('lets everyone win over the default', function (): void {
     FakeCapabilityController::storeRule(['everyone' => 'native']);

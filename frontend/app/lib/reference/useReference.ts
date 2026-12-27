@@ -89,6 +89,8 @@ export interface ReferenceView {
   ownerEnabled: boolean;
   /** The bot can send the card style «Новый» (WP-66): `rich_cards_enabled === true`; false while the data is missing. */
   richCardsEnabled: boolean;
+  /** The server can translate a listing's text (WP-111): `translation_enabled === true`; false while the data is missing. */
+  translationEnabled: boolean;
   /** Listings per account and per phone, photos per listing (WP-80; LB-APP-057: never a number in a text). */
   ownerListingsLimit: number;
   ownerPhotosLimit: number;
@@ -115,6 +117,7 @@ export function useReference(): ReferenceView {
     radarLimit: positive(limit, DEFAULT_RADAR_LIMIT),
     ownerEnabled: data.owner_enabled === true,
     richCardsEnabled: data.rich_cards_enabled === true,
+    translationEnabled: data.translation_enabled === true,
     ownerListingsLimit: positive(data.limits?.owner_listings, DEFAULT_OWNER_LISTINGS),
     ownerPhotosLimit: positive(data.limits?.owner_photos, DEFAULT_OWNER_PHOTOS),
     requestLimits: {

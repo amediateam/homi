@@ -4,6 +4,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Laravel\Pennant\Feature;
 
 beforeEach(function (): void {
     config([
@@ -18,6 +19,21 @@ it('skips the unconfigured origin with one line and no requests', function (): v
         ->expectsOutput('Legacy landing origin is unconfigured.')
         ->assertSuccessful();
     Http::assertNothingSent();
+});
+
+it('asks the old site for nothing on a server, unless a rule names it (WP-111)', function (): void {
+    config(['legacy.landing.base_url' => 'https://landing.example']);
+    Http::fake(['*' => Http::response('', 404)]);
+    app()->instance('env', 'production');
+
+    try {
+        $this->artisan('landing:refresh')->assertSuccessful();
+        Http::assertNothingSent();
+        Feature::globally()->activate('source.landing.pins', ['everyone' => 'legacy']);
+        $this->artisan('landing:refresh')->assertFailed();
+    } finally {
+        app()->instance('env', 'testing');
+    }
 });
 
 it('refreshes all three files with the fake on at the default origin', function (): void {

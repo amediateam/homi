@@ -42,6 +42,7 @@ final class ContractShapes
             'radars_enabled' => 'bool',
             'owner_enabled' => 'bool',
             'rich_cards_enabled' => 'bool',
+            'translation_enabled' => 'bool',
             'meta_ads' => 'bool',
             'rates' => ['usd_uzs' => 'float|int'],
             'map' => ['tiles_url' => 'null'],

@@ -50,8 +50,14 @@ final class SourceRuleStore
      */
     public function usesLegacyApi(): bool
     {
+        return $this->usesLegacy(['reference', 'listings']);
+    }
+
+    /** @param  list<string>  $capabilities */
+    public function usesLegacy(array $capabilities): bool
+    {
         foreach ($this->config->features() as $feature) {
-            if (! in_array($this->config->feature($feature)['capability'], ['reference', 'listings'], true)) {
+            if (! in_array($this->config->feature($feature)['capability'], $capabilities, true)) {
                 continue;
             }
 
