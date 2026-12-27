@@ -24,7 +24,7 @@ final class IntakeItemRules
         $rules = self::identity();
 
         if (($item['event'] ?? null) !== IntakeEventType::Withdrawn->value) {
-            $rules += self::listing();
+            $rules += self::listing(data_get($item, 'post.message_id'));
         }
 
         /** @var array<string, list<string>> $errors */
@@ -46,8 +46,11 @@ final class IntakeItemRules
     }
 
     /** @return array<string, list<mixed>> */
-    private static function listing(): array
+    private static function listing(#[\SensitiveParameter] mixed $messageId): array
     {
+        $messageId = filter_var($messageId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $messageIdPattern = $messageId === false ? '[0-9]+' : '0*'.$messageId;
+
         return [
             'moderation_status' => ['nullable', 'string', Rule::in(Config::array('intake.moderation_statuses'))],
 
@@ -58,7 +61,7 @@ final class IntakeItemRules
             'post.channel.title' => ['nullable', 'string', 'max:255'],
             'post.message_id' => ['required', 'integer', 'min:1'],
             'post.segment_index' => ['nullable', 'integer', 'min:0', 'max:1000'],
-            'post.url' => ['nullable', 'string', 'url:https', 'max:255'],
+            'post.url' => ['nullable', 'string', 'max:255', 'regex:~\Ahttps://t\.me/(?:[A-Za-z][A-Za-z0-9_]{3,31}|c/[0-9]+)/(?:[0-9]+/)?'.$messageIdPattern.'\z~'],
             'post.posted_at' => ['required', 'date'],
             'post.edited_at' => ['nullable', 'date'],
 

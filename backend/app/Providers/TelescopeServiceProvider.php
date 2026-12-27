@@ -30,14 +30,14 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
      * listing (`legacy:v1:listings:{contact,card,preview}:…`), and a user's day of disclosures (`contact:<user
      * id>:<day>`).
      */
-    /** The queued jobs and listeners of the owner cabinet, by class name. */
-    private const string CABINET_QUEUE_HANDLERS = '/^App\\\\(?:Jobs\\\\(?:Owner|Requests|Notices)|Listeners\\\\Notices)\\\\/';
+    /** The queued jobs and listeners of the owner cabinet and channel listings, by class name. */
+    private const string CABINET_QUEUE_HANDLERS = '/^App\\\\(?:Jobs\\\\(?:Owner|Requests|Notices|Intake|Matching|Photos)|Listeners\\\\Notices)\\\\/';
 
-    /** The models whose entries name an owner listing or a contact request (`FormatModel`: `<class>:<key>`). */
-    private const string CABINET_MODELS = '/^App\\\\Models\\\\(?:OwnerListing|OwnerPhoneDenial|ContactRequest):/';
+    /** The models whose entries can expose sensitive listing or contact data (`FormatModel`: `<class>:<key>`). */
+    private const string CABINET_MODELS = '/^App\\\\Models\\\\(?:OwnerListing|OwnerPhoneDenial|ContactRequest|ChannelListing|ChannelListingPhoto|ListingRef|IntakeEvent):/';
 
-    /** The commands that take or show an owner's data, a report of a user or a user's id read from standard input. */
-    private const string OPERATOR_COMMANDS = '/^(?:owner:|requests:|user:find$|reports:list$)/D';
+    /** Operator commands that can take or show sensitive listing or user data. */
+    private const string OPERATOR_COMMANDS = '/^(?:owner:|requests:|intake:|user:find$|reports:list$)/D';
 
     /** The controllers of the owner cabinet and of the contact methods (`<class>` or `<class>@<method>`). */
     private const string CABINET_CONTROLLERS = '/^App\\\\Http\\\\Controllers\\\\Api\\\\V1\\\\(?:Owner\\\\|Listings\\\\ListingContact(?:Request)?Controller(?:@|$))/';

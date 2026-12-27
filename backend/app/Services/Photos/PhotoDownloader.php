@@ -72,7 +72,7 @@ class PhotoDownloader
     private function request(#[\SensitiveParameter] string $url, string $host, string $address): string
     {
         $pin = str_contains($address, ':') ? "[{$address}]" : $address;
-        $limit = Config::integer('media.max_bytes');
+        $limit = Config::integer('photos.max_bytes');
         $bytes = '';
         $oversize = false;
         [$status, $error] = $this->transfer([
