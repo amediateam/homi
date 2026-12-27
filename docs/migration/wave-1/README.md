@@ -195,7 +195,8 @@ its row is its place in the queue.
 | [WP-101](WP-101-native-landing.md) | The landing on HOMI's own listings | WP-100, WP-61 | DONE (merged in #319 on 2026-12-26) |
 | [WP-102](WP-102-intake-api.md) | The listing intake for collectors | WP-97, ADR-0009 | REVIEW (#321) |
 | [WP-103](WP-103-channel-listings.md) | Channel listings: from the intake to the feed | WP-100, WP-102 | REVIEW (#323) |
-| [WP-104](WP-104-photos-duplicates-medians.md) | Photo copies, duplicates and HOMI's own medians | WP-103 | REVIEW |
+| [WP-104](WP-104-photos-duplicates-medians.md) | Photo copies, duplicates and HOMI's own medians | WP-103 | REVIEW (#324) |
+| [WP-105](WP-105-channel-safety.md) | Channel listings: removal, expiry and the fixes of the security review | WP-104 | REVIEW |
 | [WP-48](WP-48-stubs-off.md) | Stubs off: contract tests across drivers, flags to real sources | WP-41 … WP-47, WP-84 … WP-86 | WAITING (part A merged in #167; part B as written is dropped by DEC-154: no `legacy` default on a server; the `native` listing driver is WP-100, the landing's is WP-101; #311 closed, its branch deleted on 2026-12-26, the commits stay under `refs/pull/311/head`) |
 | [WP-87](WP-87-request-relay.md) | Relay of requests on legacy `gate` listings | WP-85, WP-41, WP-50 | WAITING (will not be built as specified: DEC-154, nothing more is taken from the old product) |
 

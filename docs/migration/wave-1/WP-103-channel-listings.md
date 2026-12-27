@@ -34,7 +34,8 @@ driver beside the owners' own. No default changes: a server shows them once its 
   verdict is counted in PHP.
 - **C10. After the feed.** A withdrawn, rented or sold listing answers a card without text, contact, point and photos.
   After 90 days `intake:purge` erases the text, the phone, the author, the landmark, the point and the photos.
-- **C11. A channel can leave.** `intake:channel @name --opt-out` hides its listings at once and refuses new ones.
+- **C11. A channel can leave.** `intake:channel @name --opt-out` erases its listings and events at once and stores no
+  content of new ones (WP-105).
 
 ## Not here
 

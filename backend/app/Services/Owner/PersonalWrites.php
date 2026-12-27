@@ -28,7 +28,7 @@ final class PersonalWrites
      * queries bind the ad's tag, the address, the browser and the token of a click; `channel_listings` and its photos
      * (WP-103) because their queries bind the author's key and username, the landmark and the collector's addresses.
      */
-    public const array TABLES = ['owner_listings', 'owner_check_results', 'contact_requests', 'owner_seeker_blocks', 'request_blocks', 'geo_boundaries', 'telegram_updates', 'bot_notices', 'support_threads', 'support_relays', 'support_operators', 'ad_clicks', 'channel_listings', 'channel_listing_photos'];
+    public const array TABLES = ['owner_listings', 'owner_check_results', 'contact_requests', 'owner_seeker_blocks', 'request_blocks', 'geo_boundaries', 'telegram_updates', 'bot_notices', 'support_threads', 'support_relays', 'support_operators', 'ad_clicks', 'channel_listings', 'channel_listing_photos', 'channel_phone_denials'];
 
     /**
      * Runs a write of the cabinet; a failed query inside it is rethrown as `PersonalDataWriteFailed`.

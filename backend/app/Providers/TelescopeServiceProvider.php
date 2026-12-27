@@ -34,7 +34,7 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
     private const string CABINET_QUEUE_HANDLERS = '/^App\\\\(?:Jobs\\\\(?:Owner|Requests|Notices|Intake|Matching|Photos)|Listeners\\\\Notices)\\\\/';
 
     /** The models whose entries can expose sensitive listing or contact data (`FormatModel`: `<class>:<key>`). */
-    private const string CABINET_MODELS = '/^App\\\\Models\\\\(?:OwnerListing|OwnerPhoneDenial|ContactRequest|ChannelListing|ChannelListingPhoto|ListingRef|IntakeEvent):/';
+    private const string CABINET_MODELS = '/^App\\\\Models\\\\(?:OwnerListing|OwnerPhoneDenial|ContactRequest|ChannelListing|ChannelListingPhoto|ChannelPhoneDenial|ListingRef|IntakeEvent):/';
 
     /** Operator commands that can take or show sensitive listing or user data. */
     private const string OPERATOR_COMMANDS = '/^(?:owner:|requests:|intake:|user:find$|reports:list$)/D';

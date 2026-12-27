@@ -278,7 +278,9 @@ event says otherwise:
   suits it: `land` is only for sale, `room` only for rent, and `commercial` is not for daily rent;
 - the city is known: from `location.city`, else from a district only one city has, else from the point, else from the
   city HOMI set for the channel;
-- the channel's admin has not asked HOMI to leave the channel out.
+- the channel's admin has not asked HOMI to leave the channel out, and no contact of the listing has asked HOMI to remove
+  the phone. Such a push is still answered `accepted`, but HOMI keeps nothing of its content;
+- HOMI got an event of the listing within the last 60 days: send an `updated` event for a listing that is still open.
 
 A price in `EUR`, `on_request` or `negotiable_no_price` is shown as no price. A district HOMI does not know is left out;
 the listing is still shown. Photos appear once HOMI has made its own copy, so the media host has to be agreed with HOMI
