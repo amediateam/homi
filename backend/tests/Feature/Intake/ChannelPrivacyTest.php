@@ -14,7 +14,9 @@ use App\Models\ReferenceCity;
 use App\Models\Source;
 use App\Models\SourceChannel;
 use App\Services\Listings\AuthorKey;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -166,4 +168,25 @@ it('withdraws silent listings and switched-off sources and purges old posts and 
     expect(Artisan::output())->not->toContain('998001234567')
         ->and($silent->refresh()->post_id)->toBeNull()->and($silent->post_url)->toBeNull()
         ->and(ChannelPhoneDenial::query()->sole()->is($hit))->toBeTrue();
+});
+
+it('keeps a landmark within its column when a mask makes it longer', function (): void {
+    $location = IntakeApi::intakeItem()['location'];
+    $location['landmark'] = str_repeat('a', 240).' 001234567';
+    privacyPush(Source::factory()->create(), 1, ['location' => $location]);
+    expect(ChannelListing::query()->sole()->landmark)->toHaveLength(255)->not->toContain('1234567');
+});
+
+it('leaves a listing in the feed when its event came after the scan', function (): void {
+    $listing = ChannelListing::factory()->create();
+    $listing->sourceListing->update(['last_event_at' => now()->subDays(61)]);
+    $scanned = false;
+    DB::listen(function (QueryExecuted $query) use ($listing, &$scanned): void {
+        if (! $scanned && str_starts_with($query->sql, 'select') && str_contains($query->sql, 'channel_listings')) {
+            $scanned = true;
+            $listing->sourceListing->update(['last_event_at' => now()]);
+        }
+    });
+    Artisan::call('intake:expire');
+    expect($scanned)->toBeTrue()->and($listing->refresh()->listed())->toBeTrue();
 });

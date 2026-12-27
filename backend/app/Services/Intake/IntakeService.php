@@ -95,6 +95,8 @@ final class IntakeService
         $known = $valid === [] ? [] : SourceListing::query()->whereBelongsTo($source)->whereIn('external_id', array_unique($valid))
             ->orderBy('external_id')->lockForUpdate()->get()->keyBy('external_id')->all();
 
+        self::lockShared(array_values(array_intersect_key($items, $valid)), array_column($known, 'id'), $source->id);
+
         foreach ($valid as $position => $externalId) {
             $listing = $known[$externalId] ??= $this->create($source, $externalId, $now);
             $results[$position] = $this->apply($request, $listing, $items[$position], $now);
@@ -103,6 +105,35 @@ final class IntakeService
         ksort($results);
 
         return array_values($results);
+    }
+
+    /**
+     * Locks what the items share with other pushes, each kind in its own order: two pushes that name the same channels or
+     * phones in another order would wait for each other in a ring.
+     *
+     * @param  list<array<array-key, mixed>>  $items
+     * @param  list<string>  $listings
+     */
+    private static function lockShared(#[\SensitiveParameter] array $items, array $listings, int $sourceId): void
+    {
+        $channels = $keys = [];
+        foreach ($items as $item) {
+            if ($item['event'] !== IntakeEventType::Withdrawn->value) {
+                $channels[(int) $item['post']['channel']['tg_id']] = $item['post']['channel'];
+            }
+            $keys += array_flip(ChannelPrivacy::keys($item));
+        }
+        SourceChannel::query()->whereIn('tg_id', array_keys($channels))
+            ->orWhereIn('id', ChannelListing::query()->whereIn('source_listing_id', $listings)->select('source_channel_id'))
+            ->orderBy('tg_id')->lockForUpdate()->pluck('id');
+        ksort($channels);
+        foreach ($channels as $channel) {
+            ChannelPrivacy::channel($channel, $sourceId);
+        }
+        ksort($keys);
+        foreach (array_keys($keys) as $key) {
+            ChannelPrivacy::lock($key);
+        }
     }
 
     private function create(Source $source, string $externalId, CarbonImmutable $now): SourceListing

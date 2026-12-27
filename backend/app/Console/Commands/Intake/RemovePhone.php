@@ -74,7 +74,7 @@ final class RemovePhone extends Command
                 return self::SUCCESS;
             }
 
-            [$count, $events] = DB::transaction(fn (): array => $writer->remove($listings), 3);
+            [$count, $events] = $writer->remove($listings);
             $events += ChannelPrivacy::eraseEvents(fn (#[\SensitiveParameter] array $item): bool => in_array($key, ChannelPrivacy::keys($item), true));
             $this->info("Purged {$count} listing(s) and deleted {$events} event(s).");
 

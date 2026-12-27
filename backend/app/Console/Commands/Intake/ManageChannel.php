@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands\Intake;
 
+use App\Enums\ChannelListingStatus;
+use App\Models\ChannelListing;
 use App\Models\ReferenceCity;
 use App\Models\SourceChannel;
 use App\Services\Intake\ChannelListingWriter;
@@ -31,28 +33,15 @@ final class ManageChannel extends Command
             return self::FAILURE;
         }
 
-        return PersonalWrites::run(fn (): int => DB::transaction(function () use ($writer, $name, $city): int {
-            $query = SourceChannel::query()->lockForUpdate();
-            $matches = preg_match('/^-?\d+$/D', $name)
-                ? $query->where('tg_id', $name)->get()
-                : $query->where('username', strtolower(ltrim($name, '@')))->limit(2)->get();
-            if ($matches->count() !== 1) {
+        return PersonalWrites::run(function () use ($writer, $name, $city): int {
+            $channel = DB::transaction(fn (): ?SourceChannel => $this->change($name, $city), 3);
+            if ($channel === null) {
                 $this->error('Channel missing or ambiguous. Check its Telegram id.');
 
                 return self::FAILURE;
             }
-            $channel = $matches->sole();
-            if ($city !== null) {
-                $channel->city = $city;
-            }
             if ($this->option('opt-out')) {
-                $channel->opted_out_at ??= now();
                 $writer->withdrawChannel($channel);
-            } elseif ($this->option('opt-in')) {
-                $channel->opted_out_at = null;
-            }
-            if ($channel->isDirty()) {
-                $channel->save();
             }
             $this->table(['Telegram id', 'Username', 'Title', 'City', 'Opted out at'], [
                 [$channel->tg_id, PiiMasker::forReader($channel->username ?? ''), PiiMasker::forReader($channel->title ?? ''),
@@ -60,6 +49,34 @@ final class ManageChannel extends Command
             ]);
 
             return self::SUCCESS;
-        }, 3));
+        });
+    }
+
+    private function change(string $name, ?string $city): ?SourceChannel
+    {
+        $query = SourceChannel::query()->lockForUpdate();
+        $matches = preg_match('/^-?\d+$/D', $name)
+            ? $query->where('tg_id', $name)->get()
+            : $query->where('username', strtolower(ltrim($name, '@')))->limit(2)->get();
+        if ($matches->count() !== 1) {
+            return null;
+        }
+        $channel = $matches->sole();
+        if ($city !== null) {
+            $channel->city = $city;
+        }
+        if ($this->option('opt-out')) {
+            $channel->opted_out_at ??= now();
+            // They leave the feed with the flag, before the slower erasing.
+            ChannelListing::query()->where('source_channel_id', $channel->id)->where('status', ChannelListingStatus::Active)
+                ->update(['status' => ChannelListingStatus::Withdrawn, 'left_feed_at' => now()]);
+        } elseif ($this->option('opt-in')) {
+            $channel->opted_out_at = null;
+        }
+        if ($channel->isDirty()) {
+            $channel->save();
+        }
+
+        return $channel;
     }
 }

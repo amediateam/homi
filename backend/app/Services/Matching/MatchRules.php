@@ -31,7 +31,8 @@ final class MatchRules
             return null;
         }
 
-        $author = filled($a->author_key) && $a->author_key === $b->author_key;
+        // Without a phone the author key names the channel, and a public channel has many authors.
+        $author = filled($a->author_key) && $a->author_key === $b->author_key && str_starts_with($a->author_key, AuthorKey::PHONE);
         $rooms = $a->rooms !== null && $a->rooms === $b->rooms;
         $district = filled($a->district_code) && $a->district_code === $b->district_code;
         $floor = $a->floor !== null && $a->floor === $b->floor;
@@ -42,7 +43,7 @@ final class MatchRules
         $photos = $shared > 0 && $shared * 2 >= min($a->photos->count(), $b->photos->count());
 
         // A realtor has many flats alike under one phone, so a floor or an area alone is not enough.
-        if ($author && str_starts_with((string) $a->author_key, AuthorKey::PHONE) && $rooms && $district
+        if ($author && $rooms && $district
             && ($photos || ($floor && $areaKnown) || (($floor || $areaKnown) && $samePrice))) {
             $facts = ['phone', 'rooms', 'district'];
             if ($floor) {

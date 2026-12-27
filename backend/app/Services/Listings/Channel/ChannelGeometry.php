@@ -28,10 +28,47 @@ final class ChannelGeometry
             return;
         }
 
-        // Nothing lies outside Uzbekistan, and PostGIS fails on an edge half around the globe.
-        $ring = [...$polygon, $polygon[0]];
-        $points = implode(',', array_map(fn (GeoPoint $p): string => min(max($p->lon, 54), 75).' '.min(max($p->lat, 35), 47), $ring));
+        $polygon = self::clip($polygon);
+        if ($polygon === []) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+        $points = implode(',', array_map(fn (GeoPoint $p): string => $p->lon.' '.$p->lat, [...$polygon, $polygon[0]]));
         $query->whereRaw('ST_Covers(CAST(? AS geography), location)', ["SRID=4326;POLYGON(({$points}))"]);
+    }
+
+    /**
+     * The part of a polygon inside a box around Uzbekistan (Sutherland-Hodgman): nothing lies outside it, and PostGIS
+     * fails on an edge half around the globe.
+     *
+     * @param  list<GeoPoint>  $polygon
+     * @return list<GeoPoint> Empty when the polygon lies outside.
+     */
+    public static function clip(array $polygon): array
+    {
+        foreach ([['lon', 54.0, 1], ['lon', 75.0, -1], ['lat', 35.0, 1], ['lat', 47.0, -1]] as [$axis, $limit, $side]) {
+            $kept = [];
+            foreach ($polygon as $index => $to) {
+                $from = $polygon[($index ?: count($polygon)) - 1];
+                $fromIn = ($from->{$axis} - $limit) * $side >= 0;
+                if ($fromIn !== (($to->{$axis} - $limit) * $side >= 0)) {
+                    $share = ($limit - $from->{$axis}) / ($to->{$axis} - $from->{$axis});
+                    $kept[] = $axis === 'lon'
+                        ? new GeoPoint($from->lat + ($to->lat - $from->lat) * $share, $limit)
+                        : new GeoPoint($limit, $from->lon + ($to->lon - $from->lon) * $share);
+                }
+                if (($to->{$axis} - $limit) * $side >= 0) {
+                    $kept[] = $to;
+                }
+            }
+            $polygon = $kept;
+            if (count($polygon) < 3) {
+                return [];
+            }
+        }
+
+        return $polygon;
     }
 
     /**

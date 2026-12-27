@@ -62,6 +62,8 @@ final class ListingNormaliser
         }
         uasort($photos, fn (array $a, array $b): int => $a['order'] <=> $b['order']);
 
+        $landmark = ContactScrubber::scrub($item['location']['landmark'] ?? null, $phones);
+
         return new NormalisedListing($place + [
             'post_id' => $item['post']['message_id'],
             'post_url' => $item['post']['url'] ?? null,
@@ -69,7 +71,8 @@ final class ListingNormaliser
             'duplicate_group' => $item['duplicate']['group'] ?? null,
             'deal' => $deal,
             'type' => $type,
-            'landmark' => ContactScrubber::scrub($item['location']['landmark'] ?? null, $phones),
+            // A mask can be longer than the number it replaces.
+            'landmark' => $landmark === null ? null : mb_substr($landmark, 0, 255),
             // Some collectors write 0 for "not found".
             'rooms' => ($item['rooms'] ?? 0) ?: null,
             'floor' => $total !== null && $floor > $total ? null : $floor,

@@ -124,7 +124,7 @@ final readonly class ChannelSearch
         $query->whereNotNull('price_usd');
         if ($after !== []) {
             [$key, $number] = $after;
-            if ($key != (int) $key || abs($key) > self::MAX_PRICE) {
+            if (abs($key) > self::MAX_PRICE || $key != (int) $key) {
                 return new Collection;
             }
             $key = (int) $key;
@@ -141,18 +141,14 @@ final readonly class ChannelSearch
         return $rows;
     }
 
-    private static function price(?int $price): ?int
-    {
-        return $price === null ? null : min($price, self::MAX_PRICE);
-    }
-
     /** @return Builder<ChannelListing> */
     private function filtered(SearchFilters $filters): Builder
     {
         $query = self::listed()->whereIn('city', SearchCities::of($filters))->where('deal', $filters->deal->value)
             ->whereIn('type', array_map(fn (PropertyType $type): string => $type->value, $filters->types));
 
-        if ($filters->zones !== [] || $filters->nearMetro || $filters->appliances !== [] || $filters->tenant !== null || $filters->market !== null) {
+        if ($filters->zones !== [] || $filters->nearMetro || $filters->appliances !== [] || $filters->tenant !== null || $filters->market !== null
+            || $filters->priceMin > self::MAX_PRICE) {
             return $query->whereRaw('1 = 0');
         }
 
@@ -170,7 +166,7 @@ final readonly class ChannelSearch
         if ($filters->roomsMax !== null && $filters->roomsMax < 4) {
             $query->whereRaw("CASE WHEN type = 'room' THEN 1 ELSE rooms END <= ?", [$filters->roomsMax]);
         }
-        foreach (['price_usd' => [self::price($filters->priceMin), self::price($filters->priceMax)], 'area_m2' => [$filters->areaMin, $filters->areaMax]] as $column => [$min, $max]) {
+        foreach (['price_usd' => [$filters->priceMin, $filters->priceMax === null ? null : min($filters->priceMax, self::MAX_PRICE)], 'area_m2' => [$filters->areaMin, $filters->areaMax]] as $column => [$min, $max]) {
             if ($min !== null) {
                 $query->where($column, '>=', $min);
             }

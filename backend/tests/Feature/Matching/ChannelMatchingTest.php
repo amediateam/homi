@@ -250,5 +250,7 @@ it('never lets copied photos take the place of a stranger', function (array $min
     'two phones' => [[], [], false],
     'a phone against a username' => [['contact_username' => 'one_person'], ['phone' => null, 'author_key' => null, 'contact_username' => 'one_person'], false],
     'two usernames' => [['phone' => null, 'author_key' => null, 'contact_username' => 'one_person'], ['phone' => null, 'author_key' => null, 'contact_username' => 'another'], false],
+    'two people of one channel' => [['phone' => null, 'author_key' => 'source:feed', 'contact_username' => 'one_person'], ['phone' => null, 'author_key' => 'source:feed', 'contact_username' => 'another'], false],
+    'one channel and no contact at all' => [['phone' => null, 'author_key' => 'source:feed', 'contact_username' => null], ['phone' => null, 'author_key' => 'source:feed', 'contact_username' => null], false],
     'one username without a phone' => [['phone' => null, 'author_key' => null, 'contact_username' => 'one_person'], ['phone' => null, 'author_key' => null, 'contact_username' => 'One_Person'], true],
 ]);

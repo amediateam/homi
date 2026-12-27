@@ -125,6 +125,7 @@ final readonly class ChannelListingWriter
         $channel->save();
     }
 
+    /** Call it once the opt-out is committed: from then on every push and job stores a marker only. */
     public function withdrawChannel(SourceChannel $channel): void
     {
         $this->remove(ChannelListing::query()->where('source_channel_id', $channel->id));
@@ -146,18 +147,26 @@ final readonly class ChannelListingWriter
     }
 
     /**
+     * One transaction per listing, which locks in the order of `process()`: the event, then the listing. A run that broke
+     * off is finished by the next one.
+     *
      * @param  Builder<ChannelListing>  $listings
      * @return array{int, int} Listings purged and events deleted.
      */
     public function remove(#[\SensitiveParameter] Builder $listings): array
     {
         $count = $events = 0;
-        foreach ($listings->lockForUpdate()->lazyById(100) as $listing) {
-            $this->withdrawAndPurge($listing);
-            $events += IntakeEvent::query()->where('source_listing_id', $listing->source_listing_id)->delete();
-            if ($listing->merged_into_id === null) {
-                MatchChannelListing::dispatch($listing->id);
-            }
+        foreach ($listings->select(['id', 'source_listing_id'])->lazyById(100) as $row) {
+            $events += DB::transaction(function () use ($row): int {
+                $deleted = IntakeEvent::query()->where('source_listing_id', $row->source_listing_id)->delete();
+                $listing = ChannelListing::query()->whereKey($row->id)->lockForUpdate()->firstOrFail();
+                $this->withdrawAndPurge($listing);
+                if ($listing->merged_into_id === null) {
+                    MatchChannelListing::dispatch($listing->id);
+                }
+
+                return $deleted;
+            }, 3);
             $count++;
         }
 

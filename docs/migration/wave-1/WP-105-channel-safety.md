@@ -15,7 +15,8 @@ must be able to leave, and nobody may use a merge to take over somebody else's l
   HOMI stores no content of its posts.
 - **R3. Silence.** `intake:expire` (daily) withdraws a listing without an event for 60 days, and every listing of a
   collector that is switched off. `intake:purge` erases them 90 days later, the post's address too.
-- **R4. One author for every merge** (changes M3 of WP-104): photos alone never merge posts of two people.
+- **R4. One author for every merge** (changes M3 of WP-104): photos alone never merge posts of two people. One author is
+  one phone, or one Telegram username where neither post has a phone; one channel is not an author.
 - **R5. The numbers of a post's contacts leave its text and landmark** before they are stored, in any form of writing
   (`ContactScrubber`). A number that is in the text and not in `contacts` is masked by its form, with the gap of KI-80.
 - **R6. Limits.** A channel photo has at most 10 MB and 12 megapixels. A price beyond four bytes, a forged price position
@@ -28,4 +29,5 @@ must be able to leave, and nobody may use a merge to take over somebody else's l
 - A radar card already sent to a chat is not edited when a channel listing leaves the feed.
 - A phone written on a photo is not found.
 - A review queue for one flat offered by two people.
-- `--opt-out` reads every stored event of the last 90 days in one transaction: measure it with real volumes.
+- `--opt-out` and `intake:remove-phone` read every stored event of the last 90 days: measure them with real volumes. A run
+  that broke off is finished by running it again.
