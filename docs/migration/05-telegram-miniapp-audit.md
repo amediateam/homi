@@ -26,9 +26,10 @@ the source `share_bot` (TMA-011), the mark `?from=greeting` of an owner launch (
 mirrored to DeviceStorage (TMA-037). `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md`. The intake of `index-BQ21TiYL.js` (the
 same day, SVN r54), cited "at r54", adds no SDK call either: a second mark of an owner launch,
 `?from=news` (TMA-012, TMA-046), and one more button «Открыть бот» (TMA-028).
-`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md`. The intake of `index-cC-e-lty.js` (2026-12-25, SVN r61) pins that release and
+`$KVADRO_ROOT/demo/app/docs/CHANGELOG.md`. The intake of `index-cC-e-lty.js` (2026-12-25, SVN r61)
 changes no integration point: its question «ответьте там одной кнопкой» is asked by the bot, and the Mini App shows a
-toast without opening the chat (`03` BR-APP-140). `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md`.
+toast without opening the chat (`03` BR-APP-140). `$KVADRO_ROOT/demo/app/docs/CHANGELOG.md`. The intake of
+`index-DCrcEeq-.js` (2026-12-28) pins that release and changes no integration point either (`03` BR-APP-141).
 
 Policy (HOMI, 2026-11-09): legacy bugs are fixed, not reproduced. Mini App defects are tracked as `LB-APP-NNN` in
 `03-legacy-frontend-audit.md` §5 and §5b.

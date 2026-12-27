@@ -891,6 +891,8 @@
     "reviewNote": "In a routine check before it goes live. It needs a round video from the flat with the code {code} — send it to the bot.",
     "refused": "The listing didn’t pass the check, so we won’t publish it. If this is a mistake, contact support.",
     "reviewGot": "We got your video and are checking it.",
+    "reviewPhotos": "The check needs more photos: the whole room, the kitchen, the bathroom.",
+    "addPhotos": "Add photos",
     "held": "Paused by support — please contact support.",
     "addAnother": "Rent out another flat",
     "confirmRented": "Mark as “Rented”? The listing leaves the feed, and people waiting for a reply will hear it’s rented.",

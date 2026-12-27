@@ -460,6 +460,11 @@ with the stub scenario `refused`; and `PUT /owner/listings/{id}/status` can answ
 scenario of that name only (*added by the intake of `index-cC-e-lty.js`*; rows 84 and 86,
 [WP-95](WP-95-catch-up-owner-refusal.md)).
 
+Since the intake of `index-DCrcEeq-.js` both owner listing answers also have `review_photos`, always `false` from HOMI's
+server, with the stub scenarios `review_photos` and `review_photos_no_code`; and the three photo methods work on a listing
+in review, whose form, contact mode and deletion stay `409 owner_listing_locked` (*added by the intake of `index-DCrcEeq-.js`*; rows 87 and
+88, [WP-113](WP-113-catch-up-review-photos.md)).
+
 | Field | Rule |
 | ----- | ---- |
 | `owner` | always present on the full card |

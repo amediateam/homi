@@ -1,5 +1,5 @@
 {
-  "release": "index-cC-e-lty.js",
+  "release": "index-DCrcEeq-.js",
   "keys": [
     "tab.search",
     "tab.favorites",
@@ -781,6 +781,8 @@
     "own.status.refused",
     "own.refused",
     "own.reviewGot",
+    "own.reviewPhotos",
+    "own.addPhotos",
     "own.held",
     "own.addAnother",
     "own.confirmRented",
@@ -1013,6 +1015,8 @@
       "own.status.refused",
       "own.refused",
       "own.reviewGot",
+      "own.reviewPhotos",
+      "own.addPhotos",
       "own.held",
       "own.addAnother",
       "own.confirmRented",

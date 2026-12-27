@@ -37,8 +37,10 @@ renumbers nothing. The three releases after it add no method: the registry still
   day, SVN r54; Doc r54:5, :21-23) found the same 56 pairs, the new fields `review` and `review_code` of
   `OwnerListing`, `owner_self` and `deal_type` read from `ListingPreview` too, and `src: news` of `owner_entry`; "Doc
   r54:" cites `$KVADRO_ROOT/docs/api.md` at r54. The intake of `index-cC-e-lty.js` (2026-12-25, SVN r61; Doc r61:5,
-  :23-25) pins that release: the same 56 pairs, the new field `refused` of `OwnerListing`, a meaning for `review` without
+  :23-25) found the same 56 pairs, the new field `refused` of `OwnerListing`, a meaning for `review` without
   `review_code`, and `detail: "fee"` of API-046; "Doc r61:" cites `$KVADRO_ROOT/docs/api.md` at r61.
+  The intake of `index-DCrcEeq-.js` (2026-12-28; Doc r61+:5, :25-26) pins that release: the same 56 pairs and the new field
+  `review_photos` of `OwnerListing`; "Doc r61+:" cites the working copy of 2026-12-28 over r61.
   In older notes, "Doc:" line numbers are
   those of the audited tree, "current Doc:" and "at the pin" those of SVN r27. "Doc r31:" cites
   `$KVADRO_ROOT/docs/api.md` at r31, the state of release `index-CBlEKxdL.js`. The intake of `index-BnFvC-Ft.js` cites
@@ -391,6 +393,9 @@ of the video message the owner sends to the bot) (Doc r54:1685-1688; `02` BR-API
 Since release `index-cC-e-lty.js` also `refused?: boolean` (the check refused the listing; expected with `paused` and
 `held`, without `review`), and `review` without `review_code` means that the video has come (Doc r61:1700-1705; `02`
 BR-API-202, `03` BR-APP-140; Q-API-097). HOMI's v1 answers carry `refused` too, `false` from its own server (WP-95, L1).
+Since release `index-DCrcEeq-.js` also `review_photos?: boolean` (the check needs more photos; expected with `review`, `paused`
+and `held`; the client asks only whether it is truthy) (Doc r61+:1713-1715; `02` BR-API-203, `03` BR-APP-141; Q-API-098).
+HOMI's v1 answers carry it as a boolean, `false` from its own server (WP-113, L1).
 
 **`OwnerListingForm`** (Doc r31:1373-1391): `city`, `district_code`, `landmark`, `lat`, `lon` (5 decimals), `room`,
 `rooms` (1…5), `area_m2`, `floor`, `floors_total`, `price`, `currency: "USD"|"UZS"`, `renovation` (a code from
@@ -1804,7 +1809,8 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
 - **Side Effects:** none.
 - **Response:** `200 OwnerListingsResponse` (§1.8): `{items, max, can_add, past?}`. Since release `index-BQ21TiYL.js` an
   item in review carries `review: true` and its `review_code` (Doc r54:1574-1576); since `index-cC-e-lty.js` a refused
-  one carries `refused: true`, and one whose video has come keeps `review` without the code (Doc r61:1579-1583).
+  one carries `refused: true`, and one whose video has come keeps `review` without the code (Doc r61:1579-1583); since
+  `index-DCrcEeq-.js` one whose check lacks photos carries `review_photos` (Doc r61+:1583-1585).
 - **Errors:** the settings screen ignores every error silently; «Мои объявления» shows an error state with a retry.
 - **Since release `index-YX9bFVws.js`:** a fourth reader, the owner invitations «Сдаёте квартиру? Разместите
   бесплатно» under the search feed loaded to its end, under the empty search feed and on a listing card with
@@ -1876,7 +1882,8 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
 - **Response:** `200 OwnerListing` (§1.8). During the phone poll the client watches `phone_set`, `status: "rejected"`
   and, on a draft, a `reject_reason` of `not_uz` or `not_own` (Doc r31:1436-1438). Since release `index-BQ21TiYL.js` the
   owner panel also reads `review` and `review_code` (`03` SCR-059, BR-APP-138; Doc r54:1574-1576, :1685-1688), and since
-  `index-cC-e-lty.js` `refused` (`03` BR-APP-140; Doc r61:1579-1583, :1700-1705).
+  `index-cC-e-lty.js` `refused` (`03` BR-APP-140; Doc r61:1579-1583, :1700-1705), since `index-DCrcEeq-.js`
+  `review_photos` (`03` BR-APP-141; Doc r61+:1583-1585, :1713-1715).
 - **Errors:** in the form → an error state with a retry; in the poll → retried on the next tick; on the panel → an
   error state inside the panel's island.
 - **Legacy Source:** Doc r31:142-158 (registry #37 – #53), Doc r31:1436-1438, :1346-1348; client
@@ -1939,7 +1946,9 @@ server logic of every method is `DOCUMENTED_ONLY`, and a part that only the Mini
   within a size limit (`photo:too_big`). The accepted formats and sizes are not documented (Q-API-073). —
   DOCUMENTED_ONLY
 - **Business Logic:** appends one photo; the first photo of a listing is its cover (`02` BR-API-166). Whether the
-  server re-encodes the upload and strips EXIF and GPS data is not documented (Q-API-073). — DOCUMENTED_ONLY
+  server re-encodes the upload and strips EXIF and GPS data is not documented (Q-API-073). Since release
+  `index-DCrcEeq-.js` legacy's contract wants this method to work on a listing in review (Doc r61+:1583-1585; `02`
+  BR-API-203); in HOMI the three photo methods do, its form and contact mode stay locked (WP-113, L3). — DOCUMENTED_ONLY
 - **DB Changes:** a photo of the owner listing.
 - **Side Effects:** stores the photo and the `.s.jpg` thumbnail that the form expects (Doc r31:1230-1231). How long
   photos are kept is not in the contract; the landing privacy page, an uncommitted working copy at the read, says
