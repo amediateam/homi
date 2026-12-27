@@ -41,6 +41,13 @@ return [
     'max_contacts' => 10,
     'max_media' => 30,
 
+    // The first number of a channel listing (WP-103): above every number of the stub catalogue and of the old product,
+    // below `owner.native_number_floor`.
+    'number_start' => 1_000_000,
+
+    // How long the text, the phone and the photos of a listing that left the feed are kept (`intake:purge`).
+    'purge_after_days' => 90,
+
     // Normalisation of the stored events runs on this queue.
     'queue' => 'ingest',
 
