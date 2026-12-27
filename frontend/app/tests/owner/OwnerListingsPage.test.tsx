@@ -1,5 +1,5 @@
 import { fakeTelegram, type FakeTelegram } from "@homi/testing";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActionResult } from "@/lib/actions/run";
@@ -47,7 +47,8 @@ vi.mock("@/features/shell/SubPage", () => ({
 }));
 
 import { OwnerListingsPage } from "@/features/owner/lists/OwnerListingsPage";
-import { resetResources } from "@/lib/data/useResource";
+import { ownerListingKey, useOwnerListing } from "@/features/owner/store";
+import { resetResources, seedResource } from "@/lib/data/useResource";
 import { resetReference } from "@/lib/reference/useReference";
 
 import { cityOf, feedReference } from "../helpers/reference";
@@ -154,9 +155,15 @@ describe("«Мои объявления» (WP-82, SCR-057)", () => {
     const button = action(4, "photos")!;
     expect(button.textContent).toBe("Добавить фото");
     expect(button.dataset.variant).toBe("primary");
+    const kept = item(4, "draft");
+    act(() => seedResource(ownerListingKey(id(4)), kept));
     fireEvent.click(button);
     expect(state.push.mock.calls).toEqual([[`/owner/${id(4)}?focus=photos`]]);
     expect(state.track).not.toHaveBeenCalled();
+
+    const form = renderHook(() => useOwnerListing(id(4)));
+    expect(form.result.current).toMatchObject({ data: kept, refreshing: true });
+    await act(async () => undefined);
   });
 
   it("a refused listing says so in place of the hold and offers the support alone (WP-95)", async () => {

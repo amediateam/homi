@@ -221,6 +221,16 @@ describe("the legacy layer", () => {
     }
   });
 
+  it("has the two texts of `index-DCrcEeq-.js` for a check that asks for photos (WP-113)", () => {
+    const values = (key: string) => locales.map((locale) => flatten(layers[locale]!)[key]);
+    expect(values("own.reviewPhotos")).toEqual([
+      "Для проверки нужны ещё фото: комната целиком, кухня, ванная.",
+      "Tekshiruv uchun yana rasm kerak: xona toʻliq, oshxona, hammom.",
+      "The check needs more photos: the whole room, the kitchen, the bathroom.",
+    ]);
+    expect(values("own.addPhotos")).toEqual(["Добавить фото", "Rasm qoʻshish", "Add photos"]);
+  });
+
   it("moves exactly the listed leaf-and-prefix keys to <key>._ and renames nothing else", () => {
     expect(leafAndPrefix).toEqual([
       "contact.who",

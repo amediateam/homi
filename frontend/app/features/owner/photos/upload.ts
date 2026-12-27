@@ -72,7 +72,7 @@ function attempt(id: string, photo: Blob, onProgress: (share: number) => void, s
  */
 export async function uploadPhoto(id: string, photo: Blob, onProgress: (share: number) => void, signal?: AbortSignal): Promise<ApiResult<OwnerListingBody>> {
   const first = await attempt(id, photo, onProgress, signal);
-  if (first.ok || first.error !== "unauthorized" || !(await reauthenticate())) {
+  if (first.ok || first.error !== "unauthorized" || !(await reauthenticate()) || signal?.aborted) {
     return first;
   }
   return attempt(id, photo, onProgress, signal);

@@ -7,6 +7,7 @@ import { useAction } from "@/lib/actions/useAction";
 import { tg } from "@/lib/telegram";
 import { currentToast, dismissToast, showToast, TOAST_ACTION_MS } from "@/lib/ui/toast";
 
+import type { FlushResult } from "../form/autosave";
 import type { OwnerPhoto } from "../normalize";
 import { invalidateOwner, type OwnerListingBody, putOwnerListing } from "../store";
 import { shrinkPhoto } from "./shrinkPhoto";
@@ -32,8 +33,8 @@ export interface Photos {
   add: (files: readonly File[]) => Promise<void>;
   makeCover: (id: string) => Promise<void>;
   remove: (id: string) => void;
-  /** Finish waiting deletes before uploading, continuing, publishing or closing; `false` when one failed. */
-  flushDeletes: () => Promise<boolean>;
+  /** Finish waiting deletes before uploading, continuing, publishing or closing. */
+  flushDeletes: () => Promise<FlushResult>;
 }
 
 /** How long a new photo carries its tick. */
@@ -71,15 +72,26 @@ export function usePhotos({
   const visible = all.filter((photo) => !hidden.has(photo.id));
   const pending = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; toastId: number | undefined }>());
   const upload = useRef<AbortController | null>(null);
+  const disabled = useRef(false);
   /** False once the form is hidden or gone: files picked after that are not sent. */
   const shown = useRef(false);
   useEffect(() => {
     shown.current = true;
+    disabled.current = false;
     return () => {
       shown.current = false;
       upload.current?.abort();
     };
   }, []);
+
+  const disable = useCallback(() => {
+    if (!disabled.current) {
+      disabled.current = true;
+      upload.current?.abort();
+      setError(null);
+      onDisabled();
+    }
+  }, [onDisabled]);
 
   const onLocked = useCallback(() => {
     upload.current?.abort();
@@ -93,7 +105,8 @@ export function usePhotos({
   }, []);
 
   /** The deletes on their way: `flushDeletes` waits for them too. */
-  const sending = useRef(new Set<Promise<boolean>>());
+  const sending = useRef(new Set<Promise<FlushResult>>());
+  const flushing = useRef(false);
   const send = useCallback(
     (photo: string) => {
       const waiting = pending.current.get(photo);
@@ -105,33 +118,52 @@ export function usePhotos({
       if (waiting.toastId !== undefined) {
         dismissToast("app", waiting.toastId);
       }
-      const run = (async () => {
+      const run = (async (): Promise<FlushResult> => {
         const result = await remove({ id: listingId, photo });
         if (result.ok) {
           accept(result.data);
-          return true;
+          setError((current) => current?.key === "common.saveFailed" ? null : current);
+          return { ok: true };
         }
         setHidden((set) => new Set([...set].filter((id) => id !== photo)));
+        if (result.code === "owner_disabled") {
+          disable();
+          return { ok: false, error: "disabled" };
+        }
         if (result.code === "owner_listing_locked") {
           onLocked();
-        } else {
+          return { ok: false, error: "locked" };
+        }
+        // A flush reports the whole batch once, including a delete already sent by its timer.
+        if (!flushing.current) {
           tg.haptic.error();
           setError({ key: "common.saveFailed" });
         }
-        return false;
+        return { ok: false, error: "failed" };
       })();
       sending.current.add(run);
       void run.finally(() => sending.current.delete(run));
       return run;
     },
-    [remove, listingId, accept, onLocked],
+    [remove, listingId, accept, onLocked, disable],
   );
 
-  const flushDeletes = useCallback(async () => {
+  const flushDeletes = useCallback(async (): Promise<FlushResult> => {
     for (const photo of pending.current.keys()) {
       void send(photo);
     }
-    return (await Promise.all([...sending.current])).every(Boolean);
+    flushing.current = true;
+    const results = await Promise.all(sending.current);
+    flushing.current = false;
+    for (const error of ["disabled", "locked", "failed"] as const) {
+      if (results.some((result) => !result.ok && result.error === error)) {
+        if (error === "failed") {
+          setError({ key: "common.saveFailed" });
+        }
+        return { ok: false, error };
+      }
+    }
+    return { ok: true };
   }, [send]);
 
   const add = useCallback(
@@ -149,8 +181,12 @@ export function usePhotos({
       const controller = new AbortController();
       upload.current = controller;
       const { signal } = controller;
-      if (!(await flushDeletes())) {
+      const deleted = await flushDeletes();
+      if (!deleted.ok) {
         // The photo is back and so is its place: the batch would end in «Не больше N фото.».
+        if (deleted.error === "failed") {
+          tg.haptic.error();
+        }
         setTiles([]);
         return;
       }
@@ -195,7 +231,7 @@ export function usePhotos({
         tg.haptic.error();
         if (result.code === "owner_disabled") {
           setTiles([]);
-          onDisabled();
+          disable();
           return;
         }
         const text = photoErrorKey(result);
@@ -207,7 +243,7 @@ export function usePhotos({
       }
       setTiles([]);
     },
-    [busy, limit, visible.length, all, flushDeletes, listingId, accept, onLocked, onDisabled],
+    [busy, limit, visible.length, all, flushDeletes, listingId, accept, onLocked, disable],
   );
 
   const makeCover = useCallback(
@@ -222,12 +258,14 @@ export function usePhotos({
         accept(result.data);
       } else if (result.code === "owner_listing_locked") {
         onLocked();
+      } else if (result.code === "owner_disabled") {
+        disable();
       } else {
         tg.haptic.error();
         setError({ key: "own.photoFailed" });
       }
     },
-    [all, hidden, order, listingId, accept, onLocked],
+    [all, hidden, order, listingId, accept, onLocked, disable],
   );
 
   const removePhoto = useCallback(

@@ -1,6 +1,6 @@
 import { fakeTelegram, type FakeTelegram } from "@homi/testing";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import { StrictMode } from "react";
+import { Activity, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActionResult } from "@/lib/actions/run";
@@ -10,7 +10,9 @@ const state = vi.hoisted(() => ({
   read: vi.fn(() => new Promise(() => undefined)),
   upload: vi.fn(),
   remove: vi.fn(),
+  publish: vi.fn(),
   close: vi.fn(async () => undefined),
+  back: vi.fn(),
   push: vi.fn(),
   replace: vi.fn(),
   me: { city: "tashkent" } as { city: string | null } | null,
@@ -27,10 +29,10 @@ vi.mock("@/lib/actions/owner", () => ({
   orderOwnerPhotos: vi.fn(),
   deleteOwnerPhoto: state.remove,
   setContactMode: vi.fn(),
-  publishOwnerListing: vi.fn(),
+  publishOwnerListing: state.publish,
 }));
 vi.mock("@/lib/actions/useAction", () => ({ useAction: (action: (input: unknown) => unknown) => (input: unknown) => action(input) }));
-vi.mock("@/lib/navigation/nav", () => ({ nav: { push: state.push, replace: state.replace, back: vi.fn(), tab: vi.fn() } }));
+vi.mock("@/lib/navigation/nav", () => ({ nav: { push: state.push, replace: state.replace, back: state.back, tab: vi.fn() } }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(state.query) }));
 vi.mock("@/i18n/navigation", () => ({ usePathname: () => "/owner/01JF0000000000000000000004" }));
 
@@ -40,7 +42,7 @@ import { DoneStep } from "@/features/owner/steps/DoneStep";
 import { ModeStep } from "@/features/owner/steps/ModeStep";
 import { resetResources } from "@/lib/data/useResource";
 import { resetReference } from "@/lib/reference/useReference";
-import { currentToast, dismissToast } from "@/lib/ui/toast";
+import { currentToast, dismissToast, TOAST_ACTION_MS } from "@/lib/ui/toast";
 
 import { cityOf, feedReference } from "../helpers/reference";
 import { deferred, withIntl } from "../settings/harness";
@@ -58,6 +60,14 @@ const listingOf = (overrides: Record<string, unknown> = {}, form: Record<string,
 
 let fake: FakeTelegram | null = null;
 const ok: ActionResult<unknown> = { ok: true, data: { id: ID }, meta: { source: "stub" } };
+const failedDelete = { ok: false, error: "server", status: 500, method: "DELETE", path: "owner" };
+const disabledDelete = { ...failedDelete, error: "forbidden", status: 403, code: "owner_disabled" };
+const photos = Array.from({ length: 3 }, (_, i) => ({ id: String(i), url: `https://cdn.test/${i}.jpg` }));
+const photoInput = () => document.querySelector<HTMLInputElement>("[data-photo-input]")!;
+function removeFirstPhoto() {
+  fireEvent.click(document.querySelector("[data-photo]")!);
+  fireEvent.click(document.querySelector('[data-action="remove-photo"]')!);
+}
 const next = () => document.querySelector<HTMLButtonElement>('[data-action="next"]')!;
 const done = () => document.querySelector<HTMLButtonElement>('[data-action="done-close"]')!;
 const review = { status: "paused", held: true, review: true, review_photos: true };
@@ -72,6 +82,8 @@ beforeEach(() => {
   state.close.mockClear();
   state.upload.mockReset();
   state.remove.mockReset();
+  state.publish.mockReset();
+  state.back.mockClear();
   state.push.mockReset();
   state.replace.mockReset();
   state.me = { city: "tashkent" };
@@ -131,29 +143,35 @@ describe("Questionnaire (WP-81, SCR-052)", () => {
     const removed = deferred<ActionResult<unknown>>();
     state.upload.mockReturnValueOnce(uploaded.promise);
     state.remove.mockReturnValueOnce(removed.promise);
-    const listing = listingOf(review);
+    const listing = listingOf({ ...review, photos });
     render(withIntl(<Questionnaire listing={listing} />));
-    await act(async () => fireEvent.change(document.querySelector("[data-photo-input]")!, { target: { files: [new File(["x"], "room.jpg")] } }));
+    await act(async () => fireEvent.change(photoInput(), { target: { files: [new File(["x"], "room.jpg")] } }));
     expect(state.upload).toHaveBeenCalledTimes(1);
     expect(done().disabled).toBe(true);
     await act(async () => uploaded.resolve(ok));
     expect(done().disabled).toBe(false);
 
-    fireEvent.click(document.querySelector("[data-photo]")!);
-    fireEvent.click(document.querySelector('[data-action="remove-photo"]')!);
+    removeFirstPhoto();
+    fireEvent.click(document.querySelectorAll("[data-photo]")[1]!);
     fireEvent.click(done());
     expect(state.remove).toHaveBeenCalledWith({ id: ID, photo: listing.photos[0]!.id });
     expect(state.close).not.toHaveBeenCalled();
+    for (const action of ["add-photo", "cover", "remove-photo"]) {
+      expect(document.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!.disabled).toBe(true);
+    }
+    expect(photoInput().disabled).toBe(true);
+    fireEvent.change(photoInput(), { target: { files: [new File(["x"], "late.jpg")] } });
+    expect(document.querySelector("[data-upload]")).toBeNull();
     await act(async () => removed.resolve(ok));
+    expect(state.upload).toHaveBeenCalledTimes(1);
     expect(state.close).toHaveBeenCalledTimes(1);
     expect(state.push).not.toHaveBeenCalled();
   });
 
   it("stays open with the photo back when its delete failed", async () => {
-    state.remove.mockResolvedValueOnce({ ok: false, error: "server", status: 500, method: "DELETE", path: "owner" });
+    state.remove.mockResolvedValueOnce(failedDelete);
     render(withIntl(<Questionnaire listing={listingOf(review)} />));
-    fireEvent.click(document.querySelector("[data-photo]")!);
-    fireEvent.click(document.querySelector('[data-action="remove-photo"]')!);
+    removeFirstPhoto();
     fireEvent.click(done());
     expect(done().disabled).toBe(true);
     await act(async () => undefined);
@@ -167,13 +185,27 @@ describe("Questionnaire (WP-81, SCR-052)", () => {
     const removed = deferred<ActionResult<unknown>>();
     state.remove.mockReturnValueOnce(removed.promise);
     render(withIntl(<Questionnaire listing={listingOf(review)} />));
-    fireEvent.click(document.querySelector("[data-photo]")!);
-    fireEvent.click(document.querySelector('[data-action="remove-photo"]')!);
+    removeFirstPhoto();
     fireEvent.click(done());
     const from = window.location.href;
     window.history.replaceState(null, "", "/ru/settings/owner");
     await act(async () => removed.resolve(ok));
     window.history.replaceState(null, "", from);
+    expect(state.close).not.toHaveBeenCalled();
+  });
+
+  it("a pending «Готово» cannot close a later opening of the same form", async () => {
+    const removed = deferred<ActionResult<unknown>>();
+    state.remove.mockReturnValueOnce(removed.promise);
+    const form = (mode: "visible" | "hidden") => withIntl(<Activity mode={mode}><Questionnaire listing={listingOf(review)} /></Activity>);
+    const view = render(form("visible"));
+    removeFirstPhoto();
+    fireEvent.click(done());
+    expect(done().disabled).toBe(true);
+    view.rerender(form("hidden"));
+    view.rerender(form("visible"));
+    expect(done().disabled).toBe(false);
+    await act(async () => removed.resolve(ok));
     expect(state.close).not.toHaveBeenCalled();
   });
 
@@ -190,6 +222,22 @@ describe("Questionnaire (WP-81, SCR-052)", () => {
     expect(document.querySelector('[data-focus="price"]')).not.toBeNull();
     expect(next()).not.toBeNull();
     expect(done()).toBeNull();
+  });
+
+  it("uploads a choice from the same system picker after review ends", async () => {
+    state.upload.mockResolvedValueOnce(ok);
+    const view = render(withIntl(<Questionnaire listing={listingOf(review)} />));
+    const input = photoInput();
+    const opened = vi.fn();
+    input.addEventListener("click", opened);
+    fireEvent.click(document.querySelector('[data-action="add-photo"]')!);
+    expect(opened).toHaveBeenCalledOnce();
+
+    view.rerender(withIntl(<Questionnaire listing={listingOf({ status: "active" })} />));
+    expect(photoInput()).toBe(input);
+    const file = new File(["x"], "room.jpg");
+    await act(async () => fireEvent.change(input, { target: { files: [file] } }));
+    expect(state.upload.mock.calls[0]?.[1]).toBe(file);
   });
 
   it("renders the sections in order with the draft's title; «Дальше: подтвердить номер» without a phone", () => {
@@ -332,6 +380,85 @@ describe("Questionnaire (WP-81, SCR-052)", () => {
     expect(notified()).toContain("error");
     expect(note()).toContain("Не получилось сохранить");
     expect(state.push).not.toHaveBeenCalled();
+  });
+
+  it("«Дальше» stops before saving or navigating when pending deletes fail, with one error haptic", async () => {
+    state.remove.mockResolvedValue(failedDelete);
+    render(withIntl(<Questionnaire listing={listingOf({ photos })} />));
+    fireEvent.click(document.querySelector('[data-rooms="4"]')!);
+    removeFirstPhoto();
+    removeFirstPhoto();
+    await act(async () => fireEvent.click(next()));
+
+    expect(state.remove).toHaveBeenCalledTimes(2);
+    expect(state.update).not.toHaveBeenCalled();
+    expect(state.push).not.toHaveBeenCalled();
+    expect(notified()).toEqual(["error"]);
+    expect(note()).toContain("Не получилось сохранить");
+
+    // The retry that succeeds takes both lines away without another «Дальше».
+    state.remove.mockResolvedValue(ok);
+    removeFirstPhoto();
+    await act(() => vi.advanceTimersByTimeAsync(TOAST_ACTION_MS));
+    expect(state.remove).toHaveBeenCalledTimes(3);
+    expect(document.querySelector("[data-photo-error]")).toBeNull();
+    expect(note() ?? "").not.toContain("Не получилось сохранить");
+  });
+
+  it("«Дальше» takes no second tap and no photo change while a delete is on its way, and opens one step", async () => {
+    const removed = deferred<ActionResult<unknown>>();
+    state.remove.mockReturnValueOnce(removed.promise);
+    render(withIntl(<Questionnaire listing={listingOf({ photos })} />));
+    removeFirstPhoto();
+    fireEvent.click(next());
+    expect(next().disabled).toBe(true);
+    expect(photoInput().disabled).toBe(true);
+    expect(document.querySelector<HTMLButtonElement>("[data-photo]")!.disabled).toBe(true);
+    fireEvent.click(next());
+
+    await act(async () => removed.resolve(ok));
+    expect(state.push.mock.calls).toEqual([[`/owner/${ID}/phone`]]);
+    expect(next().disabled).toBe(false);
+  });
+
+  it("a pending «Дальше» opens no step over a later opening of the same form", async () => {
+    const removed = deferred<ActionResult<unknown>>();
+    state.remove.mockReturnValueOnce(removed.promise);
+    const form = (mode: "visible" | "hidden") => withIntl(<Activity mode={mode}><Questionnaire listing={listingOf({ photos })} /></Activity>);
+    const view = render(form("visible"));
+    removeFirstPhoto();
+    fireEvent.click(next());
+    view.rerender(form("hidden"));
+    view.rerender(form("visible"));
+    await act(async () => removed.resolve(ok));
+    expect(state.push).not.toHaveBeenCalled();
+  });
+
+  it("«Дальше» stops without a save-failed text when the delete finds the listing locked", async () => {
+    state.remove.mockResolvedValueOnce({ ...failedDelete, error: "conflict", status: 409, code: "owner_listing_locked" });
+    render(withIntl(<Questionnaire listing={listingOf({ photos })} />));
+    removeFirstPhoto();
+    await act(async () => fireEvent.click(next()));
+
+    expect(state.push).not.toHaveBeenCalled();
+    expect(note() ?? "").not.toContain("Не получилось сохранить");
+  });
+
+  it.each([
+    { reason: "failed", answer: failedDelete, backs: 1, closes: 0 },
+    { reason: "disabled", answer: disabledDelete, backs: 0, closes: 1 },
+  ])("a $reason delete stops publish in the mode step and leaves it only once", async ({ answer, backs, closes }) => {
+    state.remove.mockResolvedValueOnce(answer);
+    render(withIntl(<Questionnaire listing={listingOf({ photos, phone_set: true })}><ModeStep /></Questionnaire>));
+    fireEvent.click(document.querySelector('[data-rooms="4"]')!);
+    removeFirstPhoto();
+    await act(async () => fireEvent.click(document.querySelector('[data-action="publish"]')!));
+
+    expect(state.update).not.toHaveBeenCalled();
+    expect(state.publish).not.toHaveBeenCalled();
+    expect(state.back).toHaveBeenCalledTimes(backs);
+    expect(state.close).toHaveBeenCalledTimes(closes);
+    expect(notified()).toEqual(["error"]);
   });
 
   it("another city clears the district and the point and offers «Вернуть», which restores them (DEV-058)", async () => {

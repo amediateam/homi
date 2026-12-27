@@ -72,6 +72,11 @@ it('shows the review on publish, show and list and allows photo changes througho
     'more photos without a code' => ['review_photos_no_code', null, true],
 ]);
 
+it('answers no hold and no review for a listing let or removed out of either', function (string $scenario, string $status): void {
+    $this->putJson('/api/v1/owner/listings/'.OWNER_COMPLETE.'/status', ['status' => $status], ['X-Stub-Scenario' => $scenario])->assertOk()
+        ->assertJson(['data' => ['status' => $status, 'held' => false, 'hold_reason' => null, 'review' => false, 'review_code' => null, 'review_photos' => false]]);
+})->with(['review_photos', 'held_check'])->with(['rented', 'removed']);
+
 it('keeps photo changes locked outside review with 409 owner_listing_locked', function (string $scenario): void {
     $headers = ['X-Stub-Scenario' => $scenario];
     $url = '/api/v1/owner/listings/'.OWNER_COMPLETE;

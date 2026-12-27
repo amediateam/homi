@@ -409,7 +409,8 @@ source-of-truth: git log, docs/ai/reports/phase-2.md, docs/ai/reports/phase-4-pl
   review with `review_photos` asks for photos on the card and the panel. In review the three photo methods work; the
   form, the contact mode and the deletion stay locked (`photosLocked()` of the data object, `inReview()` and `photosAsked()` of
   `features/owner/status.ts`), and the form shows the photos alone (`form/PhotosOnly.tsx`). HOMI's server never asks
-  (DEC-73). Lead decisions L1–L10 in the specification.
+  (DEC-73). Lead decisions L1–L10 in the specification. A fix round (branch `fix/owner-photo-deletes`): a delete of a
+  photo that failed no longer lets the owner form go on, in ordinary drafts too.
 - **WP-95 (#301, 2026-12-25; Mini App and backend, one new answer field and one error code, no env key or migration; not
   deployed):** the catch-up with legacy `index-cC-e-lty` (r61; its intake is in the same pull request). `refused` on the
   owner answers with its done screen, status, note and actions; `review` without a code says that the video has come;
