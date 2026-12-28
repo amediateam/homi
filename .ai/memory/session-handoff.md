@@ -40,7 +40,7 @@ Written for whoever continues the **development track**. The servers' state is i
 7. `telegram.uz` has to push: `docs/api/intake-telegram-uz-request.md`, `docs/api/intake.md`. Its real data was never seen.
 
 ## Gotchas learned this session
-- Never pipe `make dev-start`: the servers keep the pipe open and the command hangs. Write to a file: `make dev-start > file 2>&1`.
+- Until 2026-12-28 `make dev-stop` left Horizon running, one more after every restart, and a piped `make dev-start` hung. On a checkout started before the fix, `make dev-stop` ends the leftovers too.
 - The owner Playwright specs need port 3001: `make dev-stop` first, then `HOMI_E2E_API_PORT=8090 scripts/dev/e2e-local.sh <specs>`; `owner-off.spec.ts` runs with `E2E_RADARS_OFF=1`. The `e2e` job of CI takes 42 to 44 minutes.
 - Codex can lose its quota in the middle of a writing run (exit 76): read the diff, finish and test it. Check a "blocker" against the business rules first: one asked to hold back the autosave, which BR-APP-079 wants independent.
 - A page below a layer reads the layer's `?focus=` as its own (KI-43): «Мои объявления» closed the form opened over it.
