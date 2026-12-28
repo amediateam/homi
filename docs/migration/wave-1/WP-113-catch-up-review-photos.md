@@ -60,9 +60,9 @@ Technical decisions, without DEC ids. "Legacy" is release `index-DCrcEeq-.js`.
   limit `own.photosMax` under it; and one full-width primary button `own.doneClose` («Готово»), disabled while photos
   upload. No other field, no demand line and no demand request, no city written by default, no «Дальше».
   «Готово» first sends the deletes that still wait in their «Вернуть» window, then closes the form to the page below; when
-  a delete fails it stays, with the photo back and `common.saveFailed`. While «Готово» waits for the deletes nothing on
-  the page can be changed. The questionnaire draws the file input once, outside both pages, so files picked while the
-  review starts or ends are uploaded too.
+  a delete fails it stays, with the photo back and `common.saveFailed`. While «Готово» waits for the deletes, and until
+  the page below shows, nothing on the page can be changed. The questionnaire draws the file input once, outside both
+  pages, so files picked while the review starts or ends are uploaded too.
   Only what the questionnaire draws changes: its hooks, `OwnerFormContext` and the steps over it stay, so the mode and the
   done step work when the publish itself answers a review, and a batch goes on when the review ends meanwhile. `?focus=`
   is consumed as in the whole form.
@@ -91,8 +91,9 @@ Technical decisions, without DEC ids. "Legacy" is release `index-DCrcEeq-.js`.
   comes back with `common.saveFailed` and the batch is not sent. And `409 owner_listing_locked` on an
   upload, a delete or an order reads the listing again and ends the batch, instead of «Попробуйте ещё раз». The others
   hold in ordinary drafts too. A delete that failed also stops «Дальше» and the publish (in the mode step it goes back to
-  the questionnaire). `403 owner_disabled` on a delete or an order closes the form as an upload does. An upload that was
-  given up is not repeated after the sign-in. The save-failed line under the photos and the one of the footer go with the
+  the questionnaire); the edited fields still save on their own 600 ms timer (BR-APP-079). `403 owner_disabled` on a
+  delete or an order closes the form as an upload does. An upload that was given up is not repeated after the sign-in. The
+  save-failed line under the photos and the one of the footer go with the
   next delete that succeeds. While «Дальше» waits for the deletes and the save it takes no second tap and no photo
   change, and its answer opens no step once the form was left.
 

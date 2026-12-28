@@ -104,9 +104,10 @@ export function usePhotos({
     invalidateOwner();
   }, []);
 
-  /** The deletes on their way: `flushDeletes` waits for them too. */
-  const sending = useRef(new Set<Promise<FlushResult>>());
-  const flushing = useRef(false);
+  /** The deletes on their way, by photo: `flushDeletes` waits for them too. */
+  const sending = useRef(new Map<string, Promise<FlushResult>>());
+  /** Those a flush waits for: it reports their failure once for the batch. Any other delete reports its own. */
+  const awaited = useRef(new Set<string>());
   const send = useCallback(
     (photo: string) => {
       const waiting = pending.current.get(photo);
@@ -134,15 +135,17 @@ export function usePhotos({
           onLocked();
           return { ok: false, error: "locked" };
         }
-        // A flush reports the whole batch once, including a delete already sent by its timer.
-        if (!flushing.current) {
+        if (!awaited.current.has(photo)) {
           tg.haptic.error();
           setError({ key: "common.saveFailed" });
         }
         return { ok: false, error: "failed" };
       })();
-      sending.current.add(run);
-      void run.finally(() => sending.current.delete(run));
+      sending.current.set(photo, run);
+      void run.finally(() => {
+        sending.current.delete(photo);
+        awaited.current.delete(photo);
+      });
       return run;
     },
     [remove, listingId, accept, onLocked, disable],
@@ -152,9 +155,10 @@ export function usePhotos({
     for (const photo of pending.current.keys()) {
       void send(photo);
     }
-    flushing.current = true;
-    const results = await Promise.all(sending.current);
-    flushing.current = false;
+    for (const photo of sending.current.keys()) {
+      awaited.current.add(photo);
+    }
+    const results = await Promise.all(sending.current.values());
     for (const error of ["disabled", "locked", "failed"] as const) {
       if (results.some((result) => !result.ok && result.error === error)) {
         if (error === "failed") {

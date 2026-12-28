@@ -194,6 +194,21 @@ describe("Questionnaire (WP-81, SCR-052)", () => {
     expect(state.close).not.toHaveBeenCalled();
   });
 
+  it("«Готово» keeps the photos locked until the page below shows", async () => {
+    const closed = deferred<undefined>();
+    state.close.mockReturnValueOnce(closed.promise);
+    render(withIntl(<Questionnaire listing={listingOf({ ...review, photos })} />));
+    await act(async () => fireEvent.click(done()));
+
+    expect(state.close).toHaveBeenCalledTimes(1);
+    expect(photoInput().disabled).toBe(true);
+    expect(done().disabled).toBe(true);
+    expect(document.querySelector<HTMLButtonElement>("[data-photo]")!.disabled).toBe(true);
+
+    await act(async () => closed.resolve(undefined));
+    expect(done().disabled).toBe(false);
+  });
+
   it("a pending «Готово» cannot close a later opening of the same form", async () => {
     const removed = deferred<ActionResult<unknown>>();
     state.remove.mockReturnValueOnce(removed.promise);
@@ -396,6 +411,11 @@ describe("Questionnaire (WP-81, SCR-052)", () => {
     expect(notified()).toEqual(["error"]);
     expect(note()).toContain("Не получилось сохранить");
 
+    // The edit itself is not held back by a photo: the autosave sends it at its own time (BR-APP-079).
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(state.update.mock.calls).toEqual([[{ id: ID, fields: { rooms: 4, room: false } }]]);
+    expect(state.push).not.toHaveBeenCalled();
+
     // The retry that succeeds takes both lines away without another «Дальше».
     state.remove.mockResolvedValue(ok);
     removeFirstPhoto();
@@ -441,7 +461,10 @@ describe("Questionnaire (WP-81, SCR-052)", () => {
     await act(async () => fireEvent.click(next()));
 
     expect(state.push).not.toHaveBeenCalled();
+    expect(state.close).not.toHaveBeenCalled();
     expect(note() ?? "").not.toContain("Не получилось сохранить");
+    expect(document.querySelector("[data-photo-error]")).toBeNull();
+    expect(document.querySelectorAll("[data-photo]")).toHaveLength(photos.length);
   });
 
   it.each([

@@ -186,15 +186,16 @@ export function Questionnaire({ listing, children }: { listing: OwnerListingView
     if (token !== opening.current) {
       return;
     }
-    setWaiting(false);
     if (!deleted.ok) {
       if (deleted.error === "failed") {
         tg.haptic.error();
       }
-      return;
-    }
-    if (window.location.pathname === from) {
+    } else if (window.location.pathname === from) {
+      // The photos stay locked until the page below shows: a change made meanwhile would be cut short.
       await closeOwnerForm();
+    }
+    if (token === opening.current) {
+      setWaiting(false);
     }
   };
 

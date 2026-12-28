@@ -1,3 +1,4 @@
+import { fakeTelegram } from "@homi/testing";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -23,6 +24,7 @@ vi.mock("@/lib/session/bootstrap", () => ({ refresh: vi.fn(), reauthenticate: vi
 
 import { usePhotos } from "@/features/owner/photos/usePhotos";
 import { failureOf } from "@/lib/api/errors";
+import { tg } from "@/lib/telegram";
 import { TOAST_ACTION_MS, currentToast, dismissToast, showToast } from "@/lib/ui/toast";
 
 import { deferred } from "../settings/harness";
@@ -190,12 +192,15 @@ describe("usePhotos (WP-81, BR-APP-082, DEV-057)", () => {
       batch = result.current.add([file("a.jpg"), file("b.jpg")]);
     });
     expect(state.upload).toHaveBeenCalledTimes(1);
+    const haptic = vi.spyOn(tg.haptic, "error");
     await act(() => result.current.makeCover(P2.id));
     await act(async () => {
       first.resolve(listing([P1, P2, P3]));
       await batch;
     });
 
+    expect(haptic).not.toHaveBeenCalled();
+    haptic.mockRestore();
     expect(state.upload).toHaveBeenCalledTimes(1);
     expect(state.invalidate).toHaveBeenCalledTimes(1);
     expect(result.current.error).toBeNull();
@@ -259,6 +264,52 @@ describe("usePhotos (WP-81, BR-APP-082, DEV-057)", () => {
     state.remove.mockClear();
     await act(() => vi.advanceTimersByTimeAsync(TOAST_ACTION_MS));
     expect(state.remove).not.toHaveBeenCalled();
+  });
+
+  it("a flush speaks only for the deletes it waits for: a later one that fails is told once", async () => {
+    const fake = fakeTelegram({ version: "8.0" });
+    const errors = () => fake.calls.filter((call) => call.member === "HapticFeedback.notificationOccurred").map((call) => call.args[0]);
+    const first = deferred<ActionResult<unknown>>();
+    const second = deferred<ActionResult<unknown>>();
+    const third = deferred<ActionResult<unknown>>();
+    state.remove.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise).mockReturnValueOnce(third.promise);
+    const { result } = hook([P1, P2, P3]);
+    try {
+      act(() => result.current.remove(P1.id));
+      const flushed = result.current.flushDeletes();
+      // Two overlapping flushes: the end of the first must not make the hook speak for the second.
+      act(() => result.current.remove(P2.id));
+      const again = result.current.flushDeletes();
+      await act(async () => first.resolve(listing([P2, P3])));
+      await expect(flushed).resolves.toEqual({ ok: true });
+      await act(async () => second.resolve(failure(500, "server_error")));
+      await expect(again).resolves.toEqual({ ok: false, error: "failed" });
+      expect(errors()).toEqual([]);
+      expect(result.current.error).toEqual({ key: "common.saveFailed" });
+
+      // No flush waits for this one, so it reports itself.
+      act(() => result.current.remove(P3.id));
+      await act(() => vi.advanceTimersByTimeAsync(TOAST_ACTION_MS));
+      await act(async () => third.resolve(failure(500, "server_error")));
+      expect(errors()).toEqual(["error"]);
+    } finally {
+      fake.uninstall();
+    }
+  });
+
+  it("a delete that its own timer sends while a flush waits for another reports its own failure", async () => {
+    const first = deferred<ActionResult<unknown>>();
+    state.remove.mockReturnValueOnce(first.promise).mockResolvedValueOnce(failure(500, "server_error"));
+    const { result } = hook([P1, P2]);
+    act(() => result.current.remove(P1.id));
+    const flushed = result.current.flushDeletes();
+    act(() => result.current.remove(P2.id));
+    await act(() => vi.advanceTimersByTimeAsync(TOAST_ACTION_MS));
+
+    expect(result.current.error).toEqual({ key: "common.saveFailed" });
+    expect(result.current.photos).toEqual([P2]);
+    await act(async () => first.resolve(listing([P2])));
+    await expect(flushed).resolves.toEqual({ ok: true });
   });
 
   it("a delete still waiting is sent when the form unmounts", async () => {
