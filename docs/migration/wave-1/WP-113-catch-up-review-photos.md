@@ -3,7 +3,7 @@
 | Field | Value |
 | ----- | ----- |
 | Stage | B (the Mini App) |
-| Status | REVIEW (#349, built with its intake in one pull request) |
+| Status | WAITING (#349, built with its intake in one pull request, and the fixes of its review #350; production track: the regular deploy) |
 | Depends on | intake `index-DCrcEeq-` ([baseline.md](baseline.md#built-code-behind-the-pin), rows 87 and 88), WP-80, WP-81, WP-82, WP-94, WP-95 |
 | Size | about 1,000 changed lines with tests, M |
 | Behaviour reference | `03` SCR-052, SCR-057, SCR-059, BR-APP-141, LB-APP-106, LB-APP-107; `08` API-037, API-039, API-041 … API-043; `02` BR-API-201, BR-API-203, Q-API-098; `24` DEC-160, Q-SYS-010; WP-33's seven scenarios of the release |
