@@ -65,6 +65,7 @@ Version pins (`.node-version`, `packageManager`, composer platform, PHP extensio
 | `https://cdn.homi.loc/...` → 404 | file not under `backend/storage/app/public`; `make dev-storage` recreates the directory and `health.txt` |
 | Queued jobs never run | `.env` still has `QUEUE_CONNECTION=database`; Horizon consumes Redis only (ADR-0005) |
 | Next dev server port in use | `make dev-stop` frees the ports; otherwise `lsof -nP -iTCP:3001` |
+| `horizon: already running without a pid file`, or jobs run with old code | a Horizon that no pid file names still takes jobs from the queues. `make dev-stop` ends every background Horizon of this checkout; one that runs in an open terminal or under `composer run dev` is left alone |
 | A Playwright spec waits for `data-session="ready"`, or the local API answers `429` or `500` | the shared local API met its rate limit (KI-32) or cannot reach its database; run the spec with `scripts/dev/e2e-local.sh`, which starts its own API on SQLite |
 | HMR not working through nginx | the app host must be listed in `allowedDevOrigins` in that app's `next.config.ts` |
 | Telegram webhook tests | `.loc` is unreachable from Telegram; expose `hook.homi.loc` through an HTTPS tunnel and register the **dev** bot only, with `php artisan telegram:webhook set` ([telegram-webhook.md](telegram-webhook.md)) |
