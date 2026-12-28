@@ -98,6 +98,7 @@ export function PhotoGrid({
   tiles,
   arrived,
   busy,
+  disabled,
   error,
   limit,
   onAdd,
@@ -108,14 +109,14 @@ export function PhotoGrid({
   tiles: readonly UploadTile[];
   arrived: ReadonlySet<string>;
   busy: boolean;
+  disabled: boolean;
   error: PhotoError | null;
   limit: number;
-  onAdd: (files: File[]) => void;
+  onAdd: () => void;
   onCover: (id: string) => void;
   onRemove: (id: string) => void;
 }) {
   const t = useTranslations();
-  const input = useRef<HTMLInputElement>(null);
   const [menu, setMenu] = useState<string | null>(null);
   // With the menu open, Telegram's Back closes the menu first (SCR-050).
   useLayoutEffect(() => (menu === null ? undefined : takeOverBack(() => setMenu(null))), [menu]);
@@ -128,6 +129,7 @@ export function PhotoGrid({
           <div key={photo.id} className="relative">
             <button
               type="button"
+              disabled={disabled}
               data-photo={photo.id}
               aria-label={t("own.photoMenu")}
               aria-expanded={menu === photo.id}
@@ -153,6 +155,7 @@ export function PhotoGrid({
                   <button
                     type="button"
                     role="menuitem"
+                    disabled={disabled}
                     data-action="cover"
                     className="px-2 py-2 text-left"
                     onClick={() => {
@@ -166,6 +169,7 @@ export function PhotoGrid({
                 <button
                   type="button"
                   role="menuitem"
+                  disabled={disabled}
                   data-action="remove-photo"
                   className="px-2 py-2 text-left text-danger"
                   onClick={() => {
@@ -187,28 +191,16 @@ export function PhotoGrid({
         {busy || full ? null : (
           <button
             type="button"
+            disabled={disabled}
             data-action="add-photo"
             aria-label={t("own.addPhoto")}
-            onClick={() => input.current?.click()}
+            onClick={onAdd}
             className="grid aspect-square place-items-center rounded-medium border border-dashed border-sep bg-fill text-hint"
           >
             {photos.length === 0 ? <Camera size={24} aria-hidden /> : <ImagePlus size={24} aria-hidden />}
           </button>
         )}
       </div>
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        multiple
-        hidden
-        data-photo-input=""
-        onChange={(event) => {
-          const files = [...(event.target.files ?? [])];
-          event.target.value = "";
-          onAdd(files);
-        }}
-      />
       {error === null ? null : (
         <p data-photo-error role="alert" className="mt-2 text-[13px] text-danger">
           {error.key === "own.photosMax" ? t(error.key, { n: error.n }) : t(error.key)}

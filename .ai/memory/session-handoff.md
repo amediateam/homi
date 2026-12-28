@@ -22,7 +22,7 @@ Written for whoever continues the **development track**. The servers' state is i
 - **A deploy that includes WP-111 puts all twelve methods of a server on `native`.** WP-105 is in it, as the security review asked.
 - Dependabot, 2026-12-28: #333 merged, #334 to #337 closed; it now offers Radix as one group and no TypeScript 7 (`.github/dependabot.yml`, KI-4). All eight `@radix-ui/*` packages of `@homi/ui` move together, to the release of 2026-12-25: `gh pr list`. Never commit a `minimumReleaseAgeExclude`: pnpm accepts a version 24 hours after its release.
 - The local stack's `homi_db` is a development database on another host. All migrations up to `2026_12_27_160000` are applied and `…170000` follows with #331: `php artisan migrate:status --pending` tells. Its server is PostgreSQL 19: `pg_dump` 18 of the `PATH` refuses it, take the one of `postgresql@19`.
-- WP-113 (#349, 2026-12-28, branch `feat/wp-113-review-photos`): the intake of legacy `index-DCrcEeq-`, an exception to DEC-154 (DEC-160), with its catch-up. The next release of the old product needs a word of its own.
+- WP-113 (#349, 2026-12-28, branch `feat/wp-113-review-photos`): the intake of legacy `index-DCrcEeq-`, an exception to DEC-154 (DEC-160), with its catch-up; #350 carries the fixes of its review. The next release of the old product needs a word of its own.
 - Next numbers: AM-140, KI-98, DEC-161, ADR-0024, WP-114. In the audits: BR-APP-142, BR-API-204, LB-APP-108, Q-API-099.
 - Verify: `gh pr list`; `cd backend && php artisan test --compact --parallel --processes=4`; `scripts/security/scan-secrets.sh tree`.
 

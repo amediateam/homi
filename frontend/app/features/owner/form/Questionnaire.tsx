@@ -131,6 +131,21 @@ export function Questionnaire({ listing, children }: { listing: OwnerListingView
     }
   };
 
+  // Neither «Дальше» nor publish may continue with a photo the owner tried to remove.
+  const flushForm = async () => {
+    const deleted = await photos.flushDeletes();
+    return deleted.ok ? flush() : deleted;
+  };
+
+  /** «Дальше» or «Готово» waits for the photo deletes and the save: no photo changes and no second tap meanwhile. */
+  const [waiting, setWaiting] = useState(false);
+  const opening = useRef(0);
+  useLayoutEffect(() => () => {
+    // Back can hide this form and reopen it at the same path before the answer comes.
+    opening.current += 1;
+    setWaiting(false);
+  }, []);
+
   const onNext = async () => {
     tg.haptic.impact("medium");
     const missing = missingParts(form, photos.photos);
@@ -139,12 +154,19 @@ export function Questionnaire({ listing, children }: { listing: OwnerListingView
       tg.haptic.warning();
       return;
     }
+    const token = opening.current;
     const from = currentAddress();
-    await photos.flushDeletes();
-    const result = await flush();
+    setWaiting(true);
+    const deleted = await photos.flushDeletes();
+    const result = deleted.ok ? await flush() : deleted;
+    if (token !== opening.current) {
+      return;
+    }
+    setWaiting(false);
     if (!result.ok) {
       tg.haptic.error();
-      setFailedNext(true);
+      // A failed delete is told by the photos' own error, which goes when a later delete succeeds.
+      setFailedNext(deleted.ok);
       return;
     }
     setFailedNext(false);
@@ -154,16 +176,26 @@ export function Questionnaire({ listing, children }: { listing: OwnerListingView
     }
   };
 
-  const [closing, setClosing] = useState(false);
   const onDone = async () => {
     tg.haptic.impact("medium");
+    const token = opening.current;
     // The path alone: `?focus=` may leave the address meanwhile.
     const from = window.location.pathname;
-    setClosing(true);
+    setWaiting(true);
     const deleted = await photos.flushDeletes();
-    setClosing(false);
-    if (deleted && window.location.pathname === from) {
+    if (token !== opening.current) {
+      return;
+    }
+    if (!deleted.ok) {
+      if (deleted.error === "failed") {
+        tg.haptic.error();
+      }
+    } else if (window.location.pathname === from) {
+      // The photos stay locked until the page below shows: a change made meanwhile would be cut short.
       await closeOwnerForm();
+    }
+    if (token === opening.current) {
+      setWaiting(false);
     }
   };
 
@@ -181,12 +213,13 @@ export function Questionnaire({ listing, children }: { listing: OwnerListingView
           ? t("own.notEditable")
           : error === "offline"
             ? t("own.editOffline")
-            : failedNext || error === "failed"
+            : failedNext || error === "failed" || photos.error?.key === "common.saveFailed"
               ? t("own.saveFailed")
               : invalid.size > 0
                 ? t("own.fixFields")
                 : demandNote;
 
+  const photoInput = useRef<HTMLInputElement>(null);
   const photoSection = (
     <PhotosSection photos={photos.photos} invalid={highlighted.has("photos")}>
       <PhotoGrid
@@ -194,9 +227,10 @@ export function Questionnaire({ listing, children }: { listing: OwnerListingView
         tiles={photos.tiles}
         arrived={photos.arrived}
         busy={photos.busy}
+        disabled={waiting}
         error={photos.error}
         limit={ownerPhotosLimit}
-        onAdd={(files) => void photos.add(files)}
+        onAdd={() => photoInput.current?.click()}
         onCover={(id) => void photos.makeCover(id)}
         onRemove={photos.remove}
       />
@@ -210,20 +244,33 @@ export function Questionnaire({ listing, children }: { listing: OwnerListingView
         form,
         edit,
         restore: editRaw,
-        // Publish flushes the photo deletes still in their «Вернуть» window too: a deleted photo is never published.
-        flush: async () => {
-          await photos.flushDeletes();
-          return flush();
-        },
+        flush: flushForm,
         current,
         reportInvalid,
       }}
     >
       <div ref={root} data-owner-questionnaire="">
+        {/* A review can start or end while the system picker is open. */}
+        <input
+          ref={photoInput}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          disabled={waiting}
+          data-photo-input=""
+          onChange={(event) => {
+            const files = [...(event.target.files ?? [])];
+            event.target.value = "";
+            if (!waiting) {
+              void photos.add(files);
+            }
+          }}
+        />
         {onlyPhotos ? (
           <PhotosOnly
             listing={listing}
-            busy={photos.busy || closing}
+            busy={photos.busy || waiting}
             fullAt={photos.photos.length >= ownerPhotosLimit && photos.error?.key !== "own.photosMax" ? ownerPhotosLimit : null}
             onDone={() => void onDone()}
           >
@@ -239,7 +286,7 @@ export function Questionnaire({ listing, children }: { listing: OwnerListingView
                 note={note}
                 locked={listing.locked || error === "locked"}
                 phoneSet={listing.phoneSet}
-                busy={saving || photos.busy}
+                busy={saving || photos.busy || waiting}
                 onNext={() => void onNext()}
                 onMine={() => void openMyListings()}
               />

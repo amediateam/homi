@@ -60,7 +60,9 @@ Technical decisions, without DEC ids. "Legacy" is release `index-DCrcEeq-.js`.
   limit `own.photosMax` under it; and one full-width primary button `own.doneClose` («Готово»), disabled while photos
   upload. No other field, no demand line and no demand request, no city written by default, no «Дальше».
   «Готово» first sends the deletes that still wait in their «Вернуть» window, then closes the form to the page below; when
-  a delete fails it stays, with the photo back and `common.saveFailed`.
+  a delete fails it stays, with the photo back and `common.saveFailed`. While «Готово» waits for the deletes, and until
+  the page below shows, nothing on the page can be changed. The questionnaire draws the file input once, outside both
+  pages, so files picked while the review starts or ends are uploaded too.
   Only what the questionnaire draws changes: its hooks, `OwnerFormContext` and the steps over it stay, so the mode and the
   done step work when the publish itself answers a review, and a batch goes on when the review ends meanwhile. `?focus=`
   is consumed as in the whole form.
@@ -75,18 +77,25 @@ Technical decisions, without DEC ids. "Legacy" is release `index-DCrcEeq-.js`.
   own: it reads the parameter only at its own address, else it would take the form's and close the form (KI-43). It needs the cabinet, so it goes while that is off (DEC-81). Legacy's card
   also has «Отклики» and «Поддержка» there: not taken over, as for every listing in review (WP-94 L10, LB-APP-102).
 - **L7 — The bar.** Only a listing in review can be without a bar: `useOwnerBar` is false when the listing is in review and
-  the panel has no visible action for it. A listing that loads, a failed read and every other state keep the bar, with
-  `MineBar` as the last resort (LB-APP-070).
+  the panel has no visible action for it. A listing that loads, a read that failed without a kept copy of the listing and
+  every other state keep the bar, with `MineBar` as the last resort (LB-APP-070).
 - **L8 — The event.** The panel sends `owner_hint_opened { field: 'photos' }`, the card sends nothing, as legacy: the event
   counts the hints of the panel.
 - **L9 — The stub.** The scenarios `review_photos` (with the code) and `review_photos_no_code` answer `paused` + `held` +
   `review` + `review_photos` on the complete draft: publish, the show answer and the list. The stub stores nothing, so the
-  flag and the old photos are back at the next read.
-- **L10 — Two repairs of the photo hook**, both on the way of an owner who is asked for photos. At the limit a deleted
+  flag and the old photos are back at the next read. A listing marked let or removed answers without the hold and the
+  review, as `OwnerListingView::held()` says for the native one.
+- **L10 — Repairs of the photo hook.** Two are on the way of an owner who is asked for photos. At the limit a deleted
   photo frees its place at once: `add` counts the visible photos and sends the waiting deletes before the first upload
   (today a photo added within 6 s of the delete is dropped with «Не больше 10 фото.»); when that delete fails, the photo
   comes back with `common.saveFailed` and the batch is not sent. And `409 owner_listing_locked` on an
-  upload, a delete or an order reads the listing again and ends the batch, instead of «Попробуйте ещё раз».
+  upload, a delete or an order reads the listing again and ends the batch, instead of «Попробуйте ещё раз». The others
+  hold in ordinary drafts too. A delete that failed also stops «Дальше» and the publish (in the mode step it goes back to
+  the questionnaire); the edited fields still save on their own 600 ms timer (BR-APP-079). `403 owner_disabled` on a
+  delete or an order closes the form as an upload does. An upload that was given up is not repeated after the sign-in. The
+  save-failed line under the photos and the one of the footer go with the
+  next delete that succeeds. While «Дальше» waits for the deletes and the save it takes no second tap and no photo
+  change, and its answer opens no step once the form was left.
 
 ## Contract changes
 
@@ -124,10 +133,11 @@ From the release (`legacy` layer). None names the legacy brand.
 | `backend/app/Services/Owner/Data/OwnerListing.php`, `backend/app/Services/Owner/OwnerListingView.php`, `backend/app/Http/Resources/Api/V1/{OwnerListingResource,OwnerListingItemResource}.php` | `review_photos`, `false` from HOMI's server; `inReview()` and `photosLocked()` (`locked()` and not `inReview()`). |
 | `backend/app/Services/Sources/Stub/StubOwner.php`, `backend/resources/fixtures/v1/owner/list.json`, `backend/tests/Support/ContractShapes.php` | The two scenarios in `publish()`, `listed()`, `scenario()` and `waiting()`; the photo methods with a guard of their own; the field in the nine fixtures. |
 | `frontend/app/features/owner/{normalize,status}.ts`, `lists/{parts,OwnerActions,OwnerListingCard,OwnerListingsPage}.tsx`, `lists/useVisibleActions.ts` (new: the panel takes the hook without the buttons, whose footer loads lazily), `panel/{OwnerPanel,OwnerPanelFooter}.tsx` | The predicates, the notes, the action, the bar. |
-| `frontend/app/features/owner/form/Questionnaire.tsx`, `form/PhotosOnly.tsx` (new), `photos/usePhotos.ts` | The page of photos and the repairs of L10. |
+| `frontend/app/features/owner/form/Questionnaire.tsx`, `form/PhotosOnly.tsx` (new), `photos/{PhotoGrid.tsx,upload.ts,usePhotos.ts}` | The page of photos and the repairs of L10. |
 | `frontend/packages/i18n/messages/legacy/*.json` | The import of the release. |
 | `docs/api/README.md` | The row of `owner_listing_locked` and the list of the owner scenarios. |
-| `docs/api/openapi.json`, `frontend/packages/types` | The exported contract and the generated types. |
+| `docs/api/openapi.json`, `frontend/packages/types/src/generated/api.ts` | The exported contract and the generated types. |
+| `backend/tests`, `frontend/app/{tests,e2e}`, `frontend/packages/i18n/tests` | See [Tests](#tests). |
 
 The native services (`OwnerPhotoService`, `App\Models\OwnerListing::locked()`) do not change: no listing of HOMI is ever in
 review.
@@ -146,21 +156,34 @@ The release stands in the legacy checkout as uncommitted changes over r61, so it
 
 - Backend: `OwnerPublishContractTest` — the two scenarios after the publish, on its own and in the list; in all four
   scenarios of a review the three photo methods work, `PATCH`, the contact mode and `DELETE` stay `409` and the status
-  `rented` works; in `refused` and `held_check` the photo methods stay `409`; no `review_photos` without the scenario. One
-  assertion in a native test (`tests/Feature/Owner`): HOMI's server answers `review_photos: false`.
-- A unit test of `OwnerListing::inReview()` and `photosLocked()` over the states: in review with a hold, with a refusal,
-  withdrawn, let, removed; refused; held; a plain draft.
+  `rented` works; `rented` and `removed` out of a review or a hold answer without both; in `refused`, `held_check` and `listing_locked` the photo methods
+  stay `409`; no `review_photos` without the scenario. One assertion in a native test (`tests/Feature/Owner`): HOMI's
+  server answers `review_photos: false`.
+- A unit test of `OwnerListing::inReview()`, `locked()` and `photosLocked()` over the states: in review alone, with a
+  hold, after a refusal, withdrawn, let, removed; withdrawn, let and removed without a review; refused; held; a plain
+  draft.
 - `tests/owner/{normalize,status}.test.ts`: the field and a wrong type; the predicates; the notes with their order; the
   actions on both places with the cabinet on and off.
-- `tests/owner/{OwnerListingsPage,OwnerPanel}.test.tsx`: the two notes, the one button, its address; the event from the
-  panel and none from the card; the list leaves the `?focus=` of the form above it alone.
+- `tests/owner/{OwnerListingsPage,OwnerPanel}.test.tsx`: the two notes, the one button, its address; the button of the
+  card leaves the kept copy to be read again; the event from the panel and none from the card; the list leaves the
+  `?focus=` of the form above it alone.
 - `tests/listing/ListingScreen.wiring.test.tsx`: the bar of a listing asked for photos with the cabinet on and off; a let
   listing with the cabinet off and a held one without support keep `MineBar`.
-- `tests/owner/Questionnaire.test.tsx`: the page of photos and nothing else, the focus consumed; «Готово» waits for an
-  upload, sends a waiting delete and closes, and stays open when the delete failed; the steps over the form stay when the listing goes into review; no demand
-  request; a listing whose review ended shows the whole form.
-- `tests/owner/photos.test.ts`: at the limit, a delete and an upload right after it, and the same with a failed delete; `owner_listing_locked` ends the batch
-  without a text.
+- `tests/owner/Questionnaire.test.tsx`: the page of photos and nothing else, the focus consumed; in review without a
+  request, at the limit, the line about the video alone, `own.photosMax`, no add button, cover and delete still there and
+  no city written; «Готово» waits for an upload, sends a waiting delete and closes, and while it waits add, cover, delete
+  and the file input are disabled and a late choice starts no upload; it stays open when the delete failed; Back during a
+  delete closes neither the page below nor a later opening of the same form; the steps over the form stay when the listing
+  goes into review; a choice from the system picker opened in review is uploaded after the review ends; no demand request;
+  a listing whose review ended shows the whole form. «Дальше» with deletes that fail saves and opens nothing, with one
+  error haptic, and its text goes when the retry succeeds; with a locked listing it stops without a text; while it waits
+  it takes no second tap and no photo change; it opens no step over a later opening; in the mode step such a delete publishes nothing and goes back to the questionnaire, and `owner_disabled`
+  closes the form, each once.
+- `tests/owner/photos.test.ts`: at the limit, a delete and an upload right after it, and the same with a failed delete;
+  `owner_listing_locked` on an upload, a delete or a cover change ends the batch without a text; the save-failed line goes
+  with the next delete that succeeds, and a successful delete keeps the error of an upload; several `owner_disabled`
+  deletes close the form once, and one on a cover change closes it, neither with an error text.
+- `tests/owner/upload.test.ts`: a `401` is not sent again when the upload was given up during the sign-in.
 - End to end, in cookie and header modes, against the API on stubs: the card's button opens the page of photos, an upload
   answers `201` and shows no error, «Готово» returns to «Мои объявления». The panel's button has no stub listing in
   review to stand on, so it is tested in `OwnerPanel.test.tsx`.
@@ -192,5 +215,3 @@ The release stands in the legacy checkout as uncommitted changes over r61, so it
 - Q-API-098: legacy's own question 26 — the type of `review_photos` (a flag or a number); when the server clears it (with
   the upload, with «Сохранить изменения», or by hand); whether it comes without `review` or with `refused`; and whether the
   publish answer carries it.
-- Known and left: files picked while the review starts or ends are lost without a word, because the page of photos and the
-  whole form draw the file input in two places. It needs a system picker open at that very moment.

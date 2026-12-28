@@ -269,6 +269,13 @@ final class StubOwner
         }
 
         $entry['status'] = $next->value;
+        if (in_array($next, [OwnerListingStatus::Rented, OwnerListingStatus::Removed], true)) {
+            $entry['held'] = false;
+            $entry['hold_reason'] = null;
+            $entry['review'] = false;
+            $entry['review_code'] = null;
+            $entry['review_photos'] = false;
+        }
 
         return OwnerListing::fromArray($entry);
     }
